@@ -5,14 +5,14 @@ import type { LockProvider } from "../../../lock/types.ts";
 import { FrontDesk } from "./FrontDesk.tsx";
 import { BillingPage } from "./Billing.tsx";
 import { HousekeepingPage } from "./Housekeeping.tsx";
+import { ReportsPage } from "./Reports.tsx";
 import { RoomsPage } from "./RoomsPage.tsx";
 import { KeysPage } from "./Keys.tsx";
 import { Reservations } from "./Reservations.tsx";
 import { ToastProvider } from "./kit.tsx";
 import { Wizard } from "./Wizard.tsx";
 
-type Page = "desk" | "reservations" | "keys" | "billing" | "housekeeping" | "rooms";
-const SOON = ["Reports"];
+type Page = "desk" | "reservations" | "keys" | "billing" | "housekeeping" | "rooms" | "reports";
 
 export function App({ api, auth, lock }: { api: DataApi; auth?: AuthApi; lock?: LockProvider }) {
   const [staff, setStaff] = useState("Front desk");
@@ -46,7 +46,7 @@ export function App({ api, auth, lock }: { api: DataApi; auth?: AuthApi; lock?: 
             <button className={page === "billing" ? "on" : ""} onClick={() => setPage("billing")}>Billing</button>
             <button className={page === "housekeeping" ? "on" : ""} onClick={() => setPage("housekeeping")}>Housekeeping</button>
             <button className={page === "rooms" ? "on" : ""} onClick={() => setPage("rooms")}>Rooms and floors</button>
-            {SOON.map((s) => <button key={s} disabled style={{ opacity: .45, cursor: "not-allowed" }} title="Coming in a later stage">{s}</button>)}
+            <button className={page === "reports" ? "on" : ""} onClick={() => setPage("reports")}>Reports</button>
           </nav>
           {auth && <div className="encbox"><button className="btn sec sm" onClick={async () => { await auth.signOut(); location.reload(); }}>Sign out</button></div>}
         </aside>
@@ -55,6 +55,7 @@ export function App({ api, auth, lock }: { api: DataApi; auth?: AuthApi; lock?: 
           {page === "billing" && <BillingPage api={api} />}
           {page === "housekeeping" && <HousekeepingPage api={api} />}
           {page === "rooms" && <RoomsPage api={api} />}
+          {page === "reports" && <ReportsPage api={api} />}
           {page === "keys" && <KeysPage api={api} lock={lock} staff={staff} />}
           {page === "reservations" && <Reservations key={resArg ?? "all"} api={api} initial={resArg} />}
         </main>

@@ -7,6 +7,8 @@ import type {
   ReservationSource, ReservationStatus, RoomType, HkTask, HkStatus, NewRooms,
 } from "../domain/types.ts";
 import { roomNumber } from "../domain/setup.ts";
+import { buildReport, istDay } from "../domain/report.ts";
+import type { ReportData } from "../domain/report.ts";
 import { DataError } from "./api.ts";
 import type { DataApi } from "./api.ts";
 
@@ -545,6 +547,27 @@ export class MemoryDataApi implements DataApi {
     if (!room) throw new DataError("NOT_FOUND", "No such room.");
     if (!this.types.some((t) => t.id === typeId)) throw new DataError("INVALID", "pick a room type");
     room.typeId = typeId;
+  }
+
+  // ───── Stage 1.6 ─────
+  async getReport(from: Day, to: Day): Promise<ReportData> {
+    this.needHotel();
+    if (from > to) throw new DataError("INVALID", "The start date is after the end date.");
+    const today = this.today();
+    const board = await this.listRoomBoard();
+    const dues: Array<{ room_number: string; guest_name: string; balance: number }> = [];
+    for (const r of board.filter((x) => x.status === "in_house" && x.stay_id)) {
+      const f = await this.getFolio(r.stay_id!);
+      dues.push({ room_number: r.number, guest_name: r.guest_name ?? "", balance: f.balance });
+    }
+    return buildReport({
+      from, to, board,
+      arrivalsToday: this.res.filter((r) => r.status === "booked" && r.checkIn === today).length,
+      payments: this.folios.flatMap((f) => f.payments.map((p) => ({ kind: p.kind, mode: p.mode, amount: p.amount, day: istDay(p.received_at) }))),
+      charges: this.folios.flatMap((f) => f.charges.filter((c) => !c.voided).map((c) => ({ category: c.category, amount: c.amount, day: c.charge_date }))),
+      invoices: this.folios.flatMap((f) => (f.invoice ? [{ ...f.invoice, igst: 0, day: istDay(f.invoice.issued_at) }] : [])),
+      dues,
+    }, today);
   }
 }
 

@@ -1,0 +1,120 @@
+// Stage 1.6: reports. Rooms now, money collected, sales, GST invoices and unpaid bills for a date range.
+import React, { useCallback, useEffect, useState } from "react";
+import type { DataApi } from "../data/api.ts";
+import type { ReportData } from "../domain/report.ts";
+import type { Day } from "../domain/types.ts";
+import { addDays, todayIn } from "../domain/availability.ts";
+import { money } from "./Billing.tsx";
+import { fmtDay } from "./kit.tsx";
+
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+
+function presets(today: Day): Array<{ label: string; from: Day; to: Day }> {
+  return [
+    { label: "Today", from: today, to: today },
+    { label: "Yesterday", from: addDays(today, -1), to: addDays(today, -1) },
+    { label: "Last 7 days", from: addDays(today, -6), to: today },
+    { label: "This month", from: today.slice(0, 8) + "01", to: today },
+  ];
+}
+
+function Stat({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
+  return (
+    <div className="card" style={{ padding: 16 }}>
+      <div style={{ fontSize: 26, fontWeight: 700 }}>{value}</div>
+      <div className="sm mute">{label}</div>
+      {sub && <div className="sm mute">{sub}</div>}
+    </div>
+  );
+}
+
+export function ReportsPage({ api }: { api: DataApi }) {
+  const today = todayIn();
+  const [from, setFrom] = useState<Day>(today);
+  const [to, setTo] = useState<Day>(today);
+  const [data, setData] = useState<ReportData | null>(null);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    try { setData(await api.getReport(from, to)); setError(""); } catch (e) { setError((e as Error).message); }
+  }, [api, from, to]);
+  useEffect(() => { load(); }, [load]);
+
+  const period = from === to ? fmtDay(from) : `${fmtDay(from)} to ${fmtDay(to)}`;
+
+  return (
+    <>
+      <div className="top"><div><h1>Reports</h1><p className="mute">Figures for {period}. Dates are India time.</p></div>
+        <button className="btn sec" onClick={() => window.print()}>Print</button></div>
+
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 16 }}>
+        {presets(today).map((p) => (
+          <button key={p.label} className={"btn sm " + (p.from === from && p.to === to ? "" : "sec")} onClick={() => { setFrom(p.from); setTo(p.to); }}>{p.label}</button>
+        ))}
+        <input aria-label="From date" type="date" style={{ width: 160 }} value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} />
+        <span className="mute">to</span>
+        <input aria-label="To date" type="date" style={{ width: 160 }} value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} />
+      </div>
+
+      {error && <div className="banner" role="alert">{error} <button className="btn sm sec" onClick={load}>Try again</button></div>}
+      {!data && !error && <p className="mute">Loading…</p>}
+      {data && (
+        <div className="print-area" style={{ display: "grid", gap: 16 }}>
+          <div>
+            <h3 style={{ margin: "0 0 8px" }}>Rooms right now</h3>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(150px,1fr))", gap: 12 }}>
+              <Stat label="Occupancy" value={data.now.occupancy_pct + "%"} sub={`${data.now.in_house} of ${data.now.total_rooms - data.now.out_of_order} rooms`} />
+              <Stat label="Arriving today" value={data.now.arrivals_today} />
+              <Stat label="Leaving today" value={data.now.leaving_today} />
+              <Stat label="Ready" value={data.now.ready} />
+              <Stat label="Being cleaned" value={data.now.cleaning} />
+              <Stat label="Out of order" value={data.now.out_of_order} />
+            </div>
+          </div>
+
+          <div className="card">
+            <h3 style={{ marginTop: 0 }}>Money collected</h3>
+            {data.collected.by_mode.length === 0 && <p className="mute">No payments in this period.</p>}
+            {data.collected.by_mode.map((m) => <div className="sumrow" key={m.mode}><span>{cap(m.mode)}</span><span>{money(m.amount)}</span></div>)}
+            {data.collected.refunded > 0 && <div className="sumrow"><span>Refunds included above</span><span>{money(data.collected.refunded)}</span></div>}
+            <div className="sumrow t"><span>Total collected</span><span>{money(data.collected.net)}</span></div>
+          </div>
+
+          <div className="card">
+            <h3 style={{ marginTop: 0 }}>Sales (before tax)</h3>
+            {data.sales.by_category.length === 0 && <p className="mute">Nothing was posted to bills in this period.</p>}
+            {data.sales.by_category.map((c) => <div className="sumrow" key={c.category}><span>{c.category === "room" ? "Room tariff" : cap(c.category)}</span><span>{money(c.taxable)}</span></div>)}
+            <div className="sumrow t"><span>Total</span><span>{money(data.sales.taxable)}</span></div>
+          </div>
+
+          <div className="card">
+            <h3 style={{ marginTop: 0 }}>GST invoices</h3>
+            {data.invoices.count === 0 ? <p className="mute">No invoices issued in this period.</p> : (
+              <>
+                <div className="sumrow"><span>Invoices issued</span><span>{data.invoices.count}</span></div>
+                <div className="sumrow"><span>Taxable value</span><span>{money(data.invoices.taxable)}</span></div>
+                <div className="sumrow"><span>CGST</span><span>{money(data.invoices.cgst)}</span></div>
+                <div className="sumrow"><span>SGST</span><span>{money(data.invoices.sgst)}</span></div>
+                {data.invoices.igst > 0 && <div className="sumrow"><span>IGST</span><span>{money(data.invoices.igst)}</span></div>}
+                <div className="sumrow t"><span>Invoice total</span><span>{money(data.invoices.total)}</span></div>
+                <div style={{ marginTop: 12 }}>
+                  {data.invoices.rows.map((i) => <div className="arr" key={i.invoice_no}><div><b>{i.invoice_no}</b> <span className="sm mute">· {i.customer_name}</span></div><span>{money(i.total)}</span></div>)}
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className="card">
+            <h3 style={{ marginTop: 0 }}>Unpaid bills of guests in house</h3>
+            {data.dues.rows.length === 0 ? <p className="mute">Every guest in house is fully paid up.</p> : (
+              <>
+                {data.dues.rows.map((d) => <div className="arr" key={d.room_number}><div><b>Room {d.room_number}</b> <span className="sm mute">· {d.guest_name}</span></div><span>{money(d.balance)}</span></div>)}
+                <div className="sumrow t"><span>Total due</span><span>{money(data.dues.total)}</span></div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

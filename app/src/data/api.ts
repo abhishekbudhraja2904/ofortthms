@@ -1,6 +1,7 @@
 // What the screens need from the back end. Two implementations:
 //   MemoryDataApi   (memory.ts)   in-browser, for development and demos, same rules as the database
 //   SupabaseDataApi (supabase.ts) the real thing, a thin layer over the functions in supabase/migrations
+import type { ReportData } from "../domain/report.ts";
 import type {
   BoardRoom, CheckInInput, Day, FolioInfo, FreeRoom, NewCharge, NewPayment, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, NewCard, StayInfo, HkTask, NewRooms,
 } from "../domain/types.ts";
@@ -70,6 +71,10 @@ export interface DataApi {
   /** Refused if the room has any booking or stay: mark it out of order instead. */
   removeRoom(roomId: string): Promise<void>;
   setRoomType(roomId: string, typeId: string): Promise<void>;
+
+  // ───── Stage 1.6: reports ─────
+  /** Rooms now, money collected, sales, GST invoices and unpaid bills. from and to are inclusive India dates. */
+  getReport(from: Day, to: Day): Promise<ReportData>;
 }
 
 export interface AuthApi {

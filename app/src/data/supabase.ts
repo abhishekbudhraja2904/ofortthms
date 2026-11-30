@@ -4,9 +4,25 @@
 import type { AuthApi, DataApi } from "./api.ts";
 import { DataError } from "./api.ts";
 import { roomNumber } from "../domain/setup.ts";
+import { addDays, todayIn } from "../domain/availability.ts";
+import { buildReport, istDay } from "../domain/report.ts";
+import type { ReportData } from "../domain/report.ts";
 import type {
   BoardRoom, CardRow, CheckInInput, ChargeRow, Day, FolioInfo, FreeRoom, InvoiceRow, NewCard, NewCharge, NewPayment, PaymentRow, StayInfo, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, HkTask, NewRooms,
 } from "../domain/types.ts";
+
+/** What to tell someone whose sign-in failed. Says the real cause where we can tell it. */
+export function signInMessage(error: any): string {
+  const msg = String(error?.message ?? "");
+  const status = Number(error?.status ?? 0);
+  if (/invalid login credentials/i.test(msg)) return "Wrong email or password.";
+  if (/email not confirmed/i.test(msg)) return "This email is not confirmed yet. Open the confirmation email from Supabase and click its link, then try again.";
+  if (/invalid api key|apikey/i.test(msg) || status === 401) return "The app is not connected to Supabase properly (invalid API key). Tell your developer; the sign-in details may be right.";
+  if (/failed to fetch|networkerror|load failed/i.test(msg)) return "Cannot reach the server. Check your internet connection and try again.";
+  if (status === 429 || /rate limit|too many/i.test(msg)) return "Too many tries. Wait a minute and try again.";
+  if (/banned|disabled/i.test(msg)) return "This account has been switched off. Ask the hotel owner.";
+  return msg ? "Could not sign in: " + msg : "Could not sign in. Try again.";
+}
 
 function fail(error: any): never {
   const msg: string = error?.message ?? "Something went wrong.";
@@ -203,6 +219,32 @@ export function createSupabaseApi(sb: any): DataApi {
       await run(sb.from("rooms").update({ room_type_id: typeId }).eq("id", roomId));
     },
 
+    // ───── Stage 1.6 ─────
+    async getReport(from: Day, to: Day): Promise<ReportData> {
+      if (from > to) throw new DataError("INVALID", "The start date is after the end date.");
+      const today = todayIn();
+      const start = `${from}T00:00:00+05:30`, end = `${addDays(to, 1)}T00:00:00+05:30`;
+      const [board, arrivals, pays, charges, invs] = await Promise.all([
+        this.listRoomBoard(),
+        run<any[]>(sb.from("reservation_list").select("id").eq("status", "booked").eq("check_in", today)),
+        run<any[]>(sb.from("payments").select("kind,mode,amount,received_at").gte("received_at", start).lt("received_at", end)),
+        run<any[]>(sb.from("folio_charges").select("category,amount,charge_date").gte("charge_date", from).lte("charge_date", to).is("voided_at", null)),
+        run<any[]>(sb.from("invoices").select("invoice_no,customer_name,taxable,cgst,sgst,igst,total,issued_at").gte("issued_at", start).lt("issued_at", end)),
+      ]);
+      const stays = board.filter((r) => r.status === "in_house" && r.stay_id);
+      const sums = stays.length
+        ? await run<any[]>(sb.from("folio_summary").select("stay_id,balance").in("stay_id", stays.map((r) => r.stay_id)))
+        : [];
+      const dues = stays.map((r) => ({ room_number: r.number, guest_name: r.guest_name ?? "", balance: num(sums.find((x) => x.stay_id === r.stay_id)?.balance) }));
+      return buildReport({
+        from, to, board, arrivalsToday: arrivals.length,
+        payments: pays.map((p) => ({ kind: p.kind, mode: p.mode, amount: num(p.amount), day: istDay(p.received_at) })),
+        charges: charges.map((c) => ({ category: c.category, amount: num(c.amount), day: String(c.charge_date).slice(0, 10) })),
+        invoices: invs.map((i) => ({ invoice_no: i.invoice_no, customer_name: i.customer_name, taxable: num(i.taxable), cgst: num(i.cgst), sgst: num(i.sgst), igst: num(i.igst), total: num(i.total), day: istDay(i.issued_at) })),
+        dues,
+      }, today);
+    },
+
     async checkOut(stayId) {
       await run(sb.rpc("check_out", { p_stay: stayId }));
     },
@@ -222,7 +264,7 @@ export function createSupabaseAuth(sb: any): AuthApi {
     },
     async signIn(email, password) {
       const { error } = await sb.auth.signInWithPassword({ email, password });
-      if (error) throw new DataError("NOT_ALLOWED", "Wrong email or password.");
+      if (error) throw new DataError("NOT_ALLOWED", signInMessage(error));
     },
     async signOut() { await sb.auth.signOut(); },
   };

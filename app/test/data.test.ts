@@ -340,6 +340,51 @@ await t("rooms: add to a floor, new floor, change type, remove", async () => {
   await assert.rejects(() => api.removeRoom(room.room_id), /cannot be removed/);
 });
 
+await t("report: money, sales, GST, dues and rooms add up", async () => {
+  const { todayIn } = await import("../src/domain/availability.ts");
+  const real = todayIn();
+  const api = new MemoryDataApi({ today: () => real });
+  await api.createHotelFromSetup(buildSetupPayload(named()) as any);
+  const type = (await api.listRoomTypes())[0];
+  const mk = async (name: string) => {
+    const [room] = await api.availableRooms(type.id, real, addDays(real, 1));
+    const id = await api.createReservation({ room_type_id: type.id, room_id: room.room_id, guest: { name }, check_in: real, check_out: addDays(real, 1), nightly_rate: 3000 });
+    return api.checkIn({ reservation_id: id });
+  };
+  const a = await mk("Paid Guest"), b = await mk("Owing Guest");
+  const fa = await api.getFolio(a);
+  await api.addCharge({ folio_id: fa.folio_id, category: "food", description: "Dinner", amount: 1000 });
+  const total = (await api.getFolio(a)).total;
+  await api.recordPayment({ folio_id: fa.folio_id, mode: "cash", amount: 1000 });
+  await api.recordPayment({ folio_id: fa.folio_id, mode: "upi", amount: total - 1000 });
+  await api.issueInvoice(fa.folio_id);
+  const fb = await api.getFolio(b);
+  await api.recordPayment({ folio_id: fb.folio_id, mode: "card", amount: 500 });
+  const r = await api.getReport(real, real);
+  assert.equal(r.now.in_house, 2);
+  assert.equal(r.collected.net, total + 500);
+  assert.deepEqual(r.collected.by_mode.map((m) => m.mode).sort(), ["card", "cash", "upi"]);
+  assert.equal(r.sales.by_category.find((c) => c.category === "food")!.taxable, 1000);
+  assert.equal(r.sales.taxable, 3000 * 2 + 1000);
+  assert.equal(r.invoices.count, 1);
+  assert.equal(r.invoices.total, total);
+  assert.equal(Math.round((r.invoices.cgst + r.invoices.sgst) * 100), Math.round((r.invoices.total - r.invoices.taxable) * 100));
+  assert.equal(r.dues.rows.length, 1); assert.equal(r.dues.rows[0].balance, fb.total - 500);
+  const none = await api.getReport(addDays(real, -10), addDays(real, -9));
+  assert.equal(none.collected.net, 0); assert.equal(none.invoices.count, 0); assert.equal(none.sales.taxable, 0);
+  await assert.rejects(() => api.getReport(real, addDays(real, -1)), /after the end date/);
+});
+
+await t("sign-in messages say the real cause", async () => {
+  const { signInMessage } = await import("../src/data/supabase.ts");
+  assert.match(signInMessage({ message: "Invalid login credentials" }), /Wrong email or password/);
+  assert.match(signInMessage({ message: "Invalid API key" }), /invalid API key/);
+  assert.match(signInMessage({ message: "Email not confirmed" }), /not confirmed/);
+  assert.match(signInMessage({ message: "TypeError: Failed to fetch" }), /Cannot reach/);
+  assert.match(signInMessage({ status: 429, message: "x" }), /Too many/);
+  assert.match(signInMessage({ message: "Something odd" }), /Something odd/);
+});
+
 console.log(`\n${passed} passed`);
 
 // per-floor room counts
