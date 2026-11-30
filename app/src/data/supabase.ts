@@ -1,0 +1,229 @@
+// The real back end: a thin layer over the views and functions in supabase/migrations.
+// Takes a supabase-js client (v2) so this file does not need the package itself.
+// NOT TESTED AGAINST A LIVE SUPABASE PROJECT. The database side (0001 to 0004) is tested; see docs/stage-1-2.md.
+import type { AuthApi, DataApi } from "./api.ts";
+import { DataError } from "./api.ts";
+import { roomNumber } from "../domain/setup.ts";
+import type {
+  BoardRoom, CardRow, CheckInInput, ChargeRow, Day, FolioInfo, FreeRoom, InvoiceRow, NewCard, NewCharge, NewPayment, PaymentRow, StayInfo, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, HkTask, NewRooms,
+} from "../domain/types.ts";
+
+function fail(error: any): never {
+  const msg: string = error?.message ?? "Something went wrong.";
+  if (error?.code === "23P01") throw new DataError("ROOM_TAKEN", "That room is already booked for those nights.");
+  if (/row-level security|permission denied|not allowed/i.test(msg)) throw new DataError("NOT_ALLOWED", "You are not allowed to do that.");
+  if (error?.code === "23505") {
+    if (/lock_no/.test(msg)) throw new DataError("INVALID", "Another room already has that lock number.");
+    throw new DataError("ROOM_TAKEN", "That room already has a guest in house.");
+  }
+  if (/already invoiced|balance due|settle and invoice/i.test(msg)) throw new DataError("INVALID", msg);
+  if (/not found|no longer open|checked out/i.test(msg)) throw new DataError("NOT_FOUND", msg);
+  if (error?.code === "23503") throw new DataError("INVALID", "This room has bookings or stays on record, so it cannot be removed. Mark it out of order instead.");
+  if (error?.code === "23514" || /required|check constraint|must be/i.test(msg)) throw new DataError("INVALID", msg);
+  throw new DataError("UNKNOWN", msg);
+}
+
+async function run<T>(q: PromiseLike<{ data: T; error: any }>): Promise<T> {
+  const { data, error } = await q;
+  if (error) fail(error);
+  return data;
+}
+
+const num = (v: any) => (v === null || v === undefined ? 0 : Number(v));
+
+export function createSupabaseApi(sb: any): DataApi {
+  return {
+    async getHotel(): Promise<Hotel | null> {
+      const members = await run<any[]>(sb.from("hotel_members").select("hotel_id").limit(1));
+      if (!members.length) return null;
+      const h = await run<any>(sb.from("hotels").select("id,name,city,checkin_time,checkout_time").eq("id", members[0].hotel_id).single());
+      return { id: h.id, name: h.name, city: h.city, checkin_time: String(h.checkin_time).slice(0, 5), checkout_time: String(h.checkout_time).slice(0, 5) };
+    },
+
+    async createHotelFromSetup(payload) {
+      return run<string>(sb.rpc("create_hotel_from_setup", { p: payload }));
+    },
+
+    async listRoomTypes(): Promise<RoomType[]> {
+      const rows = await run<any[]>(sb.from("room_types").select("id,name,base_rate").order("sort"));
+      return rows.map((r) => ({ id: r.id, name: r.name, base_rate: num(r.base_rate) }));
+    },
+
+    async listRoomBoard(): Promise<BoardRoom[]> {
+      const rows = await run<any[]>(sb.from("room_board").select("room_id,number,floor,room_type_id,type_name,base_rate,status,guest_name,stay_id,expected_out_at,lock_no").order("number"));
+      return rows.map((r) => ({ ...r, base_rate: num(r.base_rate) }));
+    },
+
+    async setRoomOutOfOrder(roomId, outOfOrder) {
+      await run(sb.from("rooms").update({ out_of_order: outOfOrder }).eq("id", roomId));
+    },
+
+    async listReservations(f: ReservationFilter = {}): Promise<ReservationRow[]> {
+      let q = sb.from("reservation_list").select("*").in("status", f.statuses ?? ["booked"]);
+      if (f.arrivingOn) q = q.eq("check_in", f.arrivingOn);
+      if (f.arrivingAfter) q = q.gt("check_in", f.arrivingAfter);
+      if (f.q?.trim()) {
+        const s = f.q.trim().replace(/[%,()]/g, " ");
+        q = q.or(`guest_name.ilike.%${s}%,guest_phone.ilike.%${s}%,room_number.ilike.%${s}%`);
+      }
+      const rows = await run<any[]>(q.order("check_in").order("guest_name"));
+      return rows.map((r) => ({ ...r, nights: num(r.nights), adults: num(r.adults), nightly_rate: num(r.nightly_rate), advance_expected: num(r.advance_expected) }));
+    },
+
+    async availableRooms(typeId: string, checkIn: Day, checkOut: Day): Promise<FreeRoom[]> {
+      return run<FreeRoom[]>(sb.rpc("available_rooms", { p_type: typeId, p_in: checkIn, p_out: checkOut }));
+    },
+
+    async createReservation(input: NewReservation) {
+      return run<string>(sb.rpc("create_reservation", { p: input }));
+    },
+
+    async assignRoom(reservationId, roomId) {
+      await run(sb.rpc("assign_room", { p_res: reservationId, p_room: roomId }));
+    },
+
+    async cancelReservation(reservationId, reason) {
+      await run(sb.rpc("cancel_reservation", { p_res: reservationId, p_reason: reason ?? null }));
+    },
+
+    async checkIn(input: CheckInInput) {
+      return run<string>(sb.rpc("check_in", { p: input }));
+    },
+
+    async getStay(stayId: string): Promise<StayInfo> {
+      const st = await run<any>(sb.from("stays").select("id,room_id,dai,checked_in_at,expected_out_at,rooms(number,lock_no),reservations(guests(name))").eq("id", stayId).single());
+      const cards = await run<any[]>(sb.from("key_cards")
+        .select("id,card_id,card_slot,dai,holder,valid_from,valid_until,status,lock_enforcement,cancel_reason,issued_at")
+        .eq("stay_id", stayId).order("issued_at", { ascending: false }));
+      return {
+        stay_id: st.id, room_id: st.room_id, room_number: st.rooms.number, lock_no: st.rooms.lock_no, dai: num(st.dai),
+        guest_name: st.reservations.guests.name, checked_in_at: st.checked_in_at, expected_out_at: st.expected_out_at,
+        cards: cards.map((c): CardRow => ({ ...c, card_slot: c.card_slot ?? null, dai: num(c.dai) })),
+      };
+    },
+
+    async rekeyStay(stayId: string) {
+      return num(await run<number>(sb.rpc("rekey_stay", { p_stay: stayId })));
+    },
+
+    async recordCard(card: NewCard) {
+      return run<string>(sb.rpc("register_card", { p: card }));
+    },
+
+    async setRoomLockNo(roomId, lockNo) {
+      await run(sb.from("rooms").update({ lock_no: lockNo }).eq("id", roomId));
+    },
+
+    async getFolio(stayId: string): Promise<FolioInfo> {
+      const st = await run<any>(sb.from("stays").select("id,status,expected_out_at,rooms(number),reservations(check_in,check_out,guests(name))").eq("id", stayId).single());
+      let sum = await run<any>(sb.from("folio_summary").select("*").eq("stay_id", stayId).single());
+      if (st.status === "in_house" && sum.status === "open") {
+        await run(sb.rpc("post_room_charges", { p_stay: stayId }));
+        sum = await run<any>(sb.from("folio_summary").select("*").eq("stay_id", stayId).single());
+      }
+      const ch = await run<any[]>(sb.from("folio_charges").select("id,category,description,amount,gst_rate,charge_date,voided_at,void_reason").eq("folio_id", sum.folio_id).order("created_at"));
+      const pay = await run<any[]>(sb.from("payments").select("id,kind,mode,amount,reference,received_at").eq("folio_id", sum.folio_id).order("received_at"));
+      const invs = await run<any[]>(sb.from("invoices").select("invoice_no,issued_at,customer_name,customer_gstin,lines,taxable,cgst,sgst,total").eq("folio_id", sum.folio_id));
+      const charges: ChargeRow[] = ch.map((c) => ({
+        id: c.id, category: c.category, description: c.description, amount: num(c.amount), gst_rate: num(c.gst_rate),
+        tax: Math.round(num(c.amount) * num(c.gst_rate)) / 100, charge_date: c.charge_date, voided: !!c.voided_at, void_reason: c.void_reason,
+      }));
+      const payments: PaymentRow[] = pay.map((p) => ({ ...p, amount: num(p.amount), reference: p.reference ?? null }));
+      const invoice: InvoiceRow | null = invs[0]
+        ? { ...invs[0], customer_gstin: invs[0].customer_gstin ?? null, taxable: num(invs[0].taxable), cgst: num(invs[0].cgst), sgst: num(invs[0].sgst), total: num(invs[0].total) }
+        : null;
+      return {
+        folio_id: sum.folio_id, stay_id: stayId, status: sum.status, stay_status: st.status, room_number: st.rooms.number,
+        guest_name: st.reservations.guests.name, check_in: st.reservations.check_in, check_out: st.reservations.check_out,
+        expected_out_at: st.expected_out_at, charges, payments,
+        taxable: num(sum.taxable), tax: num(sum.tax), total: num(sum.total), paid: num(sum.paid), balance: num(sum.balance), invoice,
+      };
+    },
+
+    async addCharge(input: NewCharge) {
+      return run<string>(sb.rpc("add_charge", { p: input }));
+    },
+
+    async voidCharge(chargeId, reason) {
+      await run(sb.rpc("void_charge", { p_charge: chargeId, p_reason: reason }));
+    },
+
+    async recordPayment(input: NewPayment) {
+      return run<string>(sb.rpc("record_payment", { p: input }));
+    },
+
+    async issueInvoice(folioId, opts) {
+      const id = await run<string>(sb.rpc("issue_invoice", { p_folio: folioId, p_series: opts?.series ?? "A", p_customer_gstin: opts?.customerGstin || null }));
+      const inv = await run<any>(sb.from("invoices").select("invoice_no").eq("id", id).single());
+      return inv.invoice_no as string;
+    },
+
+    // ───── Stage 1.5 ─────
+    async listHousekeeping(): Promise<HkTask[]> {
+      const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+      const rows = await run<any[]>(sb.from("housekeeping_tasks")
+        .select("id,room_id,status,note,created_at,done_at,rooms(number,floor,room_types(name))")
+        .or(`status.in.(todo,in_progress),and(status.eq.done,done_at.gte.${since})`));
+      return rows
+        .map((r) => ({
+          id: r.id, room_id: r.room_id, room_number: r.rooms?.number ?? "", floor: Number(r.rooms?.floor ?? 0),
+          type_name: r.rooms?.room_types?.name ?? "", status: r.status, note: r.note, created_at: r.created_at, done_at: r.done_at,
+        }))
+        .sort((a, b) => a.room_number.localeCompare(b.room_number));
+    },
+
+    async hkStart(taskId) { await run(sb.rpc("hk_start", { p_task: taskId })); },
+    async hkFinish(taskId) { await run(sb.rpc("hk_finish", { p_task: taskId })); },
+
+    async addRooms(input: NewRooms): Promise<string[]> {
+      if (!Number.isInteger(input.floor) || input.floor < 0 || input.floor > 99) throw new DataError("INVALID", "floor must be between 0 and 99");
+      if (!Number.isInteger(input.count) || input.count < 1 || input.count > 40) throw new DataError("INVALID", "add between 1 and 40 rooms at a time");
+      const hotel = await this.getHotel();
+      if (!hotel) throw new DataError("NOT_FOUND", "No hotel yet.");
+      const existing = await run<any[]>(sb.from("rooms").select("number,floor"));
+      const taken = new Set(existing.map((r) => String(r.number)));
+      let i = Math.max(0, ...existing.filter((r) => Number(r.floor) === input.floor).map((r) => Number(String(r.number).slice(String(input.floor).length)) || 0));
+      const rows: any[] = [];
+      for (let k = 0; k < input.count; k++) {
+        let num: string;
+        do { i++; num = roomNumber(input.floor, i); } while (taken.has(num));
+        taken.add(num);
+        rows.push({ hotel_id: hotel.id, room_type_id: input.typeId, number: num, floor: input.floor });
+      }
+      await run(sb.from("rooms").insert(rows));
+      return rows.map((r) => r.number);
+    },
+
+    async removeRoom(roomId) {
+      const gone = await run<any[]>(sb.from("rooms").delete().eq("id", roomId).select("id"));
+      if (!gone.length) throw new DataError("NOT_ALLOWED", "You are not allowed to remove rooms, or the room is already gone.");
+    },
+
+    async setRoomType(roomId, typeId) {
+      await run(sb.from("rooms").update({ room_type_id: typeId }).eq("id", roomId));
+    },
+
+    async checkOut(stayId) {
+      await run(sb.rpc("check_out", { p_stay: stayId }));
+    },
+
+    async changeCheckout(stayId, newCheckOut) {
+      await run(sb.rpc("change_stay_checkout", { p_stay: stayId, p_new_out: newCheckOut }));
+    },
+  };
+}
+
+export function createSupabaseAuth(sb: any): AuthApi {
+  return {
+    async currentUser() {
+      const { data } = await sb.auth.getSession();
+      const u = data?.session?.user;
+      return u ? { email: u.email ?? "" } : null;
+    },
+    async signIn(email, password) {
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) throw new DataError("NOT_ALLOWED", "Wrong email or password.");
+    },
+    async signOut() { await sb.auth.signOut(); },
+  };
+}

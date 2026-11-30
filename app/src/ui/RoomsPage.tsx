@@ -1,0 +1,82 @@
+// Stage 1.5: rooms and floors after setup. Owner and manager add or remove rooms and change types.
+import React, { useCallback, useEffect, useState } from "react";
+import type { DataApi } from "../data/api.ts";
+import type { BoardRoom, RoomType } from "../domain/types.ts";
+import { floorLabel } from "../domain/setup.ts";
+import { useAction, useToast } from "./kit.tsx";
+
+export function RoomsPage({ api, onChanged }: { api: DataApi; onChanged?: () => void }) {
+  const toast = useToast();
+  const { busy, error, setError, run } = useAction();
+  const [rooms, setRooms] = useState<BoardRoom[] | null>(null);
+  const [types, setTypes] = useState<RoomType[]>([]);
+  const [loadError, setLoadError] = useState("");
+  const [floor, setFloor] = useState("1");
+  const [count, setCount] = useState("1");
+  const [typeId, setTypeId] = useState("");
+  const [confirm, setConfirm] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const [r, t] = await Promise.all([api.listRoomBoard(), api.listRoomTypes()]);
+      setRooms(r); setTypes(t); setTypeId((cur) => cur || t[0]?.id || ""); setLoadError("");
+    } catch (e) { setLoadError((e as Error).message); }
+  }, [api]);
+  useEffect(() => { load(); }, [load]);
+
+  if (loadError) return <div className="banner" role="alert">{loadError} <button className="btn sm sec" onClick={load}>Try again</button></div>;
+  if (!rooms) return <p className="mute">Loading…</p>;
+
+  const floors = [...new Set(rooms.map((r) => r.floor))].sort((a, b) => a - b);
+  const after = async () => { await load(); onChanged?.(); };
+
+  const add = async () => {
+    const made = await run(() => api.addRooms({ floor: Number(floor), count: Number(count), typeId }));
+    if (made) { toast(made.length === 1 ? `Room ${made[0]} added` : `${made.length} rooms added (${made[0]} to ${made[made.length - 1]})`); await after(); }
+  };
+  const remove = async (r: BoardRoom) => {
+    const ok = await run(async () => { await api.removeRoom(r.room_id); return true; });
+    setConfirm(null);
+    if (ok) { toast(`Room ${r.number} removed`); await after(); }
+  };
+  const retype = async (r: BoardRoom, id: string) => {
+    const ok = await run(async () => { await api.setRoomType(r.room_id, id); return true; });
+    if (ok) { toast(`Room ${r.number} is now ${types.find((t) => t.id === id)?.name}`); await after(); }
+  };
+
+  return (
+    <>
+      <div className="top"><div><h1>Rooms and floors</h1><p className="mute">{rooms.length} rooms on {floors.length} floor{floors.length === 1 ? "" : "s"}. Each floor can have a different number of rooms.</p></div></div>
+      {error && <div className="banner" role="alert" onClick={() => setError("")}>{error}</div>}
+      <div className="card" style={{ marginBottom: 18 }}>
+        <h3 style={{ marginTop: 0 }}>Add rooms</h3>
+        <div className="row">
+          <div className="field"><label htmlFor="rp-floor">Floor (0 = ground)</label><input id="rp-floor" type="number" min={0} max={99} value={floor} onChange={(e) => setFloor(e.target.value)} /></div>
+          <div className="field"><label htmlFor="rp-count">How many rooms</label><input id="rp-count" type="number" min={1} max={40} value={count} onChange={(e) => setCount(e.target.value)} /></div>
+          <div className="field"><label htmlFor="rp-type">Room type</label>
+            <select id="rp-type" value={typeId} onChange={(e) => setTypeId(e.target.value)}>{types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></div>
+        </div>
+        <button className="btn" disabled={busy || !typeId} onClick={add}>Add rooms</button>
+        <p className="sm mute" style={{ marginBottom: 0 }}>New rooms are numbered after the last room on that floor. A new floor number makes a new floor.</p>
+      </div>
+      {floors.map((f) => (
+        <div className="card" key={f} style={{ marginBottom: 14 }}>
+          <h3 style={{ marginTop: 0 }}>{floorLabel(f)} <span className="sm mute">· {rooms.filter((r) => r.floor === f).length} rooms</span></h3>
+          {rooms.filter((r) => r.floor === f).map((r) => (
+            <div className="arr" key={r.room_id}>
+              <div><b>Room {r.number}</b>{r.status === "in_house" && <span className="sm mute"> · guest in house</span>}</div>
+              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <select aria-label={`Type of room ${r.number}`} style={{ width: 170 }} value={r.room_type_id} disabled={busy} onChange={(e) => retype(r, e.target.value)}>
+                  {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+                {confirm === r.room_id
+                  ? <><button className="btn sm red" disabled={busy} onClick={() => remove(r)}>Yes, remove</button><button className="btn sm sec" onClick={() => setConfirm(null)}>No</button></>
+                  : <button className="btn sm red" disabled={busy || r.status === "in_house"} onClick={() => setConfirm(r.room_id)}>Remove</button>}
+              </div>
+            </div>
+          ))}
+        </div>
+      ))}
+    </>
+  );
+}

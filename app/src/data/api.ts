@@ -1,0 +1,79 @@
+// What the screens need from the back end. Two implementations:
+//   MemoryDataApi   (memory.ts)   in-browser, for development and demos, same rules as the database
+//   SupabaseDataApi (supabase.ts) the real thing, a thin layer over the functions in supabase/migrations
+import type {
+  BoardRoom, CheckInInput, Day, FolioInfo, FreeRoom, NewCharge, NewPayment, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, NewCard, StayInfo, HkTask, NewRooms,
+} from "../domain/types.ts";
+
+export type DataErrorCode = "ROOM_TAKEN" | "INVALID" | "NOT_ALLOWED" | "NOT_FOUND" | "UNKNOWN";
+
+export class DataError extends Error {
+  code: DataErrorCode;
+  constructor(code: DataErrorCode, message: string) {
+    super(message);
+    this.name = "DataError";
+    this.code = code;
+  }
+}
+
+export interface DataApi {
+  /** The signed-in user's hotel, or null if setup has not been done yet. */
+  getHotel(): Promise<Hotel | null>;
+  /** Payload from buildSetupPayload(). Returns the new hotel id. */
+  createHotelFromSetup(payload: Record<string, unknown>): Promise<string>;
+
+  listRoomTypes(): Promise<RoomType[]>;
+  listRoomBoard(): Promise<BoardRoom[]>;
+  setRoomOutOfOrder(roomId: string, outOfOrder: boolean): Promise<void>;
+
+  listReservations(filter?: ReservationFilter): Promise<ReservationRow[]>;
+  availableRooms(typeId: string, checkIn: Day, checkOut: Day): Promise<FreeRoom[]>;
+  /** Throws DataError("ROOM_TAKEN") if the room is already booked for those nights. */
+  createReservation(input: NewReservation): Promise<string>;
+  assignRoom(reservationId: string, roomId: string | null): Promise<void>;
+  cancelReservation(reservationId: string, reason?: string): Promise<void>;
+
+  /** Opens the stay and its bill and picks the stay's dai. Returns the stay id. */
+  checkIn(input: CheckInInput): Promise<string>;
+  getStay(stayId: string): Promise<StayInfo>;
+  /** New dai for the stay (a key was lost). Older keys keep working at doors until a new key is used there. */
+  rekeyStay(stayId: string): Promise<number>;
+  /** Records a card the encoder has written and verified. Older keys with a different dai are marked superseded. */
+  recordCard(card: NewCard): Promise<string>;
+  /** Manager sets the 8-digit lock number once per room. Pass null to clear. */
+  setRoomLockNo(roomId: string, lockNo: string | null): Promise<void>;
+
+  // ───── Stage 1.4 ─────
+  /** The stay's bill. For an in-house stay with an open bill it also posts the room tariff, once. */
+  getFolio(stayId: string): Promise<FolioInfo>;
+  addCharge(input: NewCharge): Promise<string>;
+  /** A correction is a void with a reason, never a delete. */
+  voidCharge(chargeId: string, reason: string): Promise<void>;
+  recordPayment(input: NewPayment): Promise<string>;
+  /** Closes the bill and writes the GST invoice. Needs the bill paid in full. Returns the invoice number. */
+  issueInvoice(folioId: string, opts?: { series?: string; customerGstin?: string }): Promise<string>;
+  /** Refused until the bill is invoiced and paid. */
+  checkOut(stayId: string): Promise<void>;
+  /** Later date = extension, earlier = early departure. The room charge follows. Keys already written keep their old end time. */
+  changeCheckout(stayId: string, newCheckOut: Day): Promise<void>;
+
+  // ───── Stage 1.5: housekeeping ─────
+  /** Open tasks, plus those finished in the last 24 hours. No guest names. */
+  listHousekeeping(): Promise<HkTask[]>;
+  hkStart(taskId: string): Promise<void>;
+  /** The room becomes ready. */
+  hkFinish(taskId: string): Promise<void>;
+
+  // ───── Stage 1.5: rooms and floors (owner and manager) ─────
+  /** Adds rooms to a floor, numbered after the highest number already there. Returns the new room numbers. */
+  addRooms(input: NewRooms): Promise<string[]>;
+  /** Refused if the room has any booking or stay: mark it out of order instead. */
+  removeRoom(roomId: string): Promise<void>;
+  setRoomType(roomId: string, typeId: string): Promise<void>;
+}
+
+export interface AuthApi {
+  currentUser(): Promise<{ email: string } | null>;
+  signIn(email: string, password: string): Promise<void>;
+  signOut(): Promise<void>;
+}

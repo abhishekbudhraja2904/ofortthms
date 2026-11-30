@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Runs the migrations and tests against a throwaway local Postgres.
+# Usage: bash supabase/tests/run.sh   (as root it uses the postgres OS user)
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$HERE/../.."
+BIN=/usr/lib/postgresql/16/bin; DIR=/tmp/hms-pg; SOCK=/tmp/hms-sock; PORT=54329
+rm -rf "$DIR" "$SOCK"; mkdir -p "$SOCK"
+if [ "$(id -u)" = 0 ]; then chown postgres "$SOCK"; AS="su postgres -c"; else AS="bash -c"; fi
+mkdir -p "$DIR"; [ "$(id -u)" = 0 ] && chown postgres "$DIR"
+$AS "$BIN/initdb -D $DIR -A trust >/dev/null"
+$AS "$BIN/pg_ctl -D $DIR -o '-p $PORT -k $SOCK -c listen_addresses=' -l $DIR/log -w start >/dev/null"
+trap '$AS "$BIN/pg_ctl -D $DIR -m immediate stop >/dev/null" || true' EXIT
+PSQL="psql -h $SOCK -p $PORT -U postgres -v ON_ERROR_STOP=1 -q"
+$PSQL -d postgres -c "create database hms" >/dev/null
+for f in "$HERE/00_supabase_stub.sql" "$ROOT"/supabase/migrations/*.sql "$HERE/stage1_1.sql" "$HERE/stage1_2.sql" "$HERE/stage1_2b.sql" "$HERE/stage1_3.sql" "$HERE/stage1_4.sql"; do
+  echo "== $(basename "$f")"; $PSQL -d hms -f "$f"
+done
+echo "ALL TESTS PASSED"

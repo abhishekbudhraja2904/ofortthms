@@ -1,0 +1,58 @@
+# proRFL.DLL (proUSB Interface V0921): what it can and cannot do
+
+Source: the vendor's own pack (Explanation.doc, Delphi and VB6 sample code, DLL export list).
+Nothing was disassembled or run. Verified against the sample code.
+
+## Shape
+- 32-bit Windows DLL, `stdcall`, loaded by the front-desk helper. So the helper must be built as **x86 (32-bit)**.
+- Needs `d12.dll`, `d12c.dll`, `AESDIT.dll` next to it. `MFC42D.DLL` / `MSVCRTD.DLL` in the samples are
+  debug runtimes: do not ship them.
+- Everything is synchronous and works on **the card currently sitting on the encoder**.
+- Buffers: 128-char C strings. Dates `YYMMDDHHMM`. Return 0 = success.
+
+## Calls we need
+| Our action | DLL call | Notes |
+|---|---|---|
+| Connect | `initializeUSB(1)` (proUSB) | Call once before anything. `CloseUSB` to release. |
+| Beep | `Buzzer(1, t)` | t in 10 ms units |
+| Read card on encoder | `ReadCard(1, buf)` | Must start with `551501`. Card ID = chars 25-32. |
+| Hotel ID (coID) | derived from a door-opening card | `coID = hex(chars 9-10) * 65536 + hex(chars 11-14) mod 16384`. All-F card ID = blank card. |
+| Issue guest card | `GuestCard(1, coID, cardNo, dai, deadbolt, publicDoors, begin, end, lockNo, outHex)` | Returns the card hex string. |
+| Verify | `ReadCard` about 1 s later, compare with `outHex` | Vendor says the write may not have happened even on success. Helper must verify. |
+| Check a card | `GetCardTypeByCardDataStr`, `GetGuestLockNoByCardDataStr`, `GetGuestETimeByCardDataStr` | Return codes 1 invalid, 2 not this hotel, 3 not a guest card. |
+| Erase card | `CardErase(1, coID, outHex)` | Physical card must be on the encoder. |
+| Lost card | `LimitCard(1, coID, cardNo, dai, begin, lostCardIdBytes, outHex)` | Writes a "lost card" onto a card. See below. Declared in the VB6 file only, not in the manual. |
+| Door logs | `ReadRecord`, `GetOpenRecordByDataStr` | Reads a handheld **recorder**, not live doors. 224 records per lock. |
+
+## Rules that shape our design
+1. **No remote cancel.** Locks are offline. A card stops working only when:
+   - a newer card for the same room with a different **dai** is used at that door ("overwrite"), or
+   - a **lost-card** (`LimitCard`) card carrying the old card's ID is shown at that door, or
+   - the card expires (the check-out time written on it).
+   So early check-out and lost cards are *not* instant. UI wording must say so. `lockEnforcement` stays `unconfirmed`.
+2. **Dai per room.** Dai is 0-255. All keys of one stay in one room share the same dai. A replacement for a lost
+   key gets a *different* dai (that is what kills the old key once the new one is used). We must store the
+   current dai per room and per stay. Whether the lock compares "different" or "newer" is for the maker to confirm.
+3. **Lock number** is 8 digits from the vendor's lock management system, example `01020399` = building 01,
+   floor 02, room 03 (the last two digits unexplained). Each room needs its `lock_no`, entered once at setup.
+4. **Card slot** `cardNo` 0-15, "at most 16 cards in one minute". The helper rotates it and rate-limits.
+5. **Access options are only**: deadbolt yes/no, public doors yes/no. Nothing per area. Our card groups and
+   per-area access (lift, gym ...) cannot be written with this DLL. Floor, building, group, master and emergency cards
+   exist as exports (`FloorCard`, `BuildingCard`, `GroupCard` ...) but are undocumented. Do not use until the maker documents them.
+6. **Check-out time is on the card.** Expiry is the only automatic cutoff.
+7. **Door logs** need someone to carry a recorder to the door. No live "who opened" feed in v1.
+
+## Open questions for the lock maker
+1. Does a newer card (different dai) cancel older ones only after it is first used at that door? Any other way?
+2. Is `LimitCard` the supported way to blacklist a lost card, and how does it reach each door?
+3. Documentation for `FloorCard`, `BuildingCard`, `GroupCard`: can we issue floor or common-area cards?
+4. Licence: may OFORT ship this DLL inside OFORTT HMS for every hotel? Any per-hotel fee or key?
+5. Meaning of the `pdoors` flag and of the last two digits of the lock number.
+6. A 64-bit build, or is x86 only for good?
+7. Is a technical contact available for the first test at a real door?
+
+## Changes this causes in our plan
+- Helper contract v1.1: `issue` takes `dai`, `lockNo`, `cardSlot`, `deadbolt`, `publicDoors`; add `POST /v1/cards/lost` (writes a lost-card card);
+  `cancel` becomes "mark in our records, tell staff what is still needed at the door".
+- Schema: add `rooms.lock_no`, `stays.dai`, `key_cards.card_id`, `key_cards.card_slot`; keep area access as "not supported by encoder" for now.
+- Helper config holds `coID`, learned once from a door-opening card.

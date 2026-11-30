@@ -1,0 +1,551 @@
+// In-browser stand-in for the database. Follows the same rules (no double booking, half-open
+// stays, guest matching by phone and name, status priority on the board) so screens can be
+// built and demonstrated without a server. The real rules live in supabase/migrations.
+import { addDays, isActive, nightsBetween, roomIsFree, todayIn } from "../domain/availability.ts";
+import type {
+  BoardRoom, BoardStatus, CardRow, ChargeRow, CheckInInput, Day, FolioInfo, FreeRoom, InvoiceRow, NewCharge, NewPayment, PaymentRow, Hotel, NewCard, NewReservation, StayInfo, ReservationFilter, ReservationRow,
+  ReservationSource, ReservationStatus, RoomType, HkTask, HkStatus, NewRooms,
+} from "../domain/types.ts";
+import { roomNumber } from "../domain/setup.ts";
+import { DataError } from "./api.ts";
+import type { DataApi } from "./api.ts";
+
+interface RoomRec { id: string; number: string; floor: number; typeId: string; outOfOrder: boolean; dirty: boolean; lockNo: string | null; lastDai: number | null }
+interface StayRec { id: string; resId: string; roomId: string; dai: number; checkedInAt: string; expectedOutAt: string; clientRef: string | null; open: boolean }
+interface ChargeRec extends ChargeRow { clientRef: string | null }
+interface PayRec extends PaymentRow { clientRef: string | null }
+interface FolioRec { id: string; stayId: string; status: "open" | "closed"; charges: ChargeRec[]; payments: PayRec[]; invoice: InvoiceRow | null }
+interface CardRec extends CardRow { stayId: string; clientRef: string }
+interface GuestRec { id: string; name: string; phone: string | null }
+interface ResRec {
+  id: string; guestId: string; typeId: string; roomId: string | null; status: ReservationStatus;
+  source: ReservationSource; checkIn: Day; checkOut: Day; adults: number; rate: number; advance: number;
+  notes: string | null; seq: number;
+}
+
+export interface MemoryOptions {
+  today?: () => Day;
+  /** After setup, fill the hotel with sample guests so the board looks lived in. */
+  seedDemoData?: boolean;
+}
+
+const SAMPLE_NAMES = [
+  "R. Mehta", "P. Nair", "A. Verma", "T. Rao", "K. Singh", "D. Shah", "L. Gupta", "H. Khan", "J. Das",
+  "S. Kapoor", "M. Bose", "N. Iyer", "V. Menon", "A. Joshi", "S. Reddy", "B. Sharma",
+];
+
+export class MemoryDataApi implements DataApi {
+  private today: () => Day;
+  private seed: boolean;
+  private hotel: Hotel | null = null;
+  private types: RoomType[] = [];
+  private rooms: RoomRec[] = [];
+  private guests: GuestRec[] = [];
+  private res: ResRec[] = [];
+  private stays: StayRec[] = [];
+  private cards: CardRec[] = [];
+  private folios: FolioRec[] = [];
+  private hk: { id: string; roomId: string; status: HkStatus; note: string | null; createdAt: string; doneAt: string | null }[] = [];
+  private tax = { thr: 7500, low: 5, high: 18, other: 18 };
+  private prefix = "INV";
+  private invoiceCounters = new Map<string, number>();
+  private seq = 0;
+  private n = 0;
+
+  constructor(opts: MemoryOptions = {}) {
+    this.today = opts.today ?? (() => todayIn());
+    this.seed = !!opts.seedDemoData;
+  }
+
+  private id(prefix: string): string { return prefix + "-" + ++this.n; }
+
+  async getHotel() { return this.hotel; }
+
+  async createHotelFromSetup(p: Record<string, any>): Promise<string> {
+    if (this.hotel) throw new DataError("INVALID", "The hotel is already set up.");
+    const name = String(p.hotel?.name ?? "").trim();
+    if (!name) throw new DataError("INVALID", "hotel name is required");
+    if (!p.types?.length) throw new DataError("INVALID", "add at least one room type");
+    if (!p.rooms?.length) throw new DataError("INVALID", "add at least one room");
+    const types: RoomType[] = p.types.map((t: any) => ({ id: this.id("type"), name: t.name, base_rate: Number(t.rate) }));
+    const rooms: RoomRec[] = p.rooms.map((r: any) => {
+      const t = types.find((x) => x.name === r.type);
+      if (!t) throw new DataError("INVALID", `room ${r.number} uses unknown type ${r.type}`);
+      return { id: this.id("room"), number: r.number, floor: Number(r.floor), typeId: t.id, outOfOrder: false, dirty: false, lockNo: null, lastDai: null };
+    });
+    if (new Set(rooms.map((r) => r.number)).size !== rooms.length) throw new DataError("INVALID", "two rooms share a number");
+    this.types = types;
+    this.rooms = rooms;
+    if (p.tax) this.tax = { thr: Number(p.tax.thr), low: Number(p.tax.low), high: Number(p.tax.high), other: Number(p.tax.other) };
+    this.prefix = String(p.invoice_prefix || "INV");
+    this.hotel = {
+      id: this.id("hotel"), name, city: p.hotel.city ?? null,
+      checkin_time: p.hotel.checkin ?? "14:00", checkout_time: p.hotel.checkout ?? "12:00",
+    };
+    if (this.seed) this.seedDemo();
+    return this.hotel.id;
+  }
+
+  private seedDemo() {
+    const today = this.today();
+    const pat: BoardStatus[] = ["ready", "in_house", "arriving", "in_house", "cleaning", "in_house", "arriving", "ready", "out_of_order", "in_house"];
+    let k = 0, names = 0;
+    const sorted = [...this.rooms].sort((a, b) => a.number.localeCompare(b.number));
+    // lock numbers like the vendor's (building, floor, room, 00); the last room is left blank on purpose
+    sorted.slice(0, -1).forEach((r) => { r.lockNo = "01" + String(r.floor).padStart(2, "0") + r.number.slice(-2).padStart(2, "0") + "00"; });
+    const status = sorted.map((_, i) => pat[(i * 3 + 1) % 10]);
+    // make sure the demo always has a couple of arrivals
+    for (let i = 0; i < status.length && status.filter((s) => s === "arriving").length < Math.min(2, status.length >> 1); i++)
+      if (status[i] === "ready") status[i] = "arriving";
+    sorted.forEach((room, i) => {
+      const rate = this.types.find((t) => t.id === room.typeId)!.base_rate;
+      const st = status[i];
+      if (st === "out_of_order") room.outOfOrder = true;
+      else if (st === "cleaning") { room.dirty = true; this.hk.push({ id: this.id("hk"), roomId: room.id, status: "todo", note: "Guest checked out", createdAt: new Date().toISOString(), doneAt: null }); }
+      else if (st === "in_house" || st === "arriving") {
+        const g = this.newGuest(SAMPLE_NAMES[names++ % SAMPLE_NAMES.length], "98" + String(10000000 + (names * 7919)).slice(0, 8));
+        if (st === "in_house") {
+          const leaving = k++ % 2 === 0;
+          const res = this.addRes({ guestId: g.id, typeId: room.typeId, roomId: room.id, status: "checked_in", source: "walk_in",
+            checkIn: addDays(today, -1), checkOut: leaving ? today : addDays(today, 2), rate, advance: 1000 });
+          this.openStay(res, room, null);
+        } else {
+          this.addRes({ guestId: g.id, typeId: room.typeId, roomId: room.id, status: "booked", source: "phone",
+            checkIn: today, checkOut: addDays(today, 2), rate, advance: 1000 });
+        }
+      }
+    });
+    // a few future bookings, some without a room yet
+    const future: Array<[number, number, boolean, ReservationSource]> = [[3, 2, true, "online"], [5, 1, false, "phone"], [7, 3, false, "phone"]];
+    future.forEach(([offset, nights, assign, source], i) => {
+      const type = this.types[i % this.types.length];
+      const g = this.newGuest(SAMPLE_NAMES[names++ % SAMPLE_NAMES.length], "97" + String(10000000 + names * 4421).slice(0, 8));
+      const ci = addDays(today, offset), co = addDays(ci, nights);
+      const free = this.rooms.filter((r) => r.typeId === type.id && !r.outOfOrder && roomIsFree(r.id, this.occupancy(), ci, co));
+      this.addRes({ guestId: g.id, typeId: type.id, roomId: assign && free[0] ? free[0].id : null, status: "booked",
+        source, checkIn: ci, checkOut: co, rate: type.base_rate, advance: 0 });
+    });
+  }
+
+  private newGuest(name: string, phone: string | null): GuestRec {
+    const g = { id: this.id("guest"), name, phone };
+    this.guests.push(g);
+    return g;
+  }
+
+  private addRes(r: { guestId: string; typeId: string; roomId: string | null; status: ReservationStatus; source: ReservationSource;
+    checkIn: Day; checkOut: Day; rate: number; advance: number; adults?: number; notes?: string | null }): ResRec {
+    const rec: ResRec = {
+      id: this.id("res"), guestId: r.guestId, typeId: r.typeId, roomId: r.roomId, status: r.status, source: r.source,
+      checkIn: r.checkIn, checkOut: r.checkOut, adults: r.adults ?? 1, rate: r.rate, advance: r.advance,
+      notes: r.notes ?? null, seq: ++this.seq,
+    };
+    this.res.push(rec);
+    return rec;
+  }
+
+  private occupancy() {
+    return this.res.map((r) => ({ room_id: r.roomId, status: r.status, check_in: r.checkIn, check_out: r.checkOut }));
+  }
+
+  private needHotel() { if (!this.hotel) throw new DataError("NOT_FOUND", "Finish the setup first."); }
+
+  async listRoomTypes() { this.needHotel(); return [...this.types]; }
+
+  async listRoomBoard(): Promise<BoardRoom[]> {
+    this.needHotel();
+    const today = this.today();
+    return [...this.rooms].sort((a, b) => a.number.localeCompare(b.number)).map((room) => {
+      const type = this.types.find((t) => t.id === room.typeId)!;
+      const stayRec = this.stays.find((x) => x.roomId === room.id && x.open);
+      const stay = stayRec ? this.res.find((r) => r.id === stayRec.resId) : undefined;
+      const arrival = this.res.find((r) => r.roomId === room.id && r.status === "booked" && r.checkIn === today);
+      // same priority as the room_board view in the database
+      const status: BoardStatus = room.outOfOrder ? "out_of_order" : stay ? "in_house" : room.dirty ? "cleaning" : arrival ? "arriving" : "ready";
+      const guestId = stay?.guestId;
+      return {
+        room_id: room.id, number: room.number, floor: room.floor, room_type_id: type.id, type_name: type.name,
+        base_rate: type.base_rate, status, guest_name: guestId ? this.guests.find((g) => g.id === guestId)!.name : null,
+        stay_id: stayRec?.id ?? null, expected_out_at: stayRec?.expectedOutAt ?? null, lock_no: room.lockNo,
+      };
+    });
+  }
+
+  async setRoomOutOfOrder(roomId: string, outOfOrder: boolean) {
+    const room = this.rooms.find((r) => r.id === roomId);
+    if (!room) throw new DataError("NOT_FOUND", "No such room.");
+    room.outOfOrder = outOfOrder;
+  }
+
+  private toRow(r: ResRec): ReservationRow {
+    const g = this.guests.find((x) => x.id === r.guestId)!;
+    const t = this.types.find((x) => x.id === r.typeId)!;
+    const room = r.roomId ? this.rooms.find((x) => x.id === r.roomId)! : null;
+    return {
+      id: r.id, status: r.status, source: r.source, check_in: r.checkIn, check_out: r.checkOut,
+      nights: nightsBetween(r.checkIn, r.checkOut), adults: r.adults, nightly_rate: r.rate, advance_expected: r.advance,
+      notes: r.notes, guest_id: g.id, guest_name: g.name, guest_phone: g.phone, room_type_id: t.id, type_name: t.name,
+      room_id: room ? room.id : null, room_number: room ? room.number : null,
+    };
+  }
+
+  async listReservations(f: ReservationFilter = {}): Promise<ReservationRow[]> {
+    this.needHotel();
+    const statuses = f.statuses ?? ["booked"];
+    const q = f.q?.trim().toLowerCase();
+    return this.res
+      .filter((r) => statuses.includes(r.status))
+      .filter((r) => !f.arrivingOn || r.checkIn === f.arrivingOn)
+      .filter((r) => !f.arrivingAfter || r.checkIn > f.arrivingAfter)
+      .map((r) => this.toRow(r))
+      .filter((r) => !q || r.guest_name.toLowerCase().includes(q) || (r.guest_phone ?? "").includes(q) || (r.room_number ?? "").includes(q))
+      .sort((a, b) => a.check_in.localeCompare(b.check_in) || a.guest_name.localeCompare(b.guest_name));
+  }
+
+  async availableRooms(typeId: string, checkIn: Day, checkOut: Day): Promise<FreeRoom[]> {
+    this.needHotel();
+    const occ = this.occupancy();
+    return this.rooms
+      .filter((r) => r.typeId === typeId && !r.outOfOrder && roomIsFree(r.id, occ, checkIn, checkOut))
+      .sort((a, b) => a.number.localeCompare(b.number))
+      .map((r) => ({ room_id: r.id, number: r.number, floor: r.floor }));
+  }
+
+  async createReservation(p: NewReservation): Promise<string> {
+    this.needHotel();
+    const type = this.types.find((t) => t.id === p.room_type_id);
+    if (!type) throw new DataError("NOT_FOUND", "room type not found");
+    if (!(nightsBetween(p.check_in, p.check_out) > 0)) throw new DataError("INVALID", "check-out must be after check-in");
+    let guest = p.guest_id ? this.guests.find((g) => g.id === p.guest_id) : undefined;
+    if (!guest) {
+      const name = (p.guest?.name ?? "").trim();
+      if (!name) throw new DataError("INVALID", "guest name is required");
+      const phone = (p.guest?.phone ?? "").trim() || null;
+      guest = phone ? this.guests.find((g) => g.phone === phone && g.name.toLowerCase() === name.toLowerCase()) : undefined;
+      if (!guest) guest = this.newGuest(name, phone);
+    }
+    if (p.room_id) this.requireFree(p.room_id, p.check_in, p.check_out, null);
+    const rec = this.addRes({
+      guestId: guest.id, typeId: type.id, roomId: p.room_id ?? null, status: "booked", source: p.source ?? "phone",
+      checkIn: p.check_in, checkOut: p.check_out, rate: p.nightly_rate, advance: p.advance_expected ?? 0,
+      adults: p.adults, notes: p.notes?.trim() || null,
+    });
+    return rec.id;
+  }
+
+  private requireFree(roomId: string, ci: Day, co: Day, exceptRes: string | null) {
+    const room = this.rooms.find((r) => r.id === roomId);
+    if (!room) throw new DataError("NOT_FOUND", "room not found");
+    const occ = this.res.filter((r) => r.id !== exceptRes).map((r) => ({ room_id: r.roomId, status: r.status, check_in: r.checkIn, check_out: r.checkOut }));
+    if (!roomIsFree(roomId, occ, ci, co)) throw new DataError("ROOM_TAKEN", `Room ${room.number} is already booked for those nights.`);
+  }
+
+  async assignRoom(reservationId: string, roomId: string | null) {
+    const r = this.res.find((x) => x.id === reservationId);
+    if (!r || r.status !== "booked") throw new DataError("NOT_FOUND", "booking not found, or it is no longer open");
+    if (roomId) this.requireFree(roomId, r.checkIn, r.checkOut, r.id);
+    r.roomId = roomId;
+  }
+
+  async cancelReservation(reservationId: string, reason?: string) {
+    const r = this.res.find((x) => x.id === reservationId);
+    if (!r || r.status !== "booked") throw new DataError("NOT_FOUND", "booking not found, or it is no longer open");
+    r.status = "cancelled";
+    const why = reason?.trim();
+    r.notes = [r.notes, "Cancelled" + (why ? ": " + why : "")].filter(Boolean).join("\n");
+  }
+
+  // ───── Stage 1.3: check-in and key cards (same rules as 0005_checkin_keys.sql) ─────
+
+  private bumpDai(room: RoomRec): number {
+    room.lastDai = ((room.lastDai ?? 0) + 1) % 256;
+    return room.lastDai;
+  }
+
+  private openStay(res: ResRec, room: RoomRec, ref: string | null): StayRec {
+    const out = `${res.checkOut}T${this.hotel?.checkout_time ?? "12:00"}:00+05:30`;
+    const st: StayRec = { id: this.id("stay"), resId: res.id, roomId: room.id, dai: this.bumpDai(room),
+      checkedInAt: new Date().toISOString(), expectedOutAt: out, clientRef: ref, open: true };
+    this.stays.push(st);
+    this.folios.push({ id: this.id("folio"), stayId: st.id, status: "open", charges: [], payments: [], invoice: null });
+    return st;
+  }
+
+  async checkIn(p: CheckInInput): Promise<string> {
+    this.needHotel();
+    const res = this.res.find((r) => r.id === p.reservation_id);
+    if (!res) throw new DataError("NOT_FOUND", "booking not found");
+    if (p.client_ref) { const same = this.stays.find((s) => s.clientRef === p.client_ref); if (same) return same.id; }
+    if (res.status !== "booked") throw new DataError("INVALID", `booking is ${res.status}, not open for check-in`);
+    if (res.checkIn > this.today()) throw new DataError("INVALID", `this booking starts on ${res.checkIn}, not today`);
+    const roomId = p.room_id || res.roomId;
+    if (!roomId) throw new DataError("INVALID", "choose a room before check-in");
+    const room = this.rooms.find((r) => r.id === roomId);
+    if (!room) throw new DataError("NOT_FOUND", "room not found");
+    if (room.outOfOrder) throw new DataError("INVALID", `room ${room.number} is out of order`);
+    if (room.dirty && !p.allow_dirty) throw new DataError("INVALID", `room ${room.number} is not clean yet`);
+    if (this.stays.some((s) => s.open && s.roomId === room.id)) throw new DataError("ROOM_TAKEN", `Room ${room.number} already has a guest in house.`);
+    if (room.id !== res.roomId) this.requireFree(room.id, res.checkIn, res.checkOut, res.id);
+    const st = this.openStay(res, room, p.client_ref ?? null);
+    res.status = "checked_in"; res.roomId = room.id;
+    return st.id;
+  }
+
+  async getStay(stayId: string): Promise<StayInfo> {
+    const st = this.stays.find((s) => s.id === stayId);
+    if (!st) throw new DataError("NOT_FOUND", "stay not found");
+    const room = this.rooms.find((r) => r.id === st.roomId)!;
+    const res = this.res.find((r) => r.id === st.resId)!;
+    const g = this.guests.find((x) => x.id === res.guestId)!;
+    const cards = this.cards.filter((c) => c.stayId === st.id).map(({ stayId: _s, clientRef: _c, ...row }) => row)
+      .sort((a, b) => b.issued_at.localeCompare(a.issued_at));
+    return { stay_id: st.id, room_id: room.id, room_number: room.number, lock_no: room.lockNo, dai: st.dai, guest_name: g.name,
+      checked_in_at: st.checkedInAt, expected_out_at: st.expectedOutAt, cards };
+  }
+
+  async rekeyStay(stayId: string): Promise<number> {
+    const st = this.stays.find((s) => s.id === stayId && s.open);
+    if (!st) throw new DataError("NOT_FOUND", "stay not found, or the guest has checked out");
+    st.dai = this.bumpDai(this.rooms.find((r) => r.id === st.roomId)!);
+    return st.dai;
+  }
+
+  async recordCard(p: NewCard): Promise<string> {
+    const same = this.cards.find((c) => c.clientRef === p.client_ref);
+    if (same) return same.id;
+    const st = this.stays.find((s) => s.id === p.stay_id && s.open);
+    if (!st) throw new DataError("NOT_FOUND", "stay not found, or the guest has checked out");
+    if (Date.parse(st.expectedOutAt) <= Date.now()) throw new DataError("INVALID", "the check-out time for this stay has passed, so a key would not open the door");
+    if (p.dai !== st.dai) throw new DataError("INVALID", `dai ${p.dai} is not the stay's current dai`);
+    if (!p.card_id) throw new DataError("INVALID", "card_id is required: verify the card first");
+    if (p.card_slot != null && (p.card_slot < 0 || p.card_slot > 15)) throw new DataError("INVALID", "card slot must be 0 to 15");
+    const res = this.res.find((r) => r.id === st.resId)!;
+    const g = this.guests.find((x) => x.id === res.guestId)!;
+    const card: CardRec = { id: this.id("card"), stayId: st.id, clientRef: p.client_ref, card_id: p.card_id, card_slot: p.card_slot ?? null,
+      dai: p.dai, holder: g.name, valid_from: st.checkedInAt, valid_until: st.expectedOutAt, status: "active",
+      lock_enforcement: "unconfirmed", cancel_reason: null, issued_at: new Date().toISOString() };
+    for (const old of this.cards) {
+      if (old.stayId === st.id && old.status === "active" && old.dai !== p.dai) {
+        old.status = "cancelled"; old.cancel_reason = p.reason?.trim() || "Replaced by a newer key";
+      }
+    }
+    this.cards.push(card);
+    return card.id;
+  }
+
+  async setRoomLockNo(roomId: string, lockNo: string | null) {
+    const room = this.rooms.find((r) => r.id === roomId);
+    if (!room) throw new DataError("NOT_FOUND", "No such room.");
+    if (lockNo !== null && !/^\d{8}$/.test(lockNo)) throw new DataError("INVALID", "The lock number is 8 digits.");
+    if (lockNo !== null && this.rooms.some((r) => r.id !== roomId && r.lockNo === lockNo)) throw new DataError("INVALID", "Another room already has that lock number.");
+    room.lockNo = lockNo;
+  }
+
+  // ───── Stage 1.4: bill, payments, invoice, check-out (same rules as 0006_billing_checkout.sql) ─────
+
+  private r2 = (n: number) => Math.round(n * 100) / 100;
+  private lineTax = (c: { amount: number; gst_rate: number }) => this.r2((c.amount * c.gst_rate) / 100);
+
+  private folioOf(stayId: string): FolioRec {
+    const f = this.folios.find((x) => x.stayId === stayId);
+    if (!f) throw new DataError("NOT_FOUND", "bill not found");
+    return f;
+  }
+  private folioById(id: string): FolioRec {
+    const f = this.folios.find((x) => x.id === id);
+    if (!f) throw new DataError("NOT_FOUND", "bill not found");
+    return f;
+  }
+  private totals(f: FolioRec) {
+    const live = f.charges.filter((c) => !c.voided);
+    const taxable = this.r2(live.reduce((a, c) => a + c.amount, 0));
+    const tax = this.r2(live.reduce((a, c) => a + this.lineTax(c), 0));
+    const paid = this.r2(f.payments.reduce((a, p) => a + (p.kind === "payment" ? p.amount : -p.amount), 0));
+    return { taxable, tax, total: this.r2(taxable + tax), paid, balance: this.r2(taxable + tax - paid) };
+  }
+  private expectedOut(res: ResRec, out: Day = res.checkOut) { return `${out}T${this.hotel?.checkout_time ?? "12:00"}:00+05:30`; }
+
+  private postRoom(st: StayRec, f: FolioRec) {
+    if (f.charges.some((c) => c.category === "room" && !c.voided)) return;
+    const res = this.res.find((r) => r.id === st.resId)!;
+    const room = this.rooms.find((r) => r.id === st.roomId)!;
+    const n = Math.max(1, nightsBetween(res.checkIn, res.checkOut));
+    f.charges.push({ id: this.id("chg"), category: "room", description: `Room ${room.number} tariff × ${n} night${n > 1 ? "s" : ""}`,
+      amount: res.rate * n, gst_rate: res.rate <= this.tax.thr ? this.tax.low : this.tax.high, tax: 0, charge_date: this.today(),
+      voided: false, void_reason: null, clientRef: null });
+  }
+
+  async getFolio(stayId: string): Promise<FolioInfo> {
+    const st = this.stays.find((s) => s.id === stayId);
+    if (!st) throw new DataError("NOT_FOUND", "stay not found");
+    const f = this.folioOf(stayId);
+    if (st.open && f.status === "open") this.postRoom(st, f);
+    const res = this.res.find((r) => r.id === st.resId)!;
+    const room = this.rooms.find((r) => r.id === st.roomId)!;
+    const g = this.guests.find((x) => x.id === res.guestId)!;
+    const t = this.totals(f);
+    return {
+      folio_id: f.id, stay_id: st.id, status: f.status, stay_status: st.open ? "in_house" : "checked_out", room_number: room.number,
+      guest_name: g.name, check_in: res.checkIn, check_out: res.checkOut, expected_out_at: st.expectedOutAt,
+      charges: f.charges.map(({ clientRef: _c, ...c }) => ({ ...c, tax: this.lineTax(c) })), payments: f.payments.map(({ clientRef: _c, ...p }) => p),
+      ...t, invoice: f.invoice,
+    };
+  }
+
+  async addCharge(p: NewCharge): Promise<string> {
+    const f = this.folioById(p.folio_id);
+    if (p.client_ref) { const same = f.charges.find((c) => c.clientRef === p.client_ref); if (same) return same.id; }
+    if (f.status !== "open") throw new DataError("INVALID", "bill is already invoiced");
+    if ((p.category as string) === "room") throw new DataError("INVALID", "the room tariff is posted by the system, not added by hand");
+    if (!p.description?.trim()) throw new DataError("INVALID", "description is required");
+    if (!(p.amount > 0)) throw new DataError("INVALID", "amount must be more than zero");
+    const c: ChargeRec = { id: this.id("chg"), category: p.category ?? "other", description: p.description.trim(), amount: p.amount,
+      gst_rate: p.gst_rate ?? this.tax.other, tax: 0, charge_date: this.today(), voided: false, void_reason: null, clientRef: p.client_ref ?? null };
+    f.charges.push(c);
+    return c.id;
+  }
+
+  async voidCharge(chargeId: string, reason: string) {
+    const f = this.folios.find((x) => x.charges.some((c) => c.id === chargeId));
+    const c = f?.charges.find((x) => x.id === chargeId);
+    if (!f || !c) throw new DataError("NOT_FOUND", "charge not found");
+    if (f.status !== "open") throw new DataError("INVALID", "bill is already invoiced");
+    if (c.voided) throw new DataError("INVALID", "charge is already voided");
+    if (!reason?.trim()) throw new DataError("INVALID", "a reason is required to void a charge");
+    c.voided = true; c.void_reason = reason.trim();
+  }
+
+  async recordPayment(p: NewPayment): Promise<string> {
+    const f = this.folioById(p.folio_id);
+    if (p.client_ref) { const same = f.payments.find((x) => x.clientRef === p.client_ref); if (same) return same.id; }
+    if (!(p.amount > 0)) throw new DataError("INVALID", "amount must be more than zero");
+    if (!["cash", "upi", "card", "other"].includes(p.mode)) throw new DataError("INVALID", "check constraint: unknown payment mode");
+    const kind = p.kind ?? "payment";
+    const t = this.totals(f);
+    if (kind === "payment") {
+      if (f.status !== "open") throw new DataError("INVALID", "bill is already invoiced");
+    } else if (p.amount > t.paid - (f.status === "closed" ? t.total : 0)) {
+      throw new DataError("INVALID", `refund is more than the bill allows (paid ${t.paid}, bill ${t.total})`);
+    }
+    const rec: PayRec = { id: this.id("pay"), kind, mode: p.mode, amount: p.amount, reference: p.reference?.trim() || null,
+      received_at: new Date().toISOString(), clientRef: p.client_ref ?? null };
+    f.payments.push(rec);
+    return rec.id;
+  }
+
+  async issueInvoice(folioId: string, opts: { series?: string; customerGstin?: string } = {}): Promise<string> {
+    const f = this.folioById(folioId);
+    const series = opts.series ?? "A";
+    if (!/^[A-Z0-9]{1,4}$/.test(series)) throw new DataError("INVALID", "series must be 1 to 4 capital letters or digits");
+    if (f.status === "closed") throw new DataError("INVALID", "bill is already invoiced");
+    const live = f.charges.filter((c) => !c.voided);
+    const t = this.totals(f);
+    if (t.taxable === 0) throw new DataError("INVALID", "nothing to invoice");
+    if (t.paid < t.total) throw new DataError("INVALID", `balance due: ${this.r2(t.total - t.paid)}`);
+    const st = this.stays.find((s) => s.id === f.stayId)!;
+    const g = this.guests.find((x) => x.id === this.res.find((r) => r.id === st.resId)!.guestId)!;
+    const d = this.today(), y = Number(d.slice(0, 4)), m = Number(d.slice(5, 7));
+    const fy = m >= 4 ? `${y}-${String((y + 1) % 100).padStart(2, "0")}` : `${y - 1}-${String(y % 100).padStart(2, "0")}`;
+    const key = series + "|" + fy;
+    const num = (this.invoiceCounters.get(key) ?? 0) + 1;
+    this.invoiceCounters.set(key, num);
+    const cg = this.r2(t.tax / 2);
+    f.invoice = {
+      invoice_no: `${this.prefix}/${fy}/${series}${String(num).padStart(4, "0")}`, issued_at: new Date().toISOString(),
+      customer_name: g.name, customer_gstin: opts.customerGstin?.trim() || null,
+      lines: live.map((c) => ({ description: c.description, category: c.category, amount: c.amount, gst_rate: c.gst_rate, tax: this.lineTax(c) })),
+      taxable: t.taxable, cgst: cg, sgst: this.r2(t.tax - cg), total: t.total,
+    };
+    f.status = "closed";
+    return f.invoice.invoice_no;
+  }
+
+  async checkOut(stayId: string) {
+    const st = this.stays.find((s) => s.id === stayId && s.open);
+    if (!st) throw new DataError("NOT_FOUND", "stay not found, or the guest has already checked out");
+    if (this.folioOf(stayId).status !== "closed") throw new DataError("INVALID", "settle and invoice the bill before check-out");
+    st.open = false;
+    const res = this.res.find((r) => r.id === st.resId)!;
+    res.status = "checked_out";
+    this.rooms.find((r) => r.id === st.roomId)!.dirty = true;
+    this.hk.push({ id: this.id("hk"), roomId: st.roomId, status: "todo", note: "Guest checked out", createdAt: new Date().toISOString(), doneAt: null });
+    for (const c of this.cards) if (c.stayId === st.id && c.status === "active") c.status = "expired";
+  }
+
+  async changeCheckout(stayId: string, newOut: Day) {
+    const st = this.stays.find((s) => s.id === stayId && s.open);
+    if (!st) throw new DataError("NOT_FOUND", "stay not found, or the guest has checked out");
+    const res = this.res.find((r) => r.id === st.resId)!;
+    const f = this.folioOf(stayId);
+    if (f.status === "closed") throw new DataError("INVALID", "bill is already invoiced");
+    if (newOut <= res.checkIn) throw new DataError("INVALID", "check-out must be after check-in");
+    if (newOut < this.today()) throw new DataError("INVALID", "check-out cannot be in the past");
+    this.requireFree(st.roomId, res.checkIn, newOut, res.id);
+    res.checkOut = newOut;
+    st.expectedOutAt = this.expectedOut(res, newOut);
+    const had = f.charges.filter((c) => c.category === "room" && !c.voided);
+    if (had.length) { for (const c of had) { c.voided = true; c.void_reason = "Stay dates changed"; } this.postRoom(st, f); }
+  }
+
+  // ───── Stage 1.5 ─────
+  async listHousekeeping(): Promise<HkTask[]> {
+    this.needHotel();
+    const cutoff = Date.now() - 24 * 3600 * 1000;
+    return this.hk
+      .filter((t) => t.status !== "done" || (t.doneAt && Date.parse(t.doneAt) >= cutoff))
+      .map((t) => {
+        const room = this.rooms.find((r) => r.id === t.roomId)!;
+        const type = this.types.find((x) => x.id === room.typeId)!;
+        return { id: t.id, room_id: room.id, room_number: room.number, floor: room.floor, type_name: type.name, status: t.status, note: t.note, created_at: t.createdAt, done_at: t.doneAt };
+      })
+      .sort((a, b) => a.room_number.localeCompare(b.room_number));
+  }
+
+  async hkStart(taskId: string) {
+    const t = this.hk.find((x) => x.id === taskId);
+    if (!t) throw new DataError("NOT_FOUND", "task not found");
+    if (t.status === "todo") t.status = "in_progress";
+  }
+
+  async hkFinish(taskId: string) {
+    const t = this.hk.find((x) => x.id === taskId);
+    if (!t) throw new DataError("NOT_FOUND", "task not found");
+    if (t.status !== "done") { t.status = "done"; t.doneAt = new Date().toISOString(); }
+    this.rooms.find((r) => r.id === t.roomId)!.dirty = false;
+  }
+
+  async addRooms(input: NewRooms): Promise<string[]> {
+    this.needHotel();
+    if (!Number.isInteger(input.floor) || input.floor < 0 || input.floor > 99) throw new DataError("INVALID", "floor must be between 0 and 99");
+    if (!Number.isInteger(input.count) || input.count < 1 || input.count > 40) throw new DataError("INVALID", "add between 1 and 40 rooms at a time");
+    if (!this.types.some((t) => t.id === input.typeId)) throw new DataError("INVALID", "pick a room type");
+    const out: string[] = [];
+    let i = Math.max(0, ...this.rooms.filter((r) => r.floor === input.floor).map((r) => Number(r.number.slice(String(input.floor).length)) || 0));
+    for (let k = 0; k < input.count; k++) {
+      let num: string;
+      do { i++; num = roomNumber(input.floor, i); } while (this.rooms.some((r) => r.number === num));
+      this.rooms.push({ id: this.id("room"), number: num, floor: input.floor, typeId: input.typeId, outOfOrder: false, dirty: false, lockNo: null, lastDai: null });
+      out.push(num);
+    }
+    return out;
+  }
+
+  async removeRoom(roomId: string) {
+    const room = this.rooms.find((r) => r.id === roomId);
+    if (!room) throw new DataError("NOT_FOUND", "No such room.");
+    if (this.res.some((r) => r.roomId === roomId) || this.stays.some((s) => s.roomId === roomId)) {
+      throw new DataError("INVALID", `Room ${room.number} has bookings or stays on record, so it cannot be removed. Mark it out of order instead.`);
+    }
+    this.rooms = this.rooms.filter((r) => r.id !== roomId);
+    this.hk = this.hk.filter((t) => t.roomId !== roomId);
+  }
+
+  async setRoomType(roomId: string, typeId: string) {
+    const room = this.rooms.find((r) => r.id === roomId);
+    if (!room) throw new DataError("NOT_FOUND", "No such room.");
+    if (!this.types.some((t) => t.id === typeId)) throw new DataError("INVALID", "pick a room type");
+    room.typeId = typeId;
+  }
+}
+
+export { isActive };

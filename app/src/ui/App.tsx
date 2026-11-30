@@ -1,0 +1,64 @@
+import React, { useCallback, useEffect, useState } from "react";
+import type { AuthApi, DataApi } from "../data/api.ts";
+import type { Hotel } from "../domain/types.ts";
+import type { LockProvider } from "../../../lock/types.ts";
+import { FrontDesk } from "./FrontDesk.tsx";
+import { BillingPage } from "./Billing.tsx";
+import { HousekeepingPage } from "./Housekeeping.tsx";
+import { RoomsPage } from "./RoomsPage.tsx";
+import { KeysPage } from "./Keys.tsx";
+import { Reservations } from "./Reservations.tsx";
+import { ToastProvider } from "./kit.tsx";
+import { Wizard } from "./Wizard.tsx";
+
+type Page = "desk" | "reservations" | "keys" | "billing" | "housekeeping" | "rooms";
+const SOON = ["Reports"];
+
+export function App({ api, auth, lock }: { api: DataApi; auth?: AuthApi; lock?: LockProvider }) {
+  const [staff, setStaff] = useState("Front desk");
+  useEffect(() => { auth?.currentUser().then((u) => u?.email && setStaff(u.email)); }, [auth]);
+  const [hotel, setHotel] = useState<Hotel | null | undefined>(undefined);
+  const [page, setPage] = useState<Page>("desk");
+  const [resArg, setResArg] = useState<string | undefined>();
+  const [error, setError] = useState("");
+
+  const loadHotel = useCallback(() => {
+    api.getHotel().then(setHotel).catch((e) => setError((e as Error).message));
+  }, [api]);
+  useEffect(loadHotel, [loadHotel]);
+
+  const goRes = (q?: string) => { setResArg(q); setPage("reservations"); };
+
+  if (error) return <div className="main"><div className="banner" role="alert">{error}</div></div>;
+  if (hotel === undefined) return <div className="main"><div className="spin" /></div>;
+  if (hotel === null) return <ToastProvider><Wizard api={api} onDone={loadHotel} /></ToastProvider>;
+
+  return (
+    <ToastProvider>
+      <div className="app">
+        <aside className="side">
+          <div className="logo">OFORTT<small>HMS</small></div>
+          <div className="sm" style={{ color: "#9DB2D8", marginTop: 6 }}>{hotel.name}</div>
+          <nav className="nav">
+            <button className={page === "desk" ? "on" : ""} onClick={() => setPage("desk")}>Front desk</button>
+            <button className={page === "reservations" ? "on" : ""} onClick={() => goRes()}>Reservations</button>
+            <button className={page === "keys" ? "on" : ""} onClick={() => setPage("keys")}>Check-in and keys</button>
+            <button className={page === "billing" ? "on" : ""} onClick={() => setPage("billing")}>Billing</button>
+            <button className={page === "housekeeping" ? "on" : ""} onClick={() => setPage("housekeeping")}>Housekeeping</button>
+            <button className={page === "rooms" ? "on" : ""} onClick={() => setPage("rooms")}>Rooms and floors</button>
+            {SOON.map((s) => <button key={s} disabled style={{ opacity: .45, cursor: "not-allowed" }} title="Coming in a later stage">{s}</button>)}
+          </nav>
+          {auth && <div className="encbox"><button className="btn sec sm" onClick={async () => { await auth.signOut(); location.reload(); }}>Sign out</button></div>}
+        </aside>
+        <main className="main">
+          {page === "desk" && <FrontDesk api={api} lock={lock} staff={staff} goReservations={goRes} />}
+          {page === "billing" && <BillingPage api={api} />}
+          {page === "housekeeping" && <HousekeepingPage api={api} />}
+          {page === "rooms" && <RoomsPage api={api} />}
+          {page === "keys" && <KeysPage api={api} lock={lock} staff={staff} />}
+          {page === "reservations" && <Reservations key={resArg ?? "all"} api={api} initial={resArg} />}
+        </main>
+      </div>
+    </ToastProvider>
+  );
+}

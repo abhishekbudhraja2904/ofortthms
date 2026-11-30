@@ -1,0 +1,26 @@
+// node build.mjs dev   -> dist/dev  (memory data, builds here)
+// node build.mjs prod  -> dist/prod (Supabase; needs npm install first)
+import { execSync } from "node:child_process";
+import { cpSync, mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
+
+const mode = process.argv[2] === "prod" ? "prod" : "dev";
+const globalRoot = execSync("npm root -g").toString().trim();
+const require = createRequire("/opt/npm-tools/node_modules/");
+let esbuild;
+try { esbuild = require("esbuild"); } catch { esbuild = (await import("esbuild")).default; }
+
+const out = `dist/${mode}`;
+mkdirSync(out, { recursive: true });
+await esbuild.build({
+  entryPoints: { app: mode === "prod" ? "src/main.tsx" : "src/main.dev.tsx" },
+  bundle: true, minify: mode === "prod", sourcemap: mode === "dev", outdir: out,
+  format: "iife", target: "es2020", jsx: "automatic",
+  nodePaths: [globalRoot, "node_modules"],
+  loader: { ".css": "css" },
+  define: { "process.env.SUPABASE_URL": JSON.stringify(process.env.SUPABASE_URL ?? ""), "process.env.SUPABASE_ANON_KEY": JSON.stringify(process.env.SUPABASE_ANON_KEY ?? ""), "process.env.NODE_ENV": '"production"' },
+  logLevel: "info",
+});
+await esbuild.build({ entryPoints: { app: "src/styles.css" }, bundle: true, outdir: out, logLevel: "error" });
+cpSync("public/index.html", `${out}/index.html`);
+console.log("built", out);

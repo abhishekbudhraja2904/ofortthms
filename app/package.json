@@ -1,0 +1,16 @@
+{
+  "name": "oforttt-hms-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:dev": "node build.mjs dev",
+    "build": "node build.mjs prod",
+    "test": "node --experimental-strip-types --no-warnings test/data.test.ts"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.45.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": { "esbuild": "^0.25.0" }
+}

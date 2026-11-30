@@ -1,0 +1,236 @@
+// Shapes shared by the screens and the data layer. Dates are plain "YYYY-MM-DD" strings.
+
+export type Day = string;
+
+export type BoardStatus = "ready" | "in_house" | "arriving" | "cleaning" | "out_of_order";
+
+export interface Hotel {
+  id: string;
+  name: string;
+  city: string | null;
+  checkin_time: string; // "14:00"
+  checkout_time: string;
+}
+
+export interface RoomType {
+  id: string;
+  name: string;
+  base_rate: number;
+}
+
+export interface BoardRoom {
+  room_id: string;
+  number: string;
+  floor: number;
+  room_type_id: string;
+  type_name: string;
+  base_rate: number;
+  status: BoardStatus;
+  guest_name: string | null;
+  stay_id: string | null;
+  expected_out_at: string | null;
+  /** 8-digit lock number from the lock maker's system; null until entered. */
+  lock_no: string | null;
+}
+
+export type ReservationStatus = "booked" | "checked_in" | "checked_out" | "cancelled" | "no_show";
+export type ReservationSource = "walk_in" | "phone" | "online" | "other";
+
+export interface ReservationRow {
+  id: string;
+  status: ReservationStatus;
+  source: ReservationSource;
+  check_in: Day;
+  check_out: Day;
+  nights: number;
+  adults: number;
+  nightly_rate: number;
+  advance_expected: number;
+  notes: string | null;
+  guest_id: string;
+  guest_name: string;
+  guest_phone: string | null;
+  room_type_id: string;
+  type_name: string;
+  room_id: string | null;
+  room_number: string | null;
+}
+
+export interface FreeRoom {
+  room_id: string;
+  number: string;
+  floor: number;
+}
+
+export interface NewReservation {
+  guest_id?: string;
+  guest?: { name: string; phone?: string };
+  room_type_id: string;
+  room_id?: string | null;
+  check_in: Day;
+  check_out: Day;
+  adults?: number;
+  nightly_rate: number;
+  advance_expected?: number;
+  source?: ReservationSource;
+  notes?: string;
+  client_ref?: string;
+}
+
+export interface ReservationFilter {
+  /** Statuses to include. Default: booked only. */
+  statuses?: ReservationStatus[];
+  /** Only bookings that arrive on this day. */
+  arrivingOn?: Day;
+  /** Only bookings that arrive after this day. */
+  arrivingAfter?: Day;
+  /** Case-insensitive part of the guest name, phone or room number. */
+  q?: string;
+}
+
+export interface CheckInInput {
+  reservation_id: string;
+  /** Needed when the booking has no room yet, or to move the guest to another room. */
+  room_id?: string;
+  /** Check in to a room housekeeping has not marked ready. */
+  allow_dirty?: boolean;
+  /** Same value twice = same stay (safe to retry). */
+  client_ref?: string;
+}
+
+export type CardStatus = "active" | "cancelled" | "expired";
+
+export interface CardRow {
+  id: string;
+  /** Card ID the encoder read back, 8 characters. */
+  card_id: string;
+  card_slot: number | null;
+  dai: number;
+  holder: string;
+  valid_from: string;
+  valid_until: string;
+  status: CardStatus;
+  /** Always "unconfirmed" until the lock maker confirms how locks refuse old cards. */
+  lock_enforcement: "unconfirmed" | "confirmed";
+  cancel_reason: string | null;
+  issued_at: string;
+}
+
+export interface StayInfo {
+  stay_id: string;
+  room_id: string;
+  room_number: string;
+  lock_no: string | null;
+  dai: number;
+  guest_name: string;
+  checked_in_at: string;
+  expected_out_at: string;
+  cards: CardRow[];
+}
+
+export interface NewCard {
+  stay_id: string;
+  /** Same value twice = same card (safe to retry). */
+  client_ref: string;
+  card_id: string;
+  card_slot?: number | null;
+  /** Must be the stay's current dai. */
+  dai: number;
+  deadbolt?: boolean;
+  public_doors?: boolean;
+  /** Why older keys of the stay are being superseded, e.g. "Guest lost the key". */
+  reason?: string;
+}
+
+// ───── Stage 1.4: bill, payments, invoice, check-out ─────
+
+export type ChargeCategory = "room" | "food" | "laundry" | "minibar" | "service" | "other";
+export type PaymentMode = "cash" | "upi" | "card" | "other";
+
+export interface ChargeRow {
+  id: string;
+  category: ChargeCategory;
+  description: string;
+  /** Before tax. */
+  amount: number;
+  gst_rate: number;
+  tax: number;
+  charge_date: Day;
+  voided: boolean;
+  void_reason: string | null;
+}
+
+export interface PaymentRow {
+  id: string;
+  kind: "payment" | "refund";
+  mode: PaymentMode;
+  amount: number;
+  reference: string | null;
+  received_at: string;
+}
+
+export interface InvoiceRow {
+  invoice_no: string;
+  issued_at: string;
+  customer_name: string;
+  customer_gstin: string | null;
+  lines: Array<{ description: string; category: string; amount: number; gst_rate: number; tax: number }>;
+  taxable: number;
+  cgst: number;
+  sgst: number;
+  total: number;
+}
+
+export interface FolioInfo {
+  folio_id: string;
+  stay_id: string;
+  status: "open" | "closed";
+  stay_status: "in_house" | "checked_out";
+  room_number: string;
+  guest_name: string;
+  check_in: Day;
+  check_out: Day;
+  expected_out_at: string;
+  charges: ChargeRow[];
+  payments: PaymentRow[];
+  taxable: number;
+  tax: number;
+  total: number;
+  paid: number;
+  balance: number;
+  invoice: InvoiceRow | null;
+}
+
+export interface NewCharge {
+  folio_id: string;
+  category: Exclude<ChargeCategory, "room">;
+  description: string;
+  amount: number;
+  /** Leave out to use the hotel's "other services" rate. */
+  gst_rate?: number;
+  client_ref?: string;
+}
+
+export interface NewPayment {
+  folio_id: string;
+  kind?: "payment" | "refund";
+  mode: PaymentMode;
+  amount: number;
+  reference?: string;
+  client_ref?: string;
+}
+
+// ───── Stage 1.5 ─────
+export type HkStatus = "todo" | "in_progress" | "done";
+export interface HkTask {
+  id: string;
+  room_id: string;
+  room_number: string;
+  floor: number;
+  type_name: string;
+  status: HkStatus;
+  note: string | null;
+  created_at: string;
+  done_at: string | null;
+}
+export interface NewRooms { floor: number; count: number; typeId: string }

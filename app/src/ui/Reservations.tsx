@@ -1,0 +1,212 @@
+import React, { useCallback, useEffect, useState } from "react";
+import type { DataApi } from "../data/api.ts";
+import type { FreeRoom, ReservationRow, RoomType } from "../domain/types.ts";
+import { addDays, inr, nightsBetween, todayIn } from "../domain/availability.ts";
+import { Modal, fmtDay, useAction, useToast } from "./kit.tsx";
+
+type Tab = "upcoming" | "today" | "cancelled";
+
+export function Reservations({ api, initial }: { api: DataApi; initial?: string }) {
+  const [tab, setTab] = useState<Tab>("upcoming");
+  const [q, setQ] = useState(initial && initial !== "new" ? initial : "");
+  const [rows, setRows] = useState<ReservationRow[] | null>(null);
+  const [creating, setCreating] = useState(initial === "new");
+  const [assign, setAssign] = useState<ReservationRow | null>(null);
+  const [cancel, setCancel] = useState<ReservationRow | null>(null);
+  const [loadError, setLoadError] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      const today = todayIn();
+      const r = await api.listReservations(
+        tab === "cancelled" ? { statuses: ["cancelled"], q } : tab === "today" ? { arrivingOn: today, q } : { q });
+      setRows(r); setLoadError("");
+    } catch (e) { setLoadError((e as Error).message); }
+  }, [api, tab, q]);
+  useEffect(() => { load(); }, [load]);
+
+  return (
+    <>
+      <div className="top"><div><h1>Reservations</h1><p className="mute">Bookings made by phone, walk-in or online.</p></div>
+        <button className="btn" onClick={() => setCreating(true)}>+ New booking</button></div>
+      <div className="card">
+        <div className="row" style={{ alignItems: "center", marginBottom: 14 }}>
+          <div className="pick" style={{ flex: "none" }}>
+            {(["upcoming", "today", "cancelled"] as Tab[]).map((t) => (
+              <button key={t} className={"tog" + (tab === t ? " on" : "")} aria-pressed={tab === t} onClick={() => setTab(t)}>{t === "today" ? "Arriving today" : t[0].toUpperCase() + t.slice(1)}</button>
+            ))}
+          </div>
+          <input placeholder="Search name, phone or room" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search bookings" />
+        </div>
+        {loadError && <div className="banner" role="alert">{loadError}</div>}
+        {!rows ? <p className="mute">Loading…</p> : rows.length === 0 ? <p className="mute">No bookings here.</p> : (
+          <div style={{ overflowX: "auto" }}>
+            <table className="mx" style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead><tr>{["Guest", "Stay", "Room", "Rate", "Advance", ""].map((h) => <th key={h} style={{ textAlign: "left", padding: 10 }}>{h}</th>)}</tr></thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.id} style={{ borderTop: "1px solid #E1E8F3" }}>
+                    <td style={{ padding: 10 }}><b>{r.guest_name}</b><div className="sm mute">{r.guest_phone ?? "no phone"}</div></td>
+                    <td style={{ padding: 10 }}>{fmtDay(r.check_in)} to {fmtDay(r.check_out)}<div className="sm mute">{r.nights} night{r.nights > 1 ? "s" : ""} · {r.type_name}</div></td>
+                    <td style={{ padding: 10 }}>{r.room_number ?? <span className="mute">Not assigned</span>}</td>
+                    <td style={{ padding: 10 }}>{inr(r.nightly_rate)}</td>
+                    <td style={{ padding: 10 }}>{r.advance_expected ? inr(r.advance_expected) : "–"}</td>
+                    <td style={{ padding: 10, whiteSpace: "nowrap" }}>
+                      {r.status === "booked" && <>
+                        <button className="btn sec sm" onClick={() => setAssign(r)}>{r.room_number ? "Change room" : "Assign room"}</button>{" "}
+                        <button className="btn red sm" onClick={() => setCancel(r)}>Cancel</button></>}
+                      {r.status === "cancelled" && <span className="chip st-cancelled">Cancelled</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+      {creating && <NewBooking api={api} onClose={() => setCreating(false)} onSaved={() => { setCreating(false); load(); }} />}
+      {assign && <AssignRoom api={api} res={assign} onClose={() => setAssign(null)} onSaved={() => { setAssign(null); load(); }} />}
+      {cancel && <CancelBooking api={api} res={cancel} onClose={() => setCancel(null)} onSaved={() => { setCancel(null); load(); }} />}
+    </>
+  );
+}
+
+function NewBooking({ api, onClose, onSaved }: { api: DataApi; onClose: () => void; onSaved: () => void }) {
+  const [types, setTypes] = useState<RoomType[]>([]);
+  const [typeId, setTypeId] = useState("");
+  const [checkIn, setCheckIn] = useState(todayIn());
+  const [checkOut, setCheckOut] = useState(addDays(todayIn(), 1));
+  const [rate, setRate] = useState(0);
+  const [rateTouched, setRateTouched] = useState(false);
+  const [free, setFree] = useState<FreeRoom[] | null>(null);
+  const [roomId, setRoomId] = useState("");
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [adults, setAdults] = useState(1);
+  const [advance, setAdvance] = useState(0);
+  const [source, setSource] = useState<"phone" | "walk_in" | "online" | "other">("phone");
+  const [notes, setNotes] = useState("");
+  const { busy, error, setError, run } = useAction();
+  const toast = useToast();
+
+  useEffect(() => { api.listRoomTypes().then((t) => { setTypes(t); if (t[0]) { setTypeId(t[0].id); setRate(t[0].base_rate); } }); }, [api]);
+  const nights = nightsBetween(checkIn, checkOut);
+  const datesOk = nights > 0;
+
+  useEffect(() => {
+    setRoomId(""); setFree(null);
+    if (!typeId || !datesOk) return;
+    let live = true;
+    api.availableRooms(typeId, checkIn, checkOut).then((f) => live && setFree(f)).catch(() => live && setFree([]));
+    return () => { live = false; };
+  }, [api, typeId, checkIn, checkOut, datesOk]);
+
+  const pickType = (id: string) => {
+    setTypeId(id);
+    if (!rateTouched) setRate(types.find((t) => t.id === id)?.base_rate ?? 0);
+  };
+
+  const save = async () => {
+    if (!name.trim()) return setError("Please enter the guest's name.");
+    if (!datesOk) return setError("Check-out must be after check-in.");
+    if (!(rate > 0)) return setError("Please enter the nightly rate.");
+    if (free && free.length === 0) return setError("No room of this type is free for those nights.");
+    const id = await run(() => api.createReservation({
+      guest: { name: name.trim(), phone: phone.trim() || undefined }, room_type_id: typeId, room_id: roomId || null,
+      check_in: checkIn, check_out: checkOut, adults, nightly_rate: rate, advance_expected: advance, source, notes,
+    }));
+    if (id) { toast("Booking saved for " + name.trim()); onSaved(); }
+  };
+
+  return (
+    <Modal title="New booking" onClose={onClose}>
+      <div className="field"><label className="f" htmlFor="nb-name">Guest name</label><input id="nb-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus /></div>
+      <div className="row">
+        <div className="field"><label className="f" htmlFor="nb-phone">Phone</label><input id="nb-phone" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" /></div>
+        <div className="field"><label className="f" htmlFor="nb-adults">Guests</label><input id="nb-adults" type="number" min={1} value={adults} onChange={(e) => setAdults(Math.max(1, Number(e.target.value)))} /></div>
+      </div>
+      <div className="row">
+        <div className="field"><label className="f" htmlFor="nb-in">Check-in</label><input id="nb-in" type="date" value={checkIn} onChange={(e) => { setCheckIn(e.target.value); if (e.target.value >= checkOut) setCheckOut(addDays(e.target.value, 1)); }} /></div>
+        <div className="field"><label className="f" htmlFor="nb-out">Check-out</label><input id="nb-out" type="date" value={checkOut} min={addDays(checkIn, 1)} onChange={(e) => setCheckOut(e.target.value)} /></div>
+      </div>
+      <div className="row">
+        <div className="field"><label className="f" htmlFor="nb-type">Room type</label>
+          <select id="nb-type" value={typeId} onChange={(e) => pickType(e.target.value)}>{types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></div>
+        <div className="field"><label className="f" htmlFor="nb-rate">Rate per night (₹)</label><input id="nb-rate" type="number" min={1} value={rate} onChange={(e) => { setRate(Number(e.target.value)); setRateTouched(true); }} /></div>
+      </div>
+      <div className="field"><label className="f" htmlFor="nb-room">Room {free && <span className="mute" style={{ fontWeight: 400 }}>({free.length} free)</span>}</label>
+        <select id="nb-room" value={roomId} onChange={(e) => setRoomId(e.target.value)} disabled={!free || free.length === 0}>
+          <option value="">Choose later</option>{(free ?? []).map((r) => <option key={r.room_id} value={r.room_id}>{r.number} (floor {r.floor})</option>)}
+        </select>
+        {free && free.length === 0 && datesOk && <p className="err" style={{ margin: "6px 0 0" }}>No room of this type is free for these nights.</p>}
+      </div>
+      <div className="row">
+        <div className="field"><label className="f" htmlFor="nb-adv">Advance expected (₹)</label><input id="nb-adv" type="number" min={0} value={advance} onChange={(e) => setAdvance(Math.max(0, Number(e.target.value)))} /></div>
+        <div className="field"><label className="f" htmlFor="nb-src">Booked by</label>
+          <select id="nb-src" value={source} onChange={(e) => setSource(e.target.value as typeof source)}>
+            <option value="phone">Phone</option><option value="walk_in">Walk-in</option><option value="online">Online</option><option value="other">Other</option></select></div>
+      </div>
+      <div className="field"><label className="f" htmlFor="nb-notes">Notes</label><input id="nb-notes" value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
+      {datesOk && <p className="sumrow t"><span>{nights} night{nights > 1 ? "s" : ""} before tax</span><span>{inr(nights * rate)}</span></p>}
+      <div className="err" role="alert">{error}</div>
+      <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 8 }}>
+        <button className="btn sec" onClick={onClose}>Close</button>
+        <button className="btn green" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save booking"}</button>
+      </div>
+    </Modal>
+  );
+}
+
+function AssignRoom({ api, res, onClose, onSaved }: { api: DataApi; res: ReservationRow; onClose: () => void; onSaved: () => void }) {
+  const [free, setFree] = useState<FreeRoom[] | null>(null);
+  const [pick, setPick] = useState(res.room_id ?? "");
+  const { busy, error, run } = useAction();
+  const toast = useToast();
+  useEffect(() => { api.availableRooms(res.room_type_id, res.check_in, res.check_out).then(setFree); }, [api, res]);
+  const save = async () => {
+    const ok = await run(async () => { await api.assignRoom(res.id, pick || null); return true; });
+    if (ok) { toast(pick ? "Room assigned" : "Room cleared"); onSaved(); }
+  };
+  // the current room is "busy" with this very booking, so keep it in the list
+  const options = [...(free ?? [])];
+  if (res.room_id && !options.some((o) => o.room_id === res.room_id)) options.unshift({ room_id: res.room_id, number: res.room_number!, floor: 0 });
+  return (
+    <Modal title={`Room for ${res.guest_name}`} onClose={onClose}>
+      <p className="mute" style={{ marginBottom: 12 }}>{res.type_name} · {fmtDay(res.check_in)} to {fmtDay(res.check_out)}</p>
+      {!free ? <p className="mute">Loading…</p> : (
+        <div className="pick" style={{ marginBottom: 12 }}>
+          <button className={"tog" + (pick === "" ? " on" : "")} onClick={() => setPick("")}>No room yet</button>
+          {options.map((o) => <button key={o.room_id} className={"tog" + (pick === o.room_id ? " on" : "")} aria-pressed={pick === o.room_id} onClick={() => setPick(o.room_id)}>{o.number}</button>)}
+        </div>
+      )}
+      {free && free.length === 0 && !res.room_id && <p className="err">No room of this type is free for these nights.</p>}
+      <div className="err" role="alert">{error}</div>
+      <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+        <button className="btn sec" onClick={onClose}>Close</button>
+        <button className="btn" disabled={busy || !free} onClick={save}>Save</button>
+      </div>
+    </Modal>
+  );
+}
+
+function CancelBooking({ api, res, onClose, onSaved }: { api: DataApi; res: ReservationRow; onClose: () => void; onSaved: () => void }) {
+  const [why, setWhy] = useState("");
+  const { busy, error, run } = useAction();
+  const toast = useToast();
+  const go = async () => {
+    const ok = await run(async () => { await api.cancelReservation(res.id, why); return true; });
+    if (ok) { toast("Booking cancelled"); onSaved(); }
+  };
+  return (
+    <Modal title="Cancel this booking?" onClose={onClose}>
+      <p>{res.guest_name}, {fmtDay(res.check_in)} to {fmtDay(res.check_out)}{res.room_number ? ", room " + res.room_number : ""}.</p>
+      <div className="field" style={{ marginTop: 12 }}><label className="f" htmlFor="cx-why">Reason (optional)</label><input id="cx-why" value={why} onChange={(e) => setWhy(e.target.value)} /></div>
+      {res.advance_expected > 0 && <p className="note">An advance of {inr(res.advance_expected)} was expected. Money handling comes with billing in a later stage.</p>}
+      <div className="err" role="alert">{error}</div>
+      <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 8 }}>
+        <button className="btn sec" onClick={onClose}>Keep booking</button>
+        <button className="btn red" disabled={busy} onClick={go}>Cancel booking</button>
+      </div>
+    </Modal>
+  );
+}
