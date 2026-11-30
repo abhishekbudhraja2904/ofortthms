@@ -7,7 +7,9 @@ Owner: Abhishek (Daftar Labs), for OFORT Technologies. UI stays English only (de
 - Hosting: Cloudflare Workers (static assets), project `ofortthms`, builds from main on every push.
   Settings there: root dir `app`, build `npm install && node build.mjs prod`, deploy `npx wrangler deploy`,
   build variables SUPABASE_URL and SUPABASE_ANON_KEY (publishable key only).
-- Address now: ofortthms.abhishekbudhraja2904.workers.dev. Wanted: ofortthms.daftarlabs.in (in progress).
+- Address: ofortthms.abhishekbudhraja1.workers.dev (kept for now).
+  Wanted later: ofortthms.daftarlabs.in. daftarlabs.in is NOT on Cloudflare, and a Worker custom domain needs Cloudflare DNS for the zone.
+  Moving the whole zone could break Hermora, the company site and demo sites, so do it only with every DNS record listed first. Decided 30 Nov: not now.
 - Database: Supabase project houhqfzjlmtjssiapxhh; migrations 0001 to 0006 all run.
 
 ## Built and checked on the live hotel
