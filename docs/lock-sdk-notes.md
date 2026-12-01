@@ -56,3 +56,9 @@ Nothing was disassembled or run. Verified against the sample code.
   `cancel` becomes "mark in our records, tell staff what is still needed at the door".
 - Schema: add `rooms.lock_no`, `stays.dai`, `key_cards.card_id`, `key_cards.card_slot`; keep area access as "not supported by encoder" for now.
 - Helper config holds `coID`, learned once from a door-opening card.
+
+## Confirmed by OFORT, 1 Dec 2026 (told to the user in conversation)
+- Lost card: when a new card is assigned for the room, the lock forgets the old card.
+- Additional cards, the master card and the housekeeping card keep working. A lost-card replacement does not touch them.
+- This matches how the HMS works: a new dai for the stay cancels earlier guest cards with a different dai; cards with the same dai (extra keys) stay active; master and housekeeping cards are not guest cards and are never touched.
+- Still to ask: does the lock forget the old card the moment the new card is made, or only when the new card is first used at that door? This decides whether we can ever show a lost card as "blocked" (lock_enforcement) or must keep saying "not confirmed until the new card is used at the door".
