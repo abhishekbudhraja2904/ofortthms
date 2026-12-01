@@ -62,3 +62,17 @@ Nothing was disassembled or run. Verified against the sample code.
 - Additional cards, the master card and the housekeeping card keep working. A lost-card replacement does not touch them.
 - This matches how the HMS works: a new dai for the stay cancels earlier guest cards with a different dai; cards with the same dai (extra keys) stay active; master and housekeeping cards are not guest cards and are never touched.
 - Confirmed by OFORT, 1 Dec: the old card is blocked once the new card is used at that door. Until then the old card can still open it. So the HMS must keep showing lost cards as "not confirmed" until the new card has been used at the door, and must never claim instant cancel.
+
+## More answers from OFORT, 1 Dec 2026 (told to the user in conversation; software seen: PCLMS-V9.27C, "Card Lock Management System")
+- Their software menu: Reception, Door Lock Configuration, System Parameter Management, Building Management, Card Key for Staffs, Report, USB Help.
+- Lost master card: it cannot be deactivated. The only remedy is to issue a new master card. (Not yet asked: does the new master card have to be used at each door, like a guest replacement? How does the old one get blocked?)
+- Their software can make guest, housekeeping and common-area cards. No specific instructions are available for the housekeeping and common-area commands, so we do not write those from the HMS yet.
+- A card can open only some areas. A housekeeping card can be limited to certain hours or days.
+- Lost-card command (`LimitCard`) is the supported way to block a lost guest card and issue a new one.
+- To set up a new lock in the software and encoder, a system card is needed, and if required a clock card and a guest card.
+- A card's end date can be changed. (To confirm: by rewriting the same card at the encoder.)
+- Both programs (HMS and the card-writing software) go to the hotel. A special code syncs the encoder to the software. (To confirm: is this the hotel code (coID) in the notes above, or something else?)
+- Only a 32-bit build exists. Helper must be x86.
+- Technical contact: OFORT's own technical person (name still to be filled in).
+- Indian guests also need an ID record, not only foreign guests.
+- Support for the HMS: the user (Abhishek, Daftar Labs).
