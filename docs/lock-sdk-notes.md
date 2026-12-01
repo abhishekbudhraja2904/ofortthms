@@ -137,3 +137,8 @@ Nothing was disassembled or run. Verified against the sample code.
 - Installing/registering new locks stays in OFORT's software, never in the HMS (a wrong card could set a lock to the wrong room).
 - Risk: room renamed in one system and not the other -> cards for the wrong door. Plan a room-list match check later.
 - Open question for OFORT: when another program asks for a guest card, does it send room number or lock number? Any example from the eZee integration?
+
+## OFORT answer (1 Dec 2026): another program sends the ROOM NUMBER
+- OFORT's lock system takes the room number from other programs and handles the lock number itself. The HMS therefore never needs lock numbers.
+- Done in the HMS: the key screen no longer asks for a lock number; "Make key card" depends only on the key-card helper. The optional lock-number field on a room stays but is not required.
+- Still open: how exactly the call is made (API/document/example from the eZee integration), card types for housekeeping/common-area/master, what Terminate Card does. docs/helper-contract.md still describes the direct-DLL plan and must be rewritten once the call details are known.
