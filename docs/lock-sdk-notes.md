@@ -81,3 +81,9 @@ Nothing was disassembled or run. Verified against the sample code.
 - An old master card is never blocked, even after a new master card is issued. A lost master card stays dangerous for good. The HMS must say so plainly.
 - The "special code" that syncs the encoder to the software starts with 01C6 (full value not shared, and it should not be pasted into chat or stored in the repo). It is NOT in these notes. The DLL's own hotel number (coID) is worked out from a door-opening card, not typed in. Unknown yet whether 01C6... is that card data or a separate code. To find out: where the code is entered, how long it is.
 - Decisions by the user: pricing is his call; the police form is the hotel's own legal duty and is not built; ID retention will follow what eZee does (not verified), kept as a per-hotel setting.
+
+## How an encoder is activated (told by the user, 1 Dec 2026)
+- The customer gets a download link for OFORT's lock management software. The encoder is sent by parcel.
+- Each encoder has a code on its back (starts with 01C6, differs per encoder). OFORT types it into a separate OFORT-only tool, which produces a password. The customer types that password into the lock management software. That password links this encoder to that software login.
+- So "01C6..." is the per-encoder code, not the hotel number the DLL works out from a card. Never store the code or the password in the repo, the HMS database or chat.
+- Open for OFORT: does the activation live in the encoder itself, or in the software on that PC? After activation, can another program (our helper, through the DLL) use the same encoder, or only OFORT's software?
