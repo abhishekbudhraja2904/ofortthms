@@ -128,3 +128,12 @@ Nothing was disassembled or run. Verified against the sample code.
 
 ## Lock number layout (user, 1 Dec 2026)
 - Room numbers run 101, 102, 103 on floor 1 and 201, 202, 203 on floor 2. So in 8-digit lock number 01010101 the pairs are building 01, floor 01, room 01 (room 101), matching the vendor VB demo label ("Building 01, Floor 02, Room ID 03"). The final pair is still unexplained: 01 in Building Management but 99 on the room-status screen for the same room. Ask OFORT. Until then lock numbers are typed or imported per room, never guessed.
+
+## How a lock learns its room (from Abhishek, 1 Dec 2026)
+
+- A new lock is registered by showing the system card 3 times, then one guest card made for a room. The lock adopts that room's identity from the card (a card for room 101 makes the lock "room 101"; a card for 102 makes another lock "room 102").
+- So the lock number lives in OFORT's software and on the cards. Nothing is typed into the lock.
+- Decision: the HMS links to OFORT's software by ROOM NUMBER. The HMS never invents a lock number. Optional "lock number" field on a room stays empty unless the direct-DLL route is needed.
+- Installing/registering new locks stays in OFORT's software, never in the HMS (a wrong card could set a lock to the wrong room).
+- Risk: room renamed in one system and not the other -> cards for the wrong door. Plan a room-list match check later.
+- Open question for OFORT: when another program asks for a guest card, does it send room number or lock number? Any example from the eZee integration?
