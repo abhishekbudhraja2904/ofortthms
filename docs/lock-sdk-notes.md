@@ -108,3 +108,8 @@ Nothing was disassembled or run. Verified against the sample code.
 - Vendor demo (VB6 build, "RFLock"), proUSB selected, encoder plugged in and lit: "Initialize USB failure, Error Code 1". The manual does not say what code 1 means. Without an encoder plugged in the result was the same code 1.
 - OFORT's lock software (PCLMS) was NOT installed on this PC, so the encoder was not activated here. Not yet known whether activation is what is missing.
 - Next test: on a PC with OFORT's software installed and the encoder activated (close PCLMS first), run the demo's "Step 1: initialize USB" and "DLL's Version". Ask the lock maker through OFORT what code 1 means.
+
+## Second encoder test, 1 Dec 2026 (same PC, after installing OFORT's lock software)
+- After installing OFORT's lock software on the PC, the vendor demo's "Initialize USB" returned success (earlier: error code 1 without it).
+- So the encoder needs OFORT's software installed on the PC (probably for its driver and/or activation) before the kit can open it. Not yet known: whether a log-in or activation password was also needed, and whether the software must be closed while our helper runs.
+- Hotels get OFORT's software free with the locks, so this fits: the HMS helper runs on a PC that already has it.
