@@ -48,12 +48,13 @@ export function LockBadge({ lock }: { lock?: LockProvider }) {
 
 /** Writes one key with the stay's current dai, checks it read back, then records it. */
 export async function issueKey(api: DataApi, lock: LockProvider, stay: StayInfo, staff: string, reason?: string): Promise<void> {
+  if (!stay.lock_no) throw new Error(`Room ${stay.room_number} has no lock number yet. Enter it in the room's details first.`);
   if (Date.parse(stay.expected_out_at) <= Date.now())
     throw new Error("This stay's check-out time has passed, so a new key would not open the door. Change the stay's check-out time first.");
   const n = stay.cards.filter((c) => c.dai === stay.dai).length;
   const reference = `stay-${stay.stay_id}-dai${stay.dai}-${n}`;
   const card = await lock.issueCard({
-    reference, cardType: "guest", room: stay.room_number, lockNo: stay.lock_no ?? undefined, dai: stay.dai, holder: stay.guest_name,
+    reference, cardType: "guest", room: stay.room_number, lockNo: stay.lock_no, dai: stay.dai, holder: stay.guest_name,
     validFrom: stay.checked_in_at, validUntil: stay.expected_out_at, issuedBy: staff,
   });
   if (!card.verified || !card.encoderCardId) throw new LockError("CARD_VERIFY_FAILED", "The card was not verified.");
@@ -77,7 +78,7 @@ export function KeysPanel({ api, lock, stayId, staff, onChanged }: { api: DataAp
   if (loadError) return <div className="banner" role="alert">{loadError}</div>;
   if (!stay) return <p className="mute">Loading…</p>;
   const active = stay.cards.filter((c) => c.status === "active");
-  const canWrite = !!lock;
+  const canWrite = !!lock && !!stay.lock_no;
 
   const act = async (f: () => Promise<void>) => {
     const ok = await run(async () => { try { await f(); } catch (e) { throw new Error(lockMessage(e)); } return true; });
@@ -119,6 +120,7 @@ export function KeysPanel({ api, lock, stayId, staff, onChanged }: { api: DataAp
   return (
     <div>
       <p className="mute">Room {stay.room_number} · {stay.guest_name} · until {when(stay.expected_out_at)}</p>
+      {!stay.lock_no && <p className="banner" style={{ marginTop: 10 }}>Room {stay.room_number} has no lock number yet. Enter it in the room's details before making keys.</p>}
       {!lock && <p className="banner" style={{ marginTop: 10 }}>The key-card helper is not set up on this computer.</p>}
       <div style={{ margin: "14px 0" }}>
         {stay.cards.length === 0 && <p className="mute">No keys made yet.</p>}
@@ -272,7 +274,7 @@ export function KeysPage({ api, lock, staff }: { api: DataApi; lock?: LockProvid
           {inHouse.length === 0 && <p className="mute" style={{ marginTop: 10 }}>Nobody in house.</p>}
           {inHouse.map((r) => (
             <div className="arr" key={r.room_id}>
-              <div><b>Room {r.number}</b> · {r.guest_name}<div className="sm mute">{r.lock_no ? "Lock " + r.lock_no : "Key cards use the room number"}</div></div>
+              <div><b>Room {r.number}</b> · {r.guest_name}<div className="sm mute">{r.lock_no ? "Lock " + r.lock_no : "No lock number yet"}</div></div>
               <button className="btn sec sm" onClick={() => setKeys(r)}>Keys</button>
             </div>
           ))}

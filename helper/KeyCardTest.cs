@@ -1,0 +1,283 @@
+// OFORTT key-card test tool (step 1 of the Windows helper).
+// A plain text-menu program that talks to the encoder through the lock maker's proRFL.DLL, the same way
+// the maker's own demo does. Use it to prove, on a real lock, that the HMS can make working guest cards.
+// Written for the C# compiler that ships with Windows (C# 5), 32-bit, so it needs no installation.
+// Nothing here is sent anywhere: it only talks to the encoder, and keeps one small file (keycard-test-settings.txt).
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+
+static class Dll
+{
+    const string N = "proRFL.dll";
+    [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int GetDLLVersion(StringBuilder ver);
+    [DllImport(N, CallingConvention = CallingConvention.StdCall)] public static extern int initializeUSB(byte fUSB);
+    [DllImport(N, CallingConvention = CallingConvention.StdCall)] public static extern void CloseUSB(byte fUSB);
+    [DllImport(N, CallingConvention = CallingConvention.StdCall)] public static extern int Buzzer(byte fUSB, int t);
+    [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int ReadCard(byte fUSB, StringBuilder buffer);
+    [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)]
+    public static extern int GuestCard(byte fUSB, int coID, byte cardNo, byte dai, byte llock, byte pdoors, string bDate, string eDate, string lockNo, StringBuilder cardHex);
+    [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int CardErase(byte fUSB, int coID, StringBuilder cardHex);
+    [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int GetCardTypeByCardDataStr(string cardHex, StringBuilder cardType);
+    [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int GetGuestLockNoByCardDataStr(int coID, string cardHex, StringBuilder lockNo);
+    [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int GetGuestETimeByCardDataStr(int coID, string cardHex, StringBuilder eTime);
+}
+
+static class Program
+{
+    const byte USB = 1;                       // 1 = the proUSB encoder
+    const string SettingsFile = "keycard-test-settings.txt";
+    static bool opened = false;
+    static int coID = 0;                      // the hotel number, learned from a door-opening card
+
+    static int Main()
+    {
+        Console.Title = "OFORTT key-card test";
+        Console.WriteLine("OFORTT key-card test tool");
+        Console.WriteLine("This talks to the card encoder only. Nothing is sent over the internet.");
+        LoadSettings();
+        while (true)
+        {
+            Console.WriteLine();
+            Console.WriteLine("  1  Check the encoder");
+            Console.WriteLine("  2  Learn the hotel number from a card that opens the hotel's doors");
+            Console.WriteLine("  3  Look at the card on the encoder");
+            Console.WriteLine("  4  Write a GUEST card (use a spare card)");
+            Console.WriteLine("  5  Erase the card on the encoder");
+            Console.WriteLine("  0  Quit");
+            Console.WriteLine("  Hotel number: " + (coID == 0 ? "not learned yet" : "learned"));
+            Console.Write("Choose: ");
+            string c = (Console.ReadLine() ?? "").Trim();
+            try
+            {
+                if (c == "1") CheckEncoder();
+                else if (c == "2") LearnHotel();
+                else if (c == "3") LookAtCard();
+                else if (c == "4") WriteGuest();
+                else if (c == "5") Erase();
+                else if (c == "0") break;
+            }
+            catch (DllNotFoundException)
+            {
+                Console.WriteLine("PROBLEM: proRFL.dll (or d12.dll, d12c.dll, AESDIT.dll) was not found next to this program. Copy all four files into this folder.");
+            }
+            catch (BadImageFormatException)
+            {
+                Console.WriteLine("PROBLEM: this program is not 32-bit. Build it again with build.bat.");
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine("PROBLEM: " + e.Message);
+            }
+        }
+        if (opened) { try { Dll.CloseUSB(USB); } catch (Exception) { } }
+        return 0;
+    }
+
+    // ───── settings: only the hotel number, kept next to this program, never uploaded ─────
+    static void LoadSettings()
+    {
+        try
+        {
+            if (File.Exists(SettingsFile))
+            {
+                foreach (string line in File.ReadAllLines(SettingsFile))
+                    if (line.StartsWith("coID=")) int.TryParse(line.Substring(5), out coID);
+            }
+        }
+        catch (Exception) { }
+    }
+    static void SaveSettings()
+    {
+        try { File.WriteAllText(SettingsFile, "coID=" + coID + Environment.NewLine); } catch (Exception) { }
+    }
+
+    // ───── helpers ─────
+    static bool Open()
+    {
+        if (opened) return true;
+        int st = Dll.initializeUSB(USB);
+        if (st != 0)
+        {
+            Console.WriteLine("Could not open the encoder. Code " + st + ". Is it plugged in, and is OFORT's lock software installed and logged in on this PC?");
+            return false;
+        }
+        opened = true;
+        return true;
+    }
+
+    static string ReadRaw()
+    {
+        StringBuilder b = new StringBuilder(256);
+        int st = Dll.ReadCard(USB, b);
+        if (st != 0) { Console.WriteLine("Could not read the card. Code " + st + ". Is a card on the encoder?"); return null; }
+        string raw = b.ToString();
+        if (!raw.StartsWith("551501") || raw.Length < 32) { Console.WriteLine("The encoder did not detect a card. Put a card flat on the encoder and try again."); return null; }
+        return raw;
+    }
+
+    static string CardId(string raw) { return raw.Substring(24, 8); }
+
+    static string TypeName(string raw)
+    {
+        StringBuilder t = new StringBuilder(32);
+        int st = Dll.GetCardTypeByCardDataStr(raw, t);
+        if (st != 0) return "unknown (code " + st + ")";
+        string s = t.ToString();
+        char k = s.Length > 0 ? s[0] : '?';
+        switch (k)
+        {
+            case '0': return "Reset card";
+            case '1': return "Record card";
+            case '2': return "Lock-number setting card";
+            case '3': return "Clock setting card";
+            case '4': return "Lost card";
+            case '5': return "Group-number setting card";
+            case '6': return "Guest card";
+            case '7': return "Terminate card";
+            case '8': return "Group card";
+            case 'A': return "Emergency card";
+            case 'B': return "Master card";
+            case 'C': return "Building card";
+            case 'D': return "Floor card";
+            case 'F': return "Blank card";
+            default: return "unknown type";
+        }
+    }
+
+    static bool Ask(string question, bool defaultYes)
+    {
+        Console.Write(question + (defaultYes ? " [Y/n] " : " [y/N] "));
+        string a = (Console.ReadLine() ?? "").Trim().ToLowerInvariant();
+        if (a == "") return defaultYes;
+        return a == "y" || a == "yes";
+    }
+
+    static int AskNumber(string question, int def, int min, int max)
+    {
+        while (true)
+        {
+            Console.Write(question + " [" + def + "] ");
+            string a = (Console.ReadLine() ?? "").Trim();
+            if (a == "") return def;
+            int v;
+            if (int.TryParse(a, out v) && v >= min && v <= max) return v;
+            Console.WriteLine("Type a whole number from " + min + " to " + max + ".");
+        }
+    }
+
+    // ───── menu actions ─────
+    static void CheckEncoder()
+    {
+        StringBuilder v = new StringBuilder(128);
+        int st = Dll.GetDLLVersion(v);
+        Console.WriteLine("Card library version: " + (st == 0 ? v.ToString() : "unknown (code " + st + ")"));
+        if (!Open()) return;
+        Dll.Buzzer(USB, 20);
+        Console.WriteLine("Encoder opened. You should have heard a beep.");
+    }
+
+    static void LearnHotel()
+    {
+        if (!Open()) return;
+        Console.WriteLine("Put a card on the encoder that OPENS this hotel's doors (for example a guest card made in OFORT's lock software). Not a blank card.");
+        Console.Write("Press Enter when it is on the encoder...");
+        Console.ReadLine();
+        string raw = ReadRaw();
+        if (raw == null) return;
+        if (CardId(raw) == "FFFFFFFF") { Console.WriteLine("That is a blank card. Use a card that opens a door."); return; }
+        int i = Convert.ToInt32(raw.Substring(10, 4), 16) % 16384;
+        i = i + Convert.ToInt32(raw.Substring(8, 2), 16) * 65536;
+        coID = i;
+        SaveSettings();
+        Dll.Buzzer(USB, 20);
+        Console.WriteLine("Hotel number learned and saved in " + SettingsFile + " (keep it private, do not paste it in chat).");
+    }
+
+    static void LookAtCard()
+    {
+        if (!Open()) return;
+        string raw = ReadRaw();
+        if (raw == null) return;
+        Console.WriteLine("Card ID: " + CardId(raw));
+        Console.WriteLine("Kind of card: " + TypeName(raw));
+        if (coID != 0)
+        {
+            StringBuilder ln = new StringBuilder(32);
+            StringBuilder et = new StringBuilder(32);
+            if (Dll.GetGuestLockNoByCardDataStr(coID, raw, ln) == 0) Console.WriteLine("Lock number on the card: " + ln.ToString());
+            if (Dll.GetGuestETimeByCardDataStr(coID, raw, et) == 0) Console.WriteLine("Works until (YYMMDDHHMM): " + et.ToString());
+        }
+    }
+
+    static void WriteGuest()
+    {
+        if (coID == 0) { Console.WriteLine("Learn the hotel number first (menu 2)."); return; }
+        if (!Open()) return;
+        Console.WriteLine("Lock number: 8 digits, from OFORT's lock software (Building Management, column Lock No.).");
+        string lockNo;
+        while (true)
+        {
+            Console.Write("Lock number for the test room: ");
+            lockNo = (Console.ReadLine() ?? "").Trim();
+            if (lockNo.Length == 8) break;
+            Console.WriteLine("It must be exactly 8 characters.");
+        }
+        int dai = AskNumber("Dai (0 to 255). Use a number you have not used for this room before", 1, 0, 255);
+        int slot = AskNumber("Card slot (0 to 15). Use a different one for each extra card of the same room", 0, 0, 15);
+        bool dead = Ask("Should the card open the deadbolt?", true);
+        bool pub = Ask("Should it open the public doors?", false);
+        int hours = AskNumber("Hours the card should work, from now", 24, 1, 24 * 60);
+
+        DateTime now = DateTime.Now;
+        string begin = now.ToString("yyMMddHHmm");
+        string end = now.AddHours(hours).ToString("yyMMddHHmm");
+        Console.WriteLine();
+        Console.WriteLine("About to write: lock " + lockNo + ", dai " + dai + ", slot " + slot + ", deadbolt " + (dead ? "yes" : "no") + ", public doors " + (pub ? "yes" : "no") + ", works until " + end + " (YYMMDDHHMM).");
+        Console.WriteLine("This REPLACES whatever is on the card now. Use a spare card only.");
+        Console.WriteLine("Note: a card with a different dai, once used at that door, stops older cards of that door from opening it.");
+        if (!Ask("Go ahead?", false)) { Console.WriteLine("Cancelled."); return; }
+
+        Console.Write("Put the spare card on the encoder and press Enter...");
+        Console.ReadLine();
+        if (ReadRaw() == null) return;
+
+        StringBuilder hex = new StringBuilder(256);
+        int st = Dll.GuestCard(USB, coID, (byte)slot, (byte)dai, (byte)(dead ? 1 : 0), (byte)(pub ? 1 : 0), begin, end, lockNo, hex);
+        Dll.Buzzer(USB, 20);
+        if (st != 0) { Console.WriteLine("The encoder refused. Code " + st + ". Nothing was confirmed; try a different card."); return; }
+
+        // The maker says a write can fail even when the call reports success, so read the card back and check it.
+        Thread.Sleep(1000);
+        string raw = ReadRaw();
+        if (raw == null) { Console.WriteLine("Written, but the card could not be read back. Do not trust this card."); return; }
+        StringBuilder ln = new StringBuilder(32);
+        StringBuilder et = new StringBuilder(32);
+        int a = Dll.GetGuestLockNoByCardDataStr(coID, raw, ln);
+        int b = Dll.GetGuestETimeByCardDataStr(coID, raw, et);
+        bool ok = a == 0 && b == 0 && ln.ToString().Trim() == lockNo && et.ToString().Trim() == end;
+        Console.WriteLine("Card ID: " + CardId(raw));
+        Console.WriteLine(ok
+            ? "VERIFIED: the card carries lock number " + lockNo + " and works until " + end + "."
+            : "NOT VERIFIED: the card does not carry what was asked. Do not use it.");
+        if (ok) Console.WriteLine("Now take the card to the test door and try it. Tell me whether it opened, and which lock number you used.");
+    }
+
+    static void Erase()
+    {
+        if (coID == 0) { Console.WriteLine("Learn the hotel number first (menu 2)."); return; }
+        if (!Open()) return;
+        Console.Write("Put the card to erase on the encoder and press Enter...");
+        Console.ReadLine();
+        string raw = ReadRaw();
+        if (raw == null) return;
+        Console.WriteLine("Card ID: " + CardId(raw) + ", " + TypeName(raw));
+        if (!Ask("Erase this card?", false)) { Console.WriteLine("Cancelled."); return; }
+        StringBuilder hex = new StringBuilder(256);
+        int st = Dll.CardErase(USB, coID, hex);
+        Dll.Buzzer(USB, 20);
+        Console.WriteLine(st == 0 ? "Card erased." : "Could not erase. Code " + st + ".");
+    }
+}

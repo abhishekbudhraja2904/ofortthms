@@ -11,7 +11,7 @@ export interface IssueCardRequest {
   cardType: CardType;
   /** Room number for guest cards; omit for staff/master. */
   room?: string;
-  /** Optional. OFORT's lock system works from the room number and keeps the lock number itself. */
+  /** Guest cards: the room's 8-digit lock number from the lock maker's system. */
   lockNo?: string;
   /** Guest cards: 0-255. All keys of one stay share it; a replacement key gets a different one. */
   dai?: number;

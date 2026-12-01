@@ -38,7 +38,7 @@ export class MemoryLockProvider implements LockProvider {
     if (existing) return existing;
     if (r.cardType === "guest") {
       if (!r.room) throw new LockError("INVALID_REQUEST", "guest cards need a room");
-      if (r.lockNo !== undefined && !/^\d{8}$/.test(r.lockNo)) throw new LockError("INVALID_REQUEST", "a lock number, if given, must be 8 digits");
+      if (!/^\d{8}$/.test(r.lockNo ?? "")) throw new LockError("INVALID_REQUEST", "guest cards need the room's 8-digit lock number");
       if (!Number.isInteger(r.dai) || r.dai! < 0 || r.dai! > 255) throw new LockError("INVALID_REQUEST", "dai must be a whole number from 0 to 255");
     }
     if (r.cardSlot !== undefined && (!Number.isInteger(r.cardSlot) || r.cardSlot < 0 || r.cardSlot > 15)) throw new LockError("INVALID_REQUEST", "cardSlot must be 0 to 15");

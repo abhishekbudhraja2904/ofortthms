@@ -137,6 +137,7 @@ Nothing was disassembled or run. Verified against the sample code.
 - Installing/registering new locks stays in OFORT's software, never in the HMS (a wrong card could set a lock to the wrong room).
 - Risk: room renamed in one system and not the other -> cards for the wrong door. Plan a room-list match check later.
 - Open question for OFORT: when another program asks for a guest card, does it send room number or lock number? Any example from the eZee integration?
+<<<<<<< HEAD
 
 ## OFORT answer (1 Dec 2026): another program sends the ROOM NUMBER
 - OFORT's lock system takes the room number from other programs and handles the lock number itself. The HMS therefore never needs lock numbers.
@@ -147,3 +148,12 @@ Nothing was disassembled or run. Verified against the sample code.
 - Housekeeping card = a floor card or a building card (so no separate card type). The Staff cards register keeps "Housekeeping card" only as a convenient label.
 - Terminate card stops a card from opening the locks it is assigned to. Not assumed instant: locks are offline, so it probably has to be shown at each door (to confirm). The HMS must never say "cancelled at the lock".
 - The last two digits of the lock number (01 vs 99) no longer matter: other programs send the room number and OFORT's system handles the lock number. Question dropped.
+=======
+>>>>>>> parent of 4c36f2d (Key cards use the room number: drop the lock number requirement)
+
+## Conclusion (1 Dec 2026): the integration is the direct DLL route
+- OFORT does not know how eZee integrated. eZee was given only the proUSB DLL kit (proRFL.dll etc.), so the DLL kit is the integration route we use. OFORT's "room number" answer came from people who work in their own lock software and does not describe what the DLL needs.
+- The DLL's GuestCard needs: hotel number (coID, learned from a door-opening card), card slot, dai, deadbolt, public doors, begin and end time, and the 8-digit LOCK NUMBER. So the HMS does need each room's lock number (rooms.lock_no): read it from PCLMS's Building Management screen. The earlier change that dropped the lock-number requirement was reverted for this reason.
+- Open until tested on a real lock: whether the lock number ends 01 or 99 (PCLMS shows 01010101 on Building Management and 01010199 on Room Status for demo room 101). Try both at the door.
+- Step 1 is helper/KeyCardTest.cs + helper/build.bat: a text-menu Windows tool (32-bit, built with the C# compiler that ships with Windows) to check the encoder, learn the hotel number, write a guest card with read-back verification, look at and erase cards. NOT compiled or run in this workspace (no .NET here). The kit's DLL files are not in the repo (licence question to OFORT still open).
+- Step 2 (after a successful door test): the same program serves the HTTP helper contract (docs/helper-contract.md) so the HMS can make cards.
