@@ -87,3 +87,9 @@ Nothing was disassembled or run. Verified against the sample code.
 - Each encoder has a code on its back (starts with 01C6, differs per encoder). OFORT types it into a separate OFORT-only tool, which produces a password. The customer types that password into the lock management software. That password links this encoder to that software login.
 - So "01C6..." is the per-encoder code, not the hotel number the DLL works out from a card. Never store the code or the password in the repo, the HMS database or chat.
 - Open for OFORT: does the activation live in the encoder itself, or in the software on that PC? After activation, can another program (our helper, through the DLL) use the same encoder, or only OFORT's software?
+
+## IMPORTANT change to the plan (OFORT, 1 Dec 2026)
+- Other software can write cards only by going through OFORT's lock system as the backend. The activation is stored in OFORT's software, not in the encoder. Moving to a new PC needs only a simple log-in.
+- So the Windows helper should NOT call proRFL.DLL directly. It should talk to OFORT's lock management software. The DLL notes above stay as background on what the encoder can do.
+- Unknown, to ask OFORT: how does another program talk to their lock system (an API, a local program with commands, a shared database, files)? Is there documentation or an example from another integration? Does it also cover housekeeping and common-area cards? Who is the technical contact?
+- docs/helper-contract.md was written for the direct-DLL plan and must be revised once this is known.
