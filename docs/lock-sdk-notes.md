@@ -98,3 +98,8 @@ Nothing was disassembled or run. Verified against the sample code.
 - Project1.* / Unit1.* are the vendor's Delphi demo of proRFL.DLL. docs/vendor-sample-Unit1.pas.txt already holds the same code. proRFL.lib only imports three names (a_hex, hex_a, proTest). No API document for talking to OFORT's lock software is in this set.
 - The demo's card-type reader names the types a card can be: 0 reset, 1 record, 2 lock-number setting, 3 clock setting, 4 lost, 5 group-number setting, 6 guest, 7 terminate, 8 group, 9 and E unknown, A emergency, B master, C building, D floor, F blank. There is no "housekeeping" type: it is probably a group or floor card. Ask OFORT which.
 - The demo's "public doors" flag is 0 in one copy of the sample and 1 in another, so its meaning is still unconfirmed.
+
+## The kit archive and a likely reading (1 Dec 2026)
+- The user supplied `proUSB_InterfaceV0921_DLL (EN)_1.rar`, and says eZee was given this same pack. It holds proRFL.dll, proRFL.lib, d12.dll, d12c.dll, AESDIT.dll, Explanation.doc, Delphi and VB6 demo sources and a demo Project1.exe. The sources were already in docs/. (No RAR tool in the workspace, so the archive was not unpacked here; names read from its index.)
+- Likely meaning of "go through OFORT's lock system": the demo itself says lock numbers come from the Card Lock Management System (PCLMS), and the encoder is activated in PCLMS. The DLL would then write cards while PCLMS supplies the setup. Not proven.
+- First real test (no door needed): on the PC where the encoder is activated, close PCLMS, unpack the kit, run the vendor's Project1.exe, press "Step 1: initialize USB" and "DLL's Version". Success means the DLL can use an activated encoder. Failure code means we need OFORT's help.
