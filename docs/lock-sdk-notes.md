@@ -133,23 +133,15 @@ Nothing was disassembled or run. Verified against the sample code.
 
 - A new lock is registered by showing the system card 3 times, then one guest card made for a room. The lock adopts that room's identity from the card (a card for room 101 makes the lock "room 101"; a card for 102 makes another lock "room 102").
 - So the lock number lives in OFORT's software and on the cards. Nothing is typed into the lock.
-- Decision: the HMS links to OFORT's software by ROOM NUMBER. The HMS never invents a lock number. Optional "lock number" field on a room stays empty unless the direct-DLL route is needed.
+- Decision at the time: link by room number. SUPERSEDED: see the Conclusion at the end (the DLL route needs the lock number).
 - Installing/registering new locks stays in OFORT's software, never in the HMS (a wrong card could set a lock to the wrong room).
 - Risk: room renamed in one system and not the other -> cards for the wrong door. Plan a room-list match check later.
 - Open question for OFORT: when another program asks for a guest card, does it send room number or lock number? Any example from the eZee integration?
-<<<<<<< HEAD
 
-## OFORT answer (1 Dec 2026): another program sends the ROOM NUMBER
-- OFORT's lock system takes the room number from other programs and handles the lock number itself. The HMS therefore never needs lock numbers.
-- Done in the HMS: the key screen no longer asks for a lock number; "Make key card" depends only on the key-card helper. The optional lock-number field on a room stays but is not required.
-- Still open: how exactly the call is made (API/document/example from the eZee integration), card types for housekeeping/common-area/master, what Terminate Card does. docs/helper-contract.md still describes the direct-DLL plan and must be rewritten once the call details are known.
-
-## More OFORT answers (1 Dec 2026, via Abhishek)
+## OFORT answers (1 Dec 2026, via Abhishek; the room-number points are superseded by the Conclusion below)
+- Someone at OFORT said another program sends the room number and OFORT's system handles the lock number. That describes OFORT's own lock software, not the DLL kit that eZee was given.
 - Housekeeping card = a floor card or a building card (so no separate card type). The Staff cards register keeps "Housekeeping card" only as a convenient label.
 - Terminate card stops a card from opening the locks it is assigned to. Not assumed instant: locks are offline, so it probably has to be shown at each door (to confirm). The HMS must never say "cancelled at the lock".
-- The last two digits of the lock number (01 vs 99) no longer matter: other programs send the room number and OFORT's system handles the lock number. Question dropped.
-=======
->>>>>>> parent of 4c36f2d (Key cards use the room number: drop the lock number requirement)
 
 ## Conclusion (1 Dec 2026): the integration is the direct DLL route
 - OFORT does not know how eZee integrated. eZee was given only the proUSB DLL kit (proRFL.dll etc.), so the DLL kit is the integration route we use. OFORT's "room number" answer came from people who work in their own lock software and does not describe what the DLL needs.
