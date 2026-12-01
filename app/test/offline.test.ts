@@ -10,7 +10,7 @@ import { MemoryKV, OfflineApi } from "../src/data/offline.ts";
 import { fetchSnapshot } from "../src/data/snapshot.ts";
 import { rememberedEmail } from "../src/data/supabase.ts";
 
-const TODAY = "2026-12-01";
+const TODAY = "2035-06-10"; // far in the future so real-clock checks (key validity) never depend on when the tests run
 let passed = 0;
 const t = async (name: string, f: () => unknown | Promise<unknown>) => {
   try { await f(); passed++; console.log("ok  ", name); }
@@ -110,7 +110,7 @@ await t("offline: check-in, key, charge, payment, provisional bill, check-out, c
   assert.deepEqual(st.problems, []);
   assert.equal(st.invoices.length, 1);
   assert.equal(st.invoices[0].provisional, no);
-  assert.match(st.invoices[0].official, /^INV\/2026-27\/A0001$/);
+  assert.match(st.invoices[0].official, /^INV\/2035-36\/A0001$/);
 
   const sv = server.exportState();
   const real = sv.stays.find((x) => x.clientRef === "ci-x")!;

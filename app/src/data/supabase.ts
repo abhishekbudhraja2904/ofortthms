@@ -8,7 +8,7 @@ import { addDays, todayIn } from "../domain/availability.ts";
 import { buildReport, istDay } from "../domain/report.ts";
 import type { ReportData } from "../domain/report.ts";
 import type {
-  BoardRoom, CardRow, CheckInInput, ChargeRow, Day, FolioInfo, FreeRoom, InvoiceRow, NewCard, NewCharge, NewPayment, PaymentRow, StayInfo, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, HkTask, NewRooms,
+  BoardRoom, CardRow, CheckInInput, ChargeRow, Day, FolioInfo, FreeRoom, InvoiceRow, NewCard, NewCharge, NewPayment, PaymentRow, StayInfo, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, HkTask, NewRooms, DayClose, ExportData, NewDayClose,
 } from "../domain/types.ts";
 
 /** What to tell someone whose sign-in failed. Says the real cause where we can tell it. */
@@ -33,6 +33,8 @@ function fail(error: any): never {
     if (/lock_no/.test(msg)) throw new DataError("INVALID", "Another room already has that lock number.");
     throw new DataError("ROOM_TAKEN", "That room already has a guest in house.");
   }
+  if (/only the owner/i.test(msg)) throw new DataError("NOT_ALLOWED", msg);
+  if (/already closed|is not closed|not been started|has not started|not started|reason is required|counted_cash|business_date/i.test(msg)) throw new DataError("INVALID", msg);
   if (/already invoiced|balance due|settle and invoice/i.test(msg)) throw new DataError("INVALID", msg);
   if (/not found|no longer open|checked out/i.test(msg)) throw new DataError("NOT_FOUND", msg);
   if (error?.code === "23503") throw new DataError("INVALID", "This room has bookings or stays on record, so it cannot be removed. Mark it out of order instead.");
@@ -245,6 +247,36 @@ export function createSupabaseApi(sb: any): DataApi {
         invoices: invs.map((i) => ({ invoice_no: i.invoice_no, customer_name: i.customer_name, taxable: num(i.taxable), cgst: num(i.cgst), sgst: num(i.sgst), igst: num(i.igst), total: num(i.total), day: istDay(i.issued_at) })),
         dues,
       }, today);
+    },
+
+    // ───── Stage 1.8 ─────
+    async listDayCloses(limit = 60): Promise<DayClose[]> {
+      const rows = await run<any[]>(sb.from("day_closes").select("business_date,closed_at,summary").order("business_date", { ascending: false }).limit(limit));
+      return rows.map((r) => ({ business_date: String(r.business_date).slice(0, 10), closed_at: r.closed_at, summary: r.summary }));
+    },
+
+    async closeDay(input: NewDayClose): Promise<DayClose> {
+      const r = await run<any>(sb.rpc("close_day", { p: input }));
+      return { business_date: String(r.business_date).slice(0, 10), closed_at: r.closed_at, summary: r.summary };
+    },
+
+    async reopenDay(day, reason) {
+      await run(sb.rpc("reopen_day", { p_date: day, p_reason: reason }));
+    },
+
+    async getExport(from: Day, to: Day): Promise<ExportData> {
+      if (from > to) throw new DataError("INVALID", "The start date is after the end date.");
+      const [pays, invs, chg] = await Promise.all([
+        run<any[]>(sb.from("export_payments").select("day,time,room,guest,kind,mode,amount,reference").gte("day", from).lte("day", to).order("day").order("time")),
+        run<any[]>(sb.from("export_invoices").select("day,invoice_no,room,guest,gstin,taxable,cgst,sgst,igst,total").gte("day", from).lte("day", to).order("invoice_no")),
+        run<any[]>(sb.from("export_charges").select("day,room,guest,category,description,amount,gst_rate,tax").gte("day", from).lte("day", to).eq("voided", false).order("day").order("room")),
+      ]);
+      const d = (v: any) => String(v).slice(0, 10);
+      return {
+        payments: pays.map((p) => ({ ...p, day: d(p.day), amount: num(p.amount) })),
+        invoices: invs.map((i) => ({ ...i, day: d(i.day), taxable: num(i.taxable), cgst: num(i.cgst), sgst: num(i.sgst), igst: num(i.igst), total: num(i.total) })),
+        charges: chg.map((c) => ({ ...c, day: d(c.day), amount: num(c.amount), gst_rate: num(c.gst_rate), tax: num(c.tax) })),
+      };
     },
 
     async checkOut(stayId) {

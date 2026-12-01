@@ -3,7 +3,7 @@
 //   SupabaseDataApi (supabase.ts) the real thing, a thin layer over the functions in supabase/migrations
 import type { ReportData } from "../domain/report.ts";
 import type {
-  BoardRoom, CheckInInput, Day, FolioInfo, FreeRoom, NewCharge, NewPayment, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, NewCard, StayInfo, HkTask, NewRooms,
+  BoardRoom, CheckInInput, Day, DayClose, ExportData, FolioInfo, NewDayClose, FreeRoom, NewCharge, NewPayment, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, NewCard, StayInfo, HkTask, NewRooms,
 } from "../domain/types.ts";
 
 export type DataErrorCode = "ROOM_TAKEN" | "INVALID" | "NOT_ALLOWED" | "NOT_FOUND" | "OFFLINE" | "UNKNOWN";
@@ -83,6 +83,16 @@ export interface DataApi {
   // ───── Stage 1.6: reports ─────
   /** Rooms now, money collected, sales, GST invoices and unpaid bills. from and to are inclusive India dates. */
   getReport(from: Day, to: Day): Promise<ReportData>;
+
+  // ───── Stage 1.8: day close and export ─────
+  /** Recent closed days, newest first. */
+  listDayCloses(limit?: number): Promise<DayClose[]>;
+  /** Freezes the day's payments, invoices and extra charges, and stores the day's figures with the cash counted. */
+  closeDay(input: NewDayClose): Promise<DayClose>;
+  /** Owner only. Undoes a close, with a reason that goes in the audit log. */
+  reopenDay(day: Day, reason: string): Promise<void>;
+  /** Rows for the CSV downloads. from and to are inclusive India dates. */
+  getExport(from: Day, to: Day): Promise<ExportData>;
 }
 
 export interface AuthApi {

@@ -5,7 +5,7 @@
   "scripts": {
     "build:dev": "node build.mjs dev",
     "build": "node build.mjs prod",
-    "test": "node --experimental-strip-types --no-warnings test/data.test.ts && node --experimental-strip-types --no-warnings test/offline.test.ts"
+    "test": "node --experimental-strip-types --no-warnings test/data.test.ts && node --experimental-strip-types --no-warnings test/offline.test.ts && node --experimental-strip-types --no-warnings test/dayclose.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",

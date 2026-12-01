@@ -13,7 +13,7 @@
 import type { ReportData } from "../domain/report.ts";
 import type {
   BoardRoom, CheckInInput, Day, FolioInfo, FreeRoom, Hotel, HkTask, NewCard, NewCharge, NewPayment, NewReservation, NewRooms,
-  ReservationFilter, ReservationRow, RoomType, StayInfo,
+  ReservationFilter, ReservationRow, RoomType, StayInfo, DayClose, ExportData, NewDayClose,
 } from "../domain/types.ts";
 import { DataError, isNetworkError } from "./api.ts";
 import type { DataApi } from "./api.ts";
@@ -518,4 +518,8 @@ export class OfflineApi implements DataApi, OfflineControl {
   addRooms(input: NewRooms): Promise<string[]> { return this.needsInternet("addRooms", "Adding rooms", [input]); }
   removeRoom(roomId: string): Promise<void> { return this.needsInternet("removeRoom", "Removing a room", [roomId]); }
   setRoomType(roomId: string, typeId: string): Promise<void> { return this.needsInternet("setRoomType", "Changing a room's type", [roomId, typeId]); }
+  listDayCloses(limit?: number): Promise<DayClose[]> { return this.needsInternet("listDayCloses", "Day close", [limit]); }
+  closeDay(input: NewDayClose): Promise<DayClose> { return this.needsInternet("closeDay", "Closing a day", [input]); }
+  reopenDay(day: Day, reason: string): Promise<void> { return this.needsInternet("reopenDay", "Reopening a day", [day, reason]); }
+  getExport(from: Day, to: Day): Promise<ExportData> { return this.needsInternet("getExport", "Downloading CSV files", [from, to]); }
 }

@@ -6,6 +6,7 @@ import { FrontDesk } from "./FrontDesk.tsx";
 import { BillingPage } from "./Billing.tsx";
 import { HousekeepingPage } from "./Housekeeping.tsx";
 import { ReportsPage } from "./Reports.tsx";
+import { DayClosePage } from "./DayClose.tsx";
 import { RoomsPage } from "./RoomsPage.tsx";
 import { KeysPage } from "./Keys.tsx";
 import { Reservations } from "./Reservations.tsx";
@@ -14,7 +15,7 @@ import { OfflineBar, useOfflineStatus } from "./OfflineBar.tsx";
 import type { OfflineControl } from "../data/offline.ts";
 import { Wizard } from "./Wizard.tsx";
 
-type Page = "desk" | "reservations" | "keys" | "billing" | "housekeeping" | "rooms" | "reports";
+type Page = "desk" | "reservations" | "keys" | "billing" | "housekeeping" | "rooms" | "reports" | "dayclose";
 
 export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: AuthApi; lock?: LockProvider; offline?: OfflineControl; demo?: { down: boolean; toggle: () => void } }) {
   const [staff, setStaff] = useState("Front desk");
@@ -58,6 +59,7 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
             <button className={page === "housekeeping" ? "on" : ""} onClick={() => setPage("housekeeping")}>Housekeeping</button>
             <button className={page === "rooms" ? "on" : ""} onClick={() => setPage("rooms")}>Rooms and floors</button>
             <button className={page === "reports" ? "on" : ""} onClick={() => setPage("reports")}>Reports</button>
+            <button className={page === "dayclose" ? "on" : ""} onClick={() => setPage("dayclose")}>Day close</button>
           </nav>
           {auth && <div className="encbox"><button className="btn sec sm" onClick={signOut}>Sign out</button></div>}
         </aside>
@@ -68,6 +70,7 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
           {page === "housekeeping" && <HousekeepingPage api={api} />}
           {page === "rooms" && <RoomsPage api={api} />}
           {page === "reports" && <ReportsPage api={api} />}
+          {page === "dayclose" && <DayClosePage api={api} />}
           {page === "keys" && <KeysPage api={api} lock={lock} staff={staff} />}
           {page === "reservations" && <Reservations key={resArg ?? "all"} api={api} initial={resArg} />}
         </main>

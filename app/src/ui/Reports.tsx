@@ -5,7 +5,9 @@ import type { ReportData } from "../domain/report.ts";
 import type { Day } from "../domain/types.ts";
 import { addDays, todayIn } from "../domain/availability.ts";
 import { money } from "./Billing.tsx";
-import { fmtDay } from "./kit.tsx";
+import { fmtDay, useIsOffline } from "./kit.tsx";
+import { csvFileName, invoicesCsv, paymentsCsv, salesCsv } from "../domain/csv.ts";
+import { downloadText } from "./download.ts";
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
@@ -34,6 +36,16 @@ export function ReportsPage({ api }: { api: DataApi }) {
   const [to, setTo] = useState<Day>(today);
   const [data, setData] = useState<ReportData | null>(null);
   const [error, setError] = useState("");
+  const offline = useIsOffline();
+  const [dlError, setDlError] = useState("");
+
+  const download = async (kind: "payments" | "gst-invoices" | "sales") => {
+    try {
+      const x = await api.getExport(from, to);
+      const text = kind === "payments" ? paymentsCsv(x) : kind === "sales" ? salesCsv(x) : invoicesCsv(x);
+      downloadText(csvFileName(kind, from, to), text); setDlError("");
+    } catch (e) { setDlError((e as Error).message); }
+  };
 
   const load = useCallback(async () => {
     try { setData(await api.getReport(from, to)); setError(""); } catch (e) { setError((e as Error).message); }
@@ -55,6 +67,15 @@ export function ReportsPage({ api }: { api: DataApi }) {
         <span className="mute">to</span>
         <input aria-label="To date" type="date" style={{ width: 160 }} value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} />
       </div>
+
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 16 }}>
+        <span className="sm mute">For your accountant (opens in Excel):</span>
+        <button className="btn sm sec" disabled={offline} onClick={() => download("payments")}>Payments CSV</button>
+        <button className="btn sm sec" disabled={offline} onClick={() => download("gst-invoices")}>GST invoices CSV</button>
+        <button className="btn sm sec" disabled={offline} onClick={() => download("sales")}>Sales CSV</button>
+        {offline && <span className="sm mute">Needs the internet.</span>}
+      </div>
+      {dlError && <div className="banner" role="alert">{dlError}</div>}
 
       {error && <div className="banner" role="alert">{error} <button className="btn sm sec" onClick={load}>Try again</button></div>}
       {!data && !error && <p className="mute">Loading…</p>}

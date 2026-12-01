@@ -20,12 +20,15 @@ Docs per stage: docs/stage-1-2.md to stage-1-6.md. Lock rules: docs/lock-sdk-not
 ## Working style the user wants
 One step per message. Paste-ready commands, no downloads where avoidable. He is a designer on Windows (cmd), not deeply technical.
 
-## Stage 1.7 offline mode: built on branch `stage-1-7-offline`, not on main yet
-Details and limits: docs/stage-1-7.md. Decided 1 Dec: core desk work plus check-out offline; provisional bill offline, real GST invoice numbered by the server on sync.
-To go live: (1) run supabase/migrations/0007_offline.sql in the Supabase SQL editor, (2) merge the branch into main (Cloudflare then builds it), (3) try it on the live hotel with the browser's offline switch (DevTools, Network, Offline).
-Not tested against live Supabase: snapshot queries, rekey_stay over the API, the built app's service worker on Cloudflare.
+## Stage 1.7 offline mode: live on main (user confirmed it works on the live hotel, 1 Dec)
+Details and limits: docs/stage-1-7.md.
+
+## Stage 1.8 day close and CSV export: built on branch `stage-1-8-dayclose`, not on main yet
+Details and limits: docs/stage-1-8.md.
+To go live: (1) run supabase/migrations/0008_day_close.sql in the Supabase SQL editor, (2) merge the branch into main (`git push origin stage-1-8-dayclose:main`), (3) try Day close and the three CSV buttons on the live hotel.
+Not tested against live Supabase: close_day / reopen_day / export views over the API (they are tested in local Postgres).
 
 ## Next
 - Confirm with an accountant that provisional bill then later GST invoice is acceptable.
 - Real Windows key-card helper (.NET 8, 32-bit DLL): needs answers from the lock maker (docs/lock-sdk-notes.md).
-- Not built: credit notes, CSV export, day close, assigning housekeeping tasks to people.
+- Not built: credit notes, assigning housekeeping tasks to people, opening float / petty cash in the day-close cash count.

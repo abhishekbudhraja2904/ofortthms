@@ -243,3 +243,27 @@ export interface HkTask {
   done_at: string | null;
 }
 export interface NewRooms { floor: number; count: number; typeId: string }
+
+// ───── Stage 1.8: day close and export ─────
+export interface DayCloseSummary {
+  by_mode: Array<{ mode: PaymentMode; amount: number }>;
+  received: number; refunded: number; net: number;
+  sales: Array<{ category: string; taxable: number }>;
+  sales_taxable: number;
+  invoices: { count: number; taxable: number; cgst: number; sgst: number; igst: number; total: number };
+  /** Cash received minus cash refunded that day. No opening float or petty cash yet. */
+  expected_cash: number;
+  counted_cash: number;
+  /** Counted minus expected. Negative = cash is short. */
+  difference: number;
+  /** What guests in house still owed when the day was closed. */
+  dues_at_close: number;
+  note: string | null;
+}
+export interface DayClose { business_date: Day; closed_at: string; summary: DayCloseSummary }
+export interface NewDayClose { business_date: Day; counted_cash: number; note?: string }
+
+export interface ExportPayment { day: Day; time: string; room: string; guest: string; kind: "payment" | "refund"; mode: PaymentMode; amount: number; reference: string }
+export interface ExportInvoice { day: Day; invoice_no: string; room: string; guest: string; gstin: string; taxable: number; cgst: number; sgst: number; igst: number; total: number }
+export interface ExportCharge { day: Day; room: string; guest: string; category: string; description: string; amount: number; gst_rate: number; tax: number }
+export interface ExportData { payments: ExportPayment[]; invoices: ExportInvoice[]; charges: ExportCharge[] }

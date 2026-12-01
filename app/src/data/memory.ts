@@ -4,7 +4,7 @@
 import { addDays, isActive, nightsBetween, roomIsFree, todayIn } from "../domain/availability.ts";
 import type {
   BoardRoom, BoardStatus, CardRow, ChargeRow, CheckInInput, Day, FolioInfo, FreeRoom, InvoiceRow, NewCharge, NewPayment, PaymentRow, Hotel, NewCard, NewReservation, StayInfo, ReservationFilter, ReservationRow,
-  ReservationSource, ReservationStatus, RoomType, HkTask, HkStatus, NewRooms,
+  ReservationSource, ReservationStatus, RoomType, HkTask, HkStatus, NewRooms, DayClose, NewDayClose, ExportData,
 } from "../domain/types.ts";
 import { roomNumber } from "../domain/setup.ts";
 import { buildReport, istDay } from "../domain/report.ts";
@@ -33,6 +33,7 @@ export interface MemoryState {
   hotel: Hotel | null; types: RoomType[]; rooms: RoomRec[]; guests: GuestRec[]; res: ResRec[]; stays: StayRec[];
   cards: CardRec[]; folios: FolioRec[]; hk: HkRec[]; tax: { thr: number; low: number; high: number; other: number };
   prefix: string; invoiceCounters: Array<[string, number]>; seq: number; n: number; provCounter: number;
+  closes?: DayClose[];
 }
 
 export interface MemoryOptions {
@@ -65,6 +66,7 @@ export class MemoryDataApi implements DataApi {
   private prov: boolean;
   private idp: string;
   private provCounter = 0;
+  private closes: DayClose[] = [];
   private tax = { thr: 7500, low: 5, high: 18, other: 18 };
   private prefix = "INV";
   private invoiceCounters = new Map<string, number>();
@@ -84,7 +86,7 @@ export class MemoryDataApi implements DataApi {
     return JSON.parse(JSON.stringify({
       v: 1, hotel: this.hotel, types: this.types, rooms: this.rooms, guests: this.guests, res: this.res, stays: this.stays,
       cards: this.cards, folios: this.folios, hk: this.hk, tax: this.tax, prefix: this.prefix,
-      invoiceCounters: [...this.invoiceCounters.entries()], seq: this.seq, n: this.n, provCounter: this.provCounter,
+      invoiceCounters: [...this.invoiceCounters.entries()], seq: this.seq, n: this.n, provCounter: this.provCounter, closes: this.closes,
     }));
   }
 
@@ -93,7 +95,7 @@ export class MemoryDataApi implements DataApi {
     const c: MemoryState = JSON.parse(JSON.stringify(st));
     this.hotel = c.hotel; this.types = c.types; this.rooms = c.rooms; this.guests = c.guests; this.res = c.res; this.stays = c.stays;
     this.cards = c.cards; this.folios = c.folios; this.hk = c.hk; this.tax = c.tax; this.prefix = c.prefix;
-    this.invoiceCounters = new Map(c.invoiceCounters); this.seq = c.seq; this.n = c.n; this.provCounter = c.provCounter ?? 0;
+    this.invoiceCounters = new Map(c.invoiceCounters); this.seq = c.seq; this.n = c.n; this.provCounter = c.provCounter ?? 0; this.closes = c.closes ?? [];
   }
 
   hasHotel(): boolean { return !!this.hotel; }
@@ -456,6 +458,7 @@ export class MemoryDataApi implements DataApi {
     const f = this.folioById(p.folio_id);
     if (p.client_ref) { const same = f.charges.find((c) => c.clientRef === p.client_ref); if (same) return same.id; }
     if (f.status !== "open") throw new DataError("INVALID", "bill is already invoiced");
+    if ((p.category as string) !== "room") this.assertOpen(p.at ? istDay(p.at) : this.today());
     if ((p.category as string) === "room") throw new DataError("INVALID", "the room tariff is posted by the system, not added by hand");
     if (!p.description?.trim()) throw new DataError("INVALID", "description is required");
     if (!(p.amount > 0)) throw new DataError("INVALID", "amount must be more than zero");
@@ -481,6 +484,7 @@ export class MemoryDataApi implements DataApi {
     if (!(p.amount > 0)) throw new DataError("INVALID", "amount must be more than zero");
     if (!["cash", "upi", "card", "other"].includes(p.mode)) throw new DataError("INVALID", "check constraint: unknown payment mode");
     const kind = p.kind ?? "payment";
+    this.assertOpen(p.at ? istDay(p.at) : this.today());
     const t = this.totals(f);
     if (kind === "payment") {
       if (f.status !== "open") throw new DataError("INVALID", "bill is already invoiced");
@@ -502,6 +506,7 @@ export class MemoryDataApi implements DataApi {
     const t = this.totals(f);
     if (t.taxable === 0) throw new DataError("INVALID", "nothing to invoice");
     if (t.paid < t.total) throw new DataError("INVALID", `balance due: ${this.r2(t.total - t.paid)}`);
+    this.assertOpen(this.today());
     const st = this.stays.find((s) => s.id === f.stayId)!;
     const g = this.guests.find((x) => x.id === this.res.find((r) => r.id === st.resId)!.guestId)!;
     const cg = this.r2(t.tax / 2);
@@ -555,6 +560,11 @@ export class MemoryDataApi implements DataApi {
     st.expectedOutAt = this.expectedOut(res, newOut);
     const had = f.charges.filter((c) => c.category === "room" && !c.voided);
     if (had.length) { for (const c of had) { c.voided = true; c.void_reason = "Stay dates changed"; } this.postRoom(st, f); }
+  }
+
+  private assertOpen(day: Day) {
+    if (this.closes.some((c) => c.business_date === day))
+      throw new DataError("INVALID", `day ${day} is already closed: no more payments, invoices or charges can be recorded for it`);
   }
 
   // ───── Stage 1.5 ─────
@@ -636,6 +646,73 @@ export class MemoryDataApi implements DataApi {
       invoices: this.folios.flatMap((f) => (f.invoice ? [{ ...f.invoice, igst: 0, day: istDay(f.invoice.issued_at) }] : [])),
       dues,
     }, today);
+  }
+
+  // ───── Stage 1.8: day close and export (same rules as 0008_day_close.sql) ─────
+  async listDayCloses(limit = 60): Promise<DayClose[]> {
+    this.needHotel();
+    return [...this.closes].sort((a, b) => b.business_date.localeCompare(a.business_date)).slice(0, limit);
+  }
+
+  async closeDay(input: NewDayClose): Promise<DayClose> {
+    this.needHotel();
+    const d = input.business_date;
+    if (!d) throw new DataError("INVALID", "business_date is required");
+    if (d > this.today()) throw new DataError("INVALID", "a day that has not started cannot be closed");
+    if (this.closes.some((c) => c.business_date === d)) throw new DataError("INVALID", `day ${d} is already closed`);
+    if (input.counted_cash === undefined || input.counted_cash === null || Number.isNaN(Number(input.counted_cash)))
+      throw new DataError("INVALID", "counted_cash is required (enter 0 if no cash was handled)");
+    if (Number(input.counted_cash) < 0) throw new DataError("INVALID", "counted_cash must be 0 or more");
+    const rep = await this.getReport(d, d);
+    const expected = rep.collected.by_mode.find((m) => m.mode === "cash")?.amount ?? 0;
+    const counted = Number(input.counted_cash);
+    const close: DayClose = {
+      business_date: d, closed_at: new Date().toISOString(),
+      summary: {
+        by_mode: rep.collected.by_mode, received: rep.collected.received, refunded: rep.collected.refunded, net: rep.collected.net,
+        sales: rep.sales.by_category, sales_taxable: rep.sales.taxable,
+        invoices: { count: rep.invoices.count, taxable: rep.invoices.taxable, cgst: rep.invoices.cgst, sgst: rep.invoices.sgst, igst: rep.invoices.igst, total: rep.invoices.total },
+        expected_cash: expected, counted_cash: counted, difference: this.r2(counted - expected), dues_at_close: rep.dues.total,
+        note: input.note?.trim() || null,
+      },
+    };
+    this.closes.push(close);
+    return JSON.parse(JSON.stringify(close));
+  }
+
+  async reopenDay(day: Day, reason: string) {
+    this.needHotel();
+    if (!reason?.trim()) throw new DataError("INVALID", "a reason is required to reopen a day");
+    if (!this.closes.some((c) => c.business_date === day)) throw new DataError("INVALID", `day ${day} is not closed`);
+    this.closes = this.closes.filter((c) => c.business_date !== day);
+  }
+
+  async getExport(from: Day, to: Day): Promise<ExportData> {
+    this.needHotel();
+    if (from > to) throw new DataError("INVALID", "The start date is after the end date.");
+    const ist = (iso: string) => new Date(Date.parse(iso) + 5.5 * 3600 * 1000).toISOString();
+    const out: ExportData = { payments: [], invoices: [], charges: [] };
+    for (const f of this.folios) {
+      const d = this.describe("stay", f.stayId);
+      const base = { room: d.room ?? "", guest: d.guest ?? "" };
+      for (const p of f.payments) {
+        const day = istDay(p.received_at);
+        if (day >= from && day <= to) out.payments.push({ day, time: ist(p.received_at).slice(11, 16), ...base, kind: p.kind, mode: p.mode, amount: p.amount, reference: p.reference ?? "" });
+      }
+      for (const c of f.charges) {
+        if (!c.voided && c.charge_date >= from && c.charge_date <= to)
+          out.charges.push({ day: c.charge_date, ...base, category: c.category, description: c.description, amount: c.amount, gst_rate: c.gst_rate, tax: this.lineTax(c) });
+      }
+      if (f.invoice && !f.invoice.provisional) {
+        const day = istDay(f.invoice.issued_at);
+        if (day >= from && day <= to) out.invoices.push({ day, invoice_no: f.invoice.invoice_no, ...base, guest: f.invoice.customer_name, gstin: f.invoice.customer_gstin ?? "",
+          taxable: f.invoice.taxable, cgst: f.invoice.cgst, sgst: f.invoice.sgst, igst: 0, total: f.invoice.total });
+      }
+    }
+    out.payments.sort((a, b) => a.day.localeCompare(b.day) || a.time.localeCompare(b.time));
+    out.invoices.sort((a, b) => a.invoice_no.localeCompare(b.invoice_no));
+    out.charges.sort((a, b) => a.day.localeCompare(b.day) || a.room.localeCompare(b.room));
+    return out;
   }
 }
 
