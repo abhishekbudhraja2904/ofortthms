@@ -167,3 +167,8 @@ Nothing was disassembled or run. Verified against the sample code.
 - Hypothesis (fits the vendor sample's comment "BTime = the time of issue card"): the lock treats the begin time as the issue time and uses it to tell a newer card from an older one. A card whose begin is OLDER than the last card it knows is refused.
 - Fix: helper writes begin = now (the moment of writing), never the check-in time. To confirm at the door.
 - Implication: to replace a card, write a new one now; the new begin time is later than the old one's.
+
+## CONFIRMED (1 Dec 2026): HMS-made key card opens the real lock
+- After the helper wrote the time of issue (now) as the card's start time, a card made from the HMS ("Make another key", room 201) opened the lock. So begin time = time of issue is correct, and a newer card replaces an older one.
+- Whole chain proven on a real lock: HMS in the browser -> local helper (KeyCardHelper.exe) -> encoder -> card -> door.
+- Still untested: lost-key flow (new dai) end to end, old card refused after the new card is used, extra card with the same dai, checkout/expiry behaviour, helper running at Windows start, lost-card card (LimitCard) and staff/master/floor cards through the helper.
