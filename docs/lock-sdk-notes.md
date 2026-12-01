@@ -115,3 +115,4 @@ Nothing was disassembled or run. Verified against the sample code.
 - Hotels get OFORT's software free with the locks, so this fits: the HMS helper runs on a PC that already has it.
 - Detail: the user installed OFORT's software AND logged in on that PC before "Initialize USB" succeeded. Cannot tell yet whether the install alone would be enough or the log-in (activation) is what unlocked the encoder.
 - Detail: OFORT's software was OPEN while the demo's "Initialize USB" succeeded, so the demo and OFORT's software can both be running. (Only opening the reader was tested, not writing a card at the same time.)
+- DLL version reported on the test PC: proUSB-V9-20110822.
