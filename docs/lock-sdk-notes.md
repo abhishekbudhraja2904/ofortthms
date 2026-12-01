@@ -93,3 +93,8 @@ Nothing was disassembled or run. Verified against the sample code.
 - So the Windows helper should NOT call proRFL.DLL directly. It should talk to OFORT's lock management software. The DLL notes above stay as background on what the encoder can do.
 - Unknown, to ask OFORT: how does another program talk to their lock system (an API, a local program with commands, a shared database, files)? Is there documentation or an example from another integration? Does it also cover housekeeping and common-area cards? Who is the technical contact?
 - docs/helper-contract.md was written for the direct-DLL plan and must be revised once this is known.
+
+## Files received 1 Dec 2026 (Delphi demo project of the same kit)
+- Project1.* / Unit1.* are the vendor's Delphi demo of proRFL.DLL. docs/vendor-sample-Unit1.pas.txt already holds the same code. proRFL.lib only imports three names (a_hex, hex_a, proTest). No API document for talking to OFORT's lock software is in this set.
+- The demo's card-type reader names the types a card can be: 0 reset, 1 record, 2 lock-number setting, 3 clock setting, 4 lost, 5 group-number setting, 6 guest, 7 terminate, 8 group, 9 and E unknown, A emergency, B master, C building, D floor, F blank. There is no "housekeeping" type: it is probably a group or floor card. Ask OFORT which.
+- The demo's "public doors" flag is 0 in one copy of the sample and 1 in another, so its meaning is still unconfirmed.
