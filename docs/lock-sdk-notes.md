@@ -155,3 +155,9 @@ Nothing was disassembled or run. Verified against the sample code.
 - Hotel number (coID) learned from a door-opening card; kept only in keycard-test-settings.txt on that PC.
 - Guest card write: GuestCard returned success. Reading the card back showed the right lock number and the right month/day/time, but the YEAR read back as 10 instead of 26. The card seems to keep the year modulo 16 (26 mod 16 = 10). Our read-back check was changed to compare the year modulo 16. An older demo card with expiry "1101251200" may therefore mean 2027, not 2011. To confirm at a real door.
 - Lock number seen on the demo cards: 03010606 (maybe building 03, floor 01, room 06, then 06 again). Not understood yet.
+
+## FIRST REAL-DOOR TEST PASSED (1 Dec 2026)
+- A guest card written by helper/KeyCardTest.exe through proRFL.DLL (hotel number learned from a door-opening card, lock number taken from OFORT's software, dai 5, slot 0, deadbolt yes, public doors no, 24 hours) OPENED the test lock. The read-back check had said VERIFIED.
+- So the direct DLL route is proven for guest cards. The HMS can make working guest cards.
+- Not yet tested: a second card with a different dai (old card blocked after the new one is used), extra card with the same dai, lost-card card (LimitCard), erase, writing while OFORT's software is open or closed, what the lock does with the year (stored modulo 16).
+- Next: turn the tool into the helper the HMS talks to (docs/helper-contract.md), with the hotel number kept in its own config.
