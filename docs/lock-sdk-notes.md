@@ -161,3 +161,9 @@ Nothing was disassembled or run. Verified against the sample code.
 - So the direct DLL route is proven for guest cards. The HMS can make working guest cards.
 - Not yet tested: a second card with a different dai (old card blocked after the new one is used), extra card with the same dai, lost-card card (LimitCard), erase, writing while OFORT's software is open or closed, what the lock does with the year (stored modulo 16).
 - Next: turn the tool into the helper the HMS talks to (docs/helper-contract.md), with the hotel number kept in its own config.
+
+## First HMS-made card did NOT open the lock (1 Dec 2026): begin time must be the time of issue
+- Symptom: card made from the HMS (dai 1, begin = the stay's check-in time 4:02 pm, earlier than a test card written at about 4:55 pm for the same lock) did not open the door, and the lock then no longer accepted the earlier working card (the lock had registered the new card and forgotten the old one).
+- Hypothesis (fits the vendor sample's comment "BTime = the time of issue card"): the lock treats the begin time as the issue time and uses it to tell a newer card from an older one. A card whose begin is OLDER than the last card it knows is refused.
+- Fix: helper writes begin = now (the moment of writing), never the check-in time. To confirm at the door.
+- Implication: to replace a card, write a new one now; the new begin time is later than the old one's.

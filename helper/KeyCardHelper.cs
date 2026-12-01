@@ -442,8 +442,10 @@ static class Helper
             throw new ApiError(400, "INVALID_REQUEST", "The card on the encoder is not a blank card or a guest card (kind '" + kind + "'). Put a blank card on it. Nothing was written.");
 
         int slot = slotIn.HasValue ? slotIn.Value : (nextSlot++ % 16);
-        DateTimeOffset beginAt = f > DateTimeOffset.Now ? DateTimeOffset.Now : f;
-        string begin = Ist(beginAt.ToString("o", CultureInfo.InvariantCulture)), end = Ist(vUntil);
+        // The start time on the card is the TIME OF ISSUE (the maker's sample says so), not the check-in time. The lock appears to
+        // use it to tell a newer card from an older one, so it must be the moment of writing. (Found on a real lock, 1 Dec 2026:
+        // writing the check-in time, which was earlier than the previous card, made the lock refuse the card.)
+        string begin = Ist(DateTimeOffset.Now.ToString("o", CultureInfo.InvariantCulture)), end = Ist(vUntil);
         StringBuilder hex = new StringBuilder(256);
         int st = Dll.GuestCard(USB, coID, (byte)slot, (byte)dai.Value, (byte)(dead ? 1 : 0), (byte)(pub ? 1 : 0), begin, end, lockNo, hex);
         recentWrites.Add(DateTime.Now);
