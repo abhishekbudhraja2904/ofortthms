@@ -28,10 +28,9 @@ The client adds `HELPER_UNREACHABLE` when nothing answers.
   accepting the old card until the replacement is used or the lock is synced by handheld.
   This is to be confirmed with the lock maker. Never show "instant cancel" in the UI.
   The same caution applies to early check-out.
-- Never reverse-engineer card formats. The real adapter only calls the lock maker's
-  official API (document still to be obtained from OFORT / the lock maker).
-- The helper is the only component that touches the lock software. If the official API
-  turns out to be cloud-hosted rather than local, the same `LockProvider` interface is
-  implemented directly in the cloud and the helper shrinks to encoder access only.
-- No .NET SDK is installed in this workspace, so the real helper (planned: .NET 8) cannot
-  be compiled here. It is built after the API document arrives.
+- The real helper is helper/KeyCardHelper.cs (C# 5, 32-bit, built with the compiler that ships with Windows, see helper/build.bat). It calls the lock maker's proRFL.DLL directly, which is the route eZee uses. Proven on a real lock with helper/KeyCardTest.exe on 1 Dec 2026.
+- v0.1.0 does: status, issue (guest cards only), cancel (record only, `lockEnforcement: "unconfirmed"`), replace (issue + cancel record), list. It refuses to write over a card that is not blank or a guest card. It reads every card back and returns `verified: true` only when lock number and expiry match (the card keeps the year modulo 16, so the year is compared modulo 16).
+- v0.1.0 does NOT do: `POST /v1/cards/lost` (answers 501; LimitCard is undocumented and untested), staff, master or floor cards.
+- Setup: `SetupHelper.bat` learns the hotel number from a door-opening card and creates the pairing code (kept in helper-config.txt next to the program, never in the repo). The HMS pairs with the code on the Check-in and keys page; it is stored in that browser only.
+- The helper listens on 127.0.0.1 only and answers CORS preflights (including Private Network Access). Chrome may ask the user to allow the site to reach devices on the local network; they must allow it.
+- Never reverse-engineer card formats; use only the lock maker's DLL.

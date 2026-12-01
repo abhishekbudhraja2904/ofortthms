@@ -31,6 +31,32 @@ export function lockMessage(e: unknown): string {
   return (e as Error)?.message || "Something went wrong.";
 }
 
+/** Pairs this browser with the key-card helper running on this PC. The code is kept on this computer only. */
+export function HelperSetup() {
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState("");
+  const save = () => {
+    try { localStorage.setItem("ofortt.helperToken", code.trim()); } catch { /* storage blocked: nothing to do */ }
+    location.reload();
+  };
+  return (
+    <>
+      <button className="btn sm sec" onClick={() => setOpen(true)}>Set up the key-card helper</button>
+      {open && (
+        <Modal title="Set up the key-card helper" onClose={() => setOpen(false)}>
+          <p className="sm">On the front-desk PC, run <b>SetupHelper.bat</b> once, then <b>StartHelper.bat</b> and leave its window open. Setup shows a pairing code and copies it. Paste it here.</p>
+          <div className="field"><label className="f" htmlFor="hp-code">Pairing code</label><input id="hp-code" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" /></div>
+          <p className="sm mute">The code stays on this computer. Do not share it.</p>
+          <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+            <button className="btn sec" onClick={() => setOpen(false)}>Cancel</button>
+            <button className="btn" disabled={code.trim().length < 8} onClick={save}>Save</button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
 export function LockBadge({ lock }: { lock?: LockProvider }) {
   const [s, setS] = useState<LockStatus | "down" | "none" | null>(null);
   useEffect(() => {
@@ -121,7 +147,7 @@ export function KeysPanel({ api, lock, stayId, staff, onChanged }: { api: DataAp
     <div>
       <p className="mute">Room {stay.room_number} · {stay.guest_name} · until {when(stay.expected_out_at)}</p>
       {!stay.lock_no && <p className="banner" style={{ marginTop: 10 }}>Room {stay.room_number} has no lock number yet. Enter it in the room's details before making keys.</p>}
-      {!lock && <p className="banner" style={{ marginTop: 10 }}>The key-card helper is not set up on this computer.</p>}
+      {!lock && <p className="banner" style={{ marginTop: 10 }}>The key-card helper is not set up on this computer. <HelperSetup /></p>}
       <div style={{ margin: "14px 0" }}>
         {stay.cards.length === 0 && <p className="mute">No keys made yet.</p>}
         {stay.cards.map((c) => <KeyRow key={c.id} c={c} picked={lostPick === c.id} onPick={c.status === "active" ? () => setLostPick(lostPick === c.id ? "" : c.id) : undefined} />)}

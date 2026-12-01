@@ -1,6 +1,6 @@
 @echo off
-rem Builds KeyCardTest.exe (32-bit) with the C# compiler that comes with Windows. Nothing to install.
-rem Put this file and KeyCardTest.cs in the folder that holds proRFL.dll, d12.dll, d12c.dll and AESDIT.dll, then double-click it.
+rem Builds KeyCardTest.exe and KeyCardHelper.exe (both 32-bit) with the C# compiler that comes with Windows. Nothing to install.
+rem Keep this file, KeyCardTest.cs and KeyCardHelper.cs in the folder that holds proRFL.dll, d12.dll, d12c.dll and AESDIT.dll.
 setlocal
 cd /d "%~dp0"
 set CSC=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe
@@ -17,13 +17,16 @@ for %%F in (proRFL.dll d12.dll d12c.dll AESDIT.dll) do (
   )
 )
 "%CSC%" /nologo /platform:x86 /target:exe /out:KeyCardTest.exe KeyCardTest.cs
-if errorlevel 1 (
-  echo.
-  echo The build failed. Take a screenshot of the messages above and send it.
-  pause
-  exit /b 1
-)
+if errorlevel 1 goto failed
+"%CSC%" /nologo /platform:x86 /target:exe /r:System.Web.Extensions.dll /out:KeyCardHelper.exe KeyCardHelper.cs
+if errorlevel 1 goto failed
 echo.
-echo Built KeyCardTest.exe. Opening it now.
-KeyCardTest.exe
+echo Built KeyCardTest.exe and KeyCardHelper.exe.
+echo Next: double-click SetupHelper.bat once, then StartHelper.bat.
 pause
+exit /b 0
+:failed
+echo.
+echo The build failed. Take a screenshot of the messages above and send it.
+pause
+exit /b 1
