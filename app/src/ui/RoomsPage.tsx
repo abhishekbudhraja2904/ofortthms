@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { BoardRoom, RoomType } from "../domain/types.ts";
 import { floorLabel } from "../domain/setup.ts";
+import { parseBulkLockNumbers, bulkSaveOrder } from "../domain/lockbulk.ts";
 import { useAction, useToast } from "./kit.tsx";
 
 export function RoomsPage({ api, onChanged }: { api: DataApi; onChanged?: () => void }) {
@@ -15,6 +16,8 @@ export function RoomsPage({ api, onChanged }: { api: DataApi; onChanged?: () => 
   const [count, setCount] = useState("1");
   const [typeId, setTypeId] = useState("");
   const [confirm, setConfirm] = useState<string | null>(null);
+  const [bulk, setBulk] = useState("");
+  const [bulkOpen, setBulkOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -44,6 +47,19 @@ export function RoomsPage({ api, onChanged }: { api: DataApi; onChanged?: () => 
     if (ok) { toast(`Room ${r.number} is now ${types.find((t) => t.id === id)?.name}`); await after(); }
   };
 
+  const check = bulk.trim() ? parseBulkLockNumbers(bulk, rooms.map((r) => ({ room_id: r.room_id, number: r.number, lock_no: r.lock_no ?? null }))) : null;
+  const saveBulk = async () => {
+    if (!check || check.problems.length || !check.ok.length) return;
+    const plan = bulkSaveOrder(check.ok);
+    const ok = await run(async () => {
+      for (const id of plan.clear) await api.setRoomLockNo(id, null);
+      for (const x of plan.set) await api.setRoomLockNo(x.roomId, x.lockNo);
+      return true;
+    });
+    if (ok) { toast(`${plan.set.length} lock number${plan.set.length === 1 ? "" : "s"} saved`); setBulk(""); await after(); }
+    else await load();
+  };
+
   return (
     <>
       <div className="top"><div><h1>Rooms and floors</h1><p className="mute">{rooms.length} rooms on {floors.length} floor{floors.length === 1 ? "" : "s"}. Each floor can have a different number of rooms.</p></div></div>
@@ -59,12 +75,25 @@ export function RoomsPage({ api, onChanged }: { api: DataApi; onChanged?: () => 
         <button className="btn" disabled={busy || !typeId} onClick={add}>Add rooms</button>
         <p className="sm mute" style={{ marginBottom: 0 }}>New rooms are numbered after the last room on that floor. A new floor number makes a new floor.</p>
       </div>
+      <div className="card" style={{ marginBottom: 18 }}>
+        <h3 style={{ marginTop: 0 }}>Lock numbers in bulk <span className="sm mute">· {rooms.filter((r) => r.lock_no).length} of {rooms.length} rooms have one</span></h3>
+        {!bulkOpen ? <button className="btn sec" onClick={() => setBulkOpen(true)}>Paste lock numbers</button> : <>
+          <p className="sm mute" style={{ marginTop: 0 }}>One room per line: the room number, then its 8-digit lock number, from OFORT's software. For example <code>101 01010101</code>. Nothing is saved until every line is correct.</p>
+          <textarea aria-label="Room and lock number lines" rows={8} style={{ width: "100%", fontFamily: "monospace" }} value={bulk} onChange={(e) => setBulk(e.target.value)} placeholder={"101 01010101\n102 01010102"} />
+          {check && <div style={{ margin: "8px 0" }}>
+            {check.problems.map((l) => <div key={l.line} className="banner" role="alert">Line {l.line} ({l.text}): {l.problem}</div>)}
+            {!check.problems.length && <p className="sm" style={{ margin: 0 }}>{check.ok.length} to save{check.unchanged ? `, ${check.unchanged} already set` : ""}. No mistakes found.</p>}
+          </div>}
+          <button className="btn" disabled={busy || !check || !!check.problems.length || !check.ok.length} onClick={saveBulk}>Save all</button>{" "}
+          <button className="btn sec" onClick={() => { setBulkOpen(false); setBulk(""); }}>Close</button>
+        </>}
+      </div>
       {floors.map((f) => (
         <div className="card" key={f} style={{ marginBottom: 14 }}>
           <h3 style={{ marginTop: 0 }}>{floorLabel(f)} <span className="sm mute">· {rooms.filter((r) => r.floor === f).length} rooms</span></h3>
           {rooms.filter((r) => r.floor === f).map((r) => (
             <div className="arr" key={r.room_id}>
-              <div><b>Room {r.number}</b>{r.status === "in_house" && <span className="sm mute"> · guest in house</span>}</div>
+              <div><b>Room {r.number}</b>{r.status === "in_house" && <span className="sm mute"> · guest in house</span>}<span className="sm mute"> · {r.lock_no ? `lock ${r.lock_no}` : "no lock number"}</span></div>
               <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 <select aria-label={`Type of room ${r.number}`} style={{ width: 170 }} value={r.room_type_id} disabled={busy} onChange={(e) => retype(r, e.target.value)}>
                   {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
