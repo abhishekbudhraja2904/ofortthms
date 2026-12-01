@@ -283,7 +283,7 @@ export function KeysPage({ api, lock, staff }: { api: DataApi; lock?: LockProvid
   if (!loaded) return <p className="mute">Loading…</p>;
   return (
     <>
-      <div className="top"><div><h1>Check-in and keys</h1><p className="mute">Check guests in and make their key cards.</p></div><LockBadge lock={lock} /></div>
+      <div className="top"><div><h1>Check-in and keys</h1><p className="mute">Check guests in and make their key cards.</p></div><div style={{ display: "flex", gap: 10, alignItems: "center" }}>{!lock && <HelperSetup />}<LockBadge lock={lock} /></div></div>
       <div className="two">
         <div className="card">
           <h2>Arriving today</h2>
