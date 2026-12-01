@@ -172,3 +172,9 @@ Nothing was disassembled or run. Verified against the sample code.
 - After the helper wrote the time of issue (now) as the card's start time, a card made from the HMS ("Make another key", room 201) opened the lock. So begin time = time of issue is correct, and a newer card replaces an older one.
 - Whole chain proven on a real lock: HMS in the browser -> local helper (KeyCardHelper.exe) -> encoder -> card -> door.
 - Still untested: lost-key flow (new dai) end to end, old card refused after the new card is used, extra card with the same dai, checkout/expiry behaviour, helper running at Windows start, lost-card card (LimitCard) and staff/master/floor cards through the helper.
+
+## More door tests (1 Dec 2026, reported by Abhishek)
+- Lost-key flow (mark lost, new key with a new dai, use it): works, old key blocked after the new one is used.
+- Extra key with the same dai: reported as working ("I guess"); not carefully confirmed.
+- The original OFORT-made card (lock 03010606) was blocked by our test cards (newer card wins). It was restored by making a new card for that room on the same physical card in OFORT's software. LESSON: never test HMS keys on a door where an important card must keep working.
+- Helper start at Windows sign-in: helper/InstallAutoStart.bat (hidden, via the Startup folder) and RemoveAutoStart.bat. Not yet tested.
