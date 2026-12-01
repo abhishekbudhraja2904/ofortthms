@@ -149,3 +149,9 @@ Nothing was disassembled or run. Verified against the sample code.
 - Open until tested on a real lock: whether the lock number ends 01 or 99 (PCLMS shows 01010101 on Building Management and 01010199 on Room Status for demo room 101). Try both at the door.
 - Step 1 is helper/KeyCardTest.cs + helper/build.bat: a text-menu Windows tool (32-bit, built with the C# compiler that ships with Windows) to check the encoder, learn the hotel number, write a guest card with read-back verification, look at and erase cards. NOT compiled or run in this workspace (no .NET here). The kit's DLL files are not in the repo (licence question to OFORT still open).
 - Step 2 (after a successful door test): the same program serves the HTTP helper contract (docs/helper-contract.md) so the HMS can make cards.
+
+## First encoder tests (1 Dec 2026, PC with the proUSB encoder)
+- helper/KeyCardTest.exe built and ran. Library version proUSB-V9-20110822. Encoder opened (the first attempt failed with code 1, a later one succeeded without any change by us; cause unknown, possibly another program holding the encoder).
+- Hotel number (coID) learned from a door-opening card; kept only in keycard-test-settings.txt on that PC.
+- Guest card write: GuestCard returned success. Reading the card back showed the right lock number and the right month/day/time, but the YEAR read back as 10 instead of 26. The card seems to keep the year modulo 16 (26 mod 16 = 10). Our read-back check was changed to compare the year modulo 16. An older demo card with expiry "1101251200" may therefore mean 2027, not 2011. To confirm at a real door.
+- Lock number seen on the demo cards: 03010606 (maybe building 03, floor 01, room 06, then 06 again). Not understood yet.

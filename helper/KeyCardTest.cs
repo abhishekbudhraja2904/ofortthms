@@ -147,6 +147,17 @@ static class Program
         }
     }
 
+    // The card stores the year in a short form that repeats every 16 years (observed: a card written to expire in 2026 reads back as 10).
+    // So compare month, day, hour and minute exactly, and the year only modulo 16.
+    static bool ExpiryMatches(string expected, string actual)
+    {
+        actual = actual.Trim();
+        if (expected.Length != 10 || actual.Length != 10) return false;
+        int ey, ay;
+        if (!int.TryParse(expected.Substring(0, 2), out ey) || !int.TryParse(actual.Substring(0, 2), out ay)) return false;
+        return (ey % 16) == (ay % 16) && expected.Substring(2) == actual.Substring(2);
+    }
+
     static bool Ask(string question, bool defaultYes)
     {
         Console.Write(question + (defaultYes ? " [Y/n] " : " [y/N] "));
@@ -208,7 +219,7 @@ static class Program
             StringBuilder ln = new StringBuilder(32);
             StringBuilder et = new StringBuilder(32);
             if (Dll.GetGuestLockNoByCardDataStr(coID, raw, ln) == 0) Console.WriteLine("Lock number on the card: " + ln.ToString());
-            if (Dll.GetGuestETimeByCardDataStr(coID, raw, et) == 0) Console.WriteLine("Works until (YYMMDDHHMM): " + et.ToString());
+            if (Dll.GetGuestETimeByCardDataStr(coID, raw, et) == 0) Console.WriteLine("Works until (YYMMDDHHMM): " + et.ToString() + "   (the year can look 16 years off: the card keeps it in a short form)");
         }
     }
 
@@ -257,11 +268,12 @@ static class Program
         StringBuilder et = new StringBuilder(32);
         int a = Dll.GetGuestLockNoByCardDataStr(coID, raw, ln);
         int b = Dll.GetGuestETimeByCardDataStr(coID, raw, et);
-        bool ok = a == 0 && b == 0 && ln.ToString().Trim() == lockNo && et.ToString().Trim() == end;
+        bool ok = a == 0 && b == 0 && ln.ToString().Trim() == lockNo && ExpiryMatches(end, et.ToString());
         Console.WriteLine("Card ID: " + CardId(raw));
         Console.WriteLine(ok
-            ? "VERIFIED: the card carries lock number " + lockNo + " and works until " + end + "."
+            ? "VERIFIED: the card carries lock number " + lockNo + " and the expiry day and time are right (the card shows the year as " + et.ToString().Trim().Substring(0, 2) + ")."
             : "NOT VERIFIED: the card does not carry what was asked. Do not use it.");
+        if (!ok) Console.WriteLine("Read back: lock number '" + ln.ToString().Trim() + "' (code " + a + "), expiry '" + et.ToString().Trim() + "' (code " + b + "). Asked for: lock '" + lockNo + "', expiry '" + end + "'.");
         if (ok) Console.WriteLine("Now take the card to the test door and try it. Tell me whether it opened, and which lock number you used.");
     }
 
