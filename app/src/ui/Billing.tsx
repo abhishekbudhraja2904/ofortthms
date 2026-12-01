@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { BoardRoom, ChargeCategory, FolioInfo, InvoiceRow, PaymentMode } from "../domain/types.ts";
 import { todayIn } from "../domain/availability.ts";
-import { Modal, fmtDay, useAction, useToast } from "./kit.tsx";
+import { Modal, fmtDay, useAction, useIsOffline, useToast } from "./kit.tsx";
 
 export const money = (n: number) => "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
@@ -15,7 +15,8 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 export function InvoiceView({ inv }: { inv: InvoiceRow }) {
   return (
     <div className="print-area" style={{ border: "1px solid #CFDAEC", borderRadius: 12, padding: 16, background: "#fff" }}>
-      <h3 style={{ margin: 0 }}>Tax invoice {inv.invoice_no}</h3>
+      <h3 style={{ margin: 0 }}>{inv.provisional ? "PROVISIONAL BILL " : "Tax invoice "}{inv.invoice_no}</h3>
+      {inv.provisional && <p className="sm" style={{ color: "#8A5A00", fontWeight: 600, margin: "4px 0" }}>This is not a GST tax invoice. The official GST invoice will be issued shortly and shared with you by the hotel.</p>}
       <p className="sm mute">{when(inv.issued_at)} · {inv.customer_name}{inv.customer_gstin ? " · GSTIN " + inv.customer_gstin : ""}</p>
       <table style={{ width: "100%", borderCollapse: "collapse", margin: "10px 0" }}>
         <thead><tr>{["Item", "Amount", "GST", "Tax"].map((h) => <th key={h} style={{ textAlign: h === "Item" ? "left" : "right", padding: 6 }}>{h}</th>)}</tr></thead>
@@ -39,6 +40,7 @@ export function BillModal({ api, stayId, onClose, onChanged }: { api: DataApi; s
   const [note, setNote] = useState("");
   const { busy, error, run } = useAction();
   const toast = useToast();
+  const offline = useIsOffline();
   const [cat, setCat] = useState<Exclude<ChargeCategory, "room">>("food");
   const [desc, setDesc] = useState(""); const [amt, setAmt] = useState(""); const [rate, setRate] = useState("");
   const chargeRef = useRef(newRef());
@@ -74,7 +76,7 @@ export function BillModal({ api, stayId, onClose, onChanged }: { api: DataApi; s
   };
   const invoice = async () => {
     const no = await act(() => api.issueInvoice(f.folio_id, { series: "A", customerGstin: gstin || undefined }));
-    if (no) toast("Invoice " + no);
+    if (no) toast(offline ? `Provisional bill ${no}. The GST invoice is issued when the internet is back.` : "Invoice " + no);
   };
   const checkOut = async () => {
     const early = Date.parse(f.expected_out_at) > Date.now();
@@ -82,7 +84,8 @@ export function BillModal({ api, stayId, onClose, onChanged }: { api: DataApi; s
     if (ok) {
       toast(`${f.guest_name} checked out`);
       setNote("Room " + f.room_number + " is marked for cleaning. The guest's keys are marked ended in our records." +
-        (early ? ` The lock itself still accepts them until ${when(f.expected_out_at)}.` : ""));
+        (early ? ` The lock itself still accepts them until ${when(f.expected_out_at)}.` : "") +
+        (offline ? " No internet: this is saved on this PC and is sent to the server when the internet is back." : ""));
     }
   };
   const saveOut = async () => {
@@ -154,9 +157,10 @@ export function BillModal({ api, stayId, onClose, onChanged }: { api: DataApi; s
       {open && (
         <div className="row" style={{ alignItems: "flex-end", marginBottom: 14, flexWrap: "wrap" }}>
           <div className="field"><label className="f" htmlFor="gstin">Guest's GSTIN (optional)</label><input id="gstin" maxLength={15} value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} /></div>
-          <div className="field"><button className="btn green" disabled={busy || f.balance > 0 || f.taxable === 0} onClick={invoice}>Issue GST invoice</button></div>
+          <div className="field"><button className="btn green" disabled={busy || f.balance > 0 || f.taxable === 0} onClick={invoice}>{offline ? "Print provisional bill" : "Issue GST invoice"}</button></div>
         </div>)}
       {open && f.balance > 0 && <p className="sm mute">Take the full balance before the invoice.</p>}
+      {open && offline && <p className="sm" style={{ color: "#8A5A00", fontWeight: 600 }}>No internet: this prints a provisional bill, not a GST invoice. The official invoice is numbered by the server when the internet is back. The GSTIN above is kept for it.</p>}
 
       {open && inHouse && (
         <div className="row" style={{ alignItems: "flex-end", marginTop: 10, flexWrap: "wrap" }}>
@@ -167,7 +171,7 @@ export function BillModal({ api, stayId, onClose, onChanged }: { api: DataApi; s
       {f.invoice && <div style={{ margin: "12px 0" }}><InvoiceView inv={f.invoice} /></div>}
       <div className="err" role="alert">{error}</div>
       <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", flexWrap: "wrap" }}>
-        {f.invoice && <button className="btn sec" onClick={() => window.print()}>Print invoice</button>}
+        {f.invoice && <button className="btn sec" onClick={() => window.print()}>{f.invoice.provisional ? "Print provisional bill" : "Print invoice"}</button>}
         {!open && inHouse && <button className="btn" disabled={busy} onClick={checkOut}>Check out</button>}
         <button className="btn sec" onClick={onClose}>Close</button>
       </div>

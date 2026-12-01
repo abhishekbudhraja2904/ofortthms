@@ -9,18 +9,28 @@ import { ReportsPage } from "./Reports.tsx";
 import { RoomsPage } from "./RoomsPage.tsx";
 import { KeysPage } from "./Keys.tsx";
 import { Reservations } from "./Reservations.tsx";
-import { ToastProvider } from "./kit.tsx";
+import { OfflineCtx, ToastProvider } from "./kit.tsx";
+import { OfflineBar, useOfflineStatus } from "./OfflineBar.tsx";
+import type { OfflineControl } from "../data/offline.ts";
 import { Wizard } from "./Wizard.tsx";
 
 type Page = "desk" | "reservations" | "keys" | "billing" | "housekeeping" | "rooms" | "reports";
 
-export function App({ api, auth, lock }: { api: DataApi; auth?: AuthApi; lock?: LockProvider }) {
+export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: AuthApi; lock?: LockProvider; offline?: OfflineControl; demo?: { down: boolean; toggle: () => void } }) {
   const [staff, setStaff] = useState("Front desk");
   useEffect(() => { auth?.currentUser().then((u) => u?.email && setStaff(u.email)); }, [auth]);
   const [hotel, setHotel] = useState<Hotel | null | undefined>(undefined);
   const [page, setPage] = useState<Page>("desk");
   const [resArg, setResArg] = useState<string | undefined>();
   const [error, setError] = useState("");
+  const net = useOfflineStatus(offline);
+  const signOut = async () => {
+    const n = offline?.status().pending ?? 0;
+    if (n > 0 && !window.confirm(`${n} ${n === 1 ? "change" : "changes"} made without internet ${n === 1 ? "has" : "have"} not been sent yet. They stay saved on this PC and are sent after the next sign-in. Sign out anyway?`)) return;
+    await auth?.signOut();
+    offline?.forgetThisPc();
+    location.reload();
+  };
 
   const loadHotel = useCallback(() => {
     api.getHotel().then(setHotel).catch((e) => setError((e as Error).message));
@@ -35,6 +45,7 @@ export function App({ api, auth, lock }: { api: DataApi; auth?: AuthApi; lock?: 
 
   return (
     <ToastProvider>
+      <OfflineCtx.Provider value={net.state !== "online"}>
       <div className="app">
         <aside className="side">
           <div className="logo">OFORTT<small>HMS</small></div>
@@ -48,9 +59,10 @@ export function App({ api, auth, lock }: { api: DataApi; auth?: AuthApi; lock?: 
             <button className={page === "rooms" ? "on" : ""} onClick={() => setPage("rooms")}>Rooms and floors</button>
             <button className={page === "reports" ? "on" : ""} onClick={() => setPage("reports")}>Reports</button>
           </nav>
-          {auth && <div className="encbox"><button className="btn sec sm" onClick={async () => { await auth.signOut(); location.reload(); }}>Sign out</button></div>}
+          {auth && <div className="encbox"><button className="btn sec sm" onClick={signOut}>Sign out</button></div>}
         </aside>
-        <main className="main">
+        <main className="main" key={net.lastSyncAt ?? "never"}>
+          <OfflineBar control={offline} demo={demo} />
           {page === "desk" && <FrontDesk api={api} lock={lock} staff={staff} goReservations={goRes} />}
           {page === "billing" && <BillingPage api={api} />}
           {page === "housekeeping" && <HousekeepingPage api={api} />}
@@ -60,6 +72,7 @@ export function App({ api, auth, lock }: { api: DataApi; auth?: AuthApi; lock?: 
           {page === "reservations" && <Reservations key={resArg ?? "all"} api={api} initial={resArg} />}
         </main>
       </div>
+      </OfflineCtx.Provider>
     </ToastProvider>
   );
 }

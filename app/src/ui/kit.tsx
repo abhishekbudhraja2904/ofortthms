@@ -30,6 +30,10 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   );
 }
 
+/** True while this PC has no internet. Screens use it to word things honestly (e.g. "provisional bill"). */
+export const OfflineCtx = createContext(false);
+export const useIsOffline = () => useContext(OfflineCtx);
+
 const ToastCtx = createContext<(msg: string) => void>(() => {});
 export const useToast = () => useContext(ToastCtx);
 

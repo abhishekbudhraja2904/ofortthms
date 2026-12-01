@@ -10,6 +10,7 @@ row-level security, not by the app. Run the checks with `bash supabase/tests/run
 - `0004_reservation_api.sql`: reservation views and functions (Stage 1.2)
 - `0005_checkin_keys.sql`: `rooms.lock_no`, `stays.dai`, card fields, `check_in`, `rekey_stay`, `register_card` (Stage 1.3)
 - `0006_billing_checkout.sql`: `folio_summary` view, `add_charge`, `void_charge`, `record_payment`, `change_stay_checkout`, `check_out` (Stage 1.4)
+- `0007_offline.sql`: `device_time`; `check_in` and `rekey_stay` take the dai a PC already wrote on a key; `check_in`, `add_charge`, `record_payment` take the time something really happened (Stage 1.7)
 
 ## Tables, in the order a guest meets them
 | Table | Purpose |
@@ -46,7 +47,7 @@ row-level security, not by the app. Run the checks with `bash supabase/tests/run
 - **Code ownership and first-line support.** Ask OFORT.
 
 ## Known gaps (to do in later stages)
-- Offline sync conflict handling (two PCs booking the same room offline): the database refuses
-  the second booking; the app must show the manager what to fix. Stage 1.7.
+- Offline sync conflicts (two PCs booking the same room offline): the database refuses the second
+  booking and the app lists it under "needs attention" (Stage 1.7). See docs/stage-1-7.md.
 - Invites for new team members (today an owner adds a row for an existing sign-in).
 - Group bookings are several one-room bookings; a group reference field can be added if needed.

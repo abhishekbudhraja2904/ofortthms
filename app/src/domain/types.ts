@@ -96,6 +96,9 @@ export interface CheckInInput {
   allow_dirty?: boolean;
   /** Same value twice = same stay (safe to retry). */
   client_ref?: string;
+  /** Offline only: the dai the PC already wrote on a key, and when the guest really arrived. */
+  dai?: number;
+  at?: string;
 }
 
 export type CardStatus = "active" | "cancelled" | "expired";
@@ -179,6 +182,8 @@ export interface InvoiceRow {
   cgst: number;
   sgst: number;
   total: number;
+  /** True for a bill printed while offline: not a GST invoice. The real one is numbered when the PC reconnects. */
+  provisional?: boolean;
 }
 
 export interface FolioInfo {
@@ -209,6 +214,8 @@ export interface NewCharge {
   /** Leave out to use the hotel's "other services" rate. */
   gst_rate?: number;
   client_ref?: string;
+  /** Offline only: when it really happened. */
+  at?: string;
 }
 
 export interface NewPayment {
@@ -218,6 +225,8 @@ export interface NewPayment {
   amount: number;
   reference?: string;
   client_ref?: string;
+  /** Offline only: when the money was really taken. */
+  at?: string;
 }
 
 // ───── Stage 1.5 ─────

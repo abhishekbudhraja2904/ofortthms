@@ -2,7 +2,7 @@
 // Takes a supabase-js client (v2) so this file does not need the package itself.
 // NOT TESTED AGAINST A LIVE SUPABASE PROJECT. The database side (0001 to 0004) is tested; see docs/stage-1-2.md.
 import type { AuthApi, DataApi } from "./api.ts";
-import { DataError } from "./api.ts";
+import { DataError, isNetworkError } from "./api.ts";
 import { roomNumber } from "../domain/setup.ts";
 import { addDays, todayIn } from "../domain/availability.ts";
 import { buildReport, istDay } from "../domain/report.ts";
@@ -25,6 +25,7 @@ export function signInMessage(error: any): string {
 }
 
 function fail(error: any): never {
+  if (isNetworkError(error)) throw new DataError("OFFLINE", "No internet connection.");
   const msg: string = error?.message ?? "Something went wrong.";
   if (error?.code === "23P01") throw new DataError("ROOM_TAKEN", "That room is already booked for those nights.");
   if (/row-level security|permission denied|not allowed/i.test(msg)) throw new DataError("NOT_ALLOWED", "You are not allowed to do that.");
@@ -40,9 +41,10 @@ function fail(error: any): never {
 }
 
 async function run<T>(q: PromiseLike<{ data: T; error: any }>): Promise<T> {
-  const { data, error } = await q;
-  if (error) fail(error);
-  return data;
+  let res: { data: T; error: any };
+  try { res = await q; } catch (e) { if (e instanceof DataError) throw e; fail(e); }
+  if (res.error) fail(res.error);
+  return res.data;
 }
 
 const num = (v: any) => (v === null || v === undefined ? 0 : Number(v));
@@ -118,8 +120,8 @@ export function createSupabaseApi(sb: any): DataApi {
       };
     },
 
-    async rekeyStay(stayId: string) {
-      return num(await run<number>(sb.rpc("rekey_stay", { p_stay: stayId })));
+    async rekeyStay(stayId: string, dai?: number) {
+      return num(await run<number>(sb.rpc("rekey_stay", dai === undefined ? { p_stay: stayId } : { p_stay: stayId, p_dai: dai })));
     },
 
     async recordCard(card: NewCard) {
@@ -255,12 +257,30 @@ export function createSupabaseApi(sb: any): DataApi {
   };
 }
 
-export function createSupabaseAuth(sb: any): AuthApi {
+/** The email of the session Supabase keeps in browser storage. Used only to open the app without internet:
+ *  an expired sign-in cannot be renewed offline, but the hotel's saved data on this PC is still its own. */
+export function rememberedEmail(storage: { length: number; key(i: number): string | null; getItem(k: string): string | null }): string | null {
+  try {
+    for (let i = 0; i < storage.length; i++) {
+      const k = storage.key(i);
+      if (!k || !/^sb-.+-auth-token$/.test(k)) continue;
+      const v = JSON.parse(storage.getItem(k) ?? "null");
+      const email = v?.user?.email ?? v?.currentSession?.user?.email;
+      if (typeof email === "string" && email) return email;
+    }
+  } catch { /* unreadable: treat as not signed in */ }
+  return null;
+}
+
+export function createSupabaseAuth(sb: any, storage?: Storage): AuthApi {
   return {
     async currentUser() {
-      const { data } = await sb.auth.getSession();
-      const u = data?.session?.user;
-      return u ? { email: u.email ?? "" } : null;
+      let session: any = null;
+      try { session = (await sb.auth.getSession())?.data?.session; } catch { /* no internet */ }
+      if (session?.user) return { email: session.user.email ?? "" };
+      const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+      const remembered = storage && offline ? rememberedEmail(storage) : null;
+      return remembered ? { email: remembered } : null;
     },
     async signIn(email, password) {
       const { error } = await sb.auth.signInWithPassword({ email, password });

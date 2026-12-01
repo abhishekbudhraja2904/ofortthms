@@ -128,3 +128,10 @@ tr:hover td{background:#F7FAFE}
   .print-area, .print-area * { visibility: visible; }
   .print-area { position: absolute; left: 0; top: 0; width: 100%; border: 0 !important; }
 }
+
+/* Stage 1.7: offline strip */
+.banner.offline{background:#FFE9C7;color:#6B4600;border:1.5px solid #E5B96A}
+.banner.bad{background:#FBE1E0;color:#7A1712;border:1.5px solid #E7A3A0}
+.banner.good{background:#DDF3E8;color:#0A5C3D;border:1.5px solid #9FD6BC}
+.problem{background:#fff;border-radius:10px;padding:10px 12px;margin-top:10px;color:var(--ink);font-weight:500}
+.problem .btn{margin-top:6px}

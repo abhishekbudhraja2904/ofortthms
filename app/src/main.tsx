@@ -4,13 +4,32 @@ import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { createClient } from "@supabase/supabase-js";
 import { createSupabaseApi, createSupabaseAuth } from "./data/supabase.ts";
+import { OfflineApi, browserKV } from "./data/offline.ts";
+import { fetchSnapshot } from "./data/snapshot.ts";
 import { HttpLockProvider } from "../../lock/http-provider.ts";
 import { App } from "./ui/App.tsx";
 import { useAction } from "./ui/kit.tsx";
 
 const sb = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!);
-const api = createSupabaseApi(sb);
-const auth = createSupabaseAuth(sb);
+const server = createSupabaseApi(sb);
+const auth = createSupabaseAuth(sb, localStorage);
+
+// Offline mode (Stage 1.7): the app talks to this wrapper. It passes calls to Supabase while the internet is
+// up, and answers from a copy kept on this PC (and queues the changes) while it is down.
+const ping = async () => {
+  try {
+    const r = await fetch(process.env.SUPABASE_URL + "/auth/v1/health", {
+      headers: { apikey: process.env.SUPABASE_ANON_KEY! }, cache: "no-store",
+      signal: typeof AbortSignal !== "undefined" && "timeout" in AbortSignal ? AbortSignal.timeout(5000) : undefined,
+    });
+    return r.status < 500;
+  } catch { return false; }
+};
+const offline = new OfflineApi({ server, fetchSnapshot: () => fetchSnapshot(sb), ping, store: browserKV });
+const api = offline;
+
+// The app itself is kept on this PC too, so it opens without internet (after one normal visit).
+if ("serviceWorker" in navigator) window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); });
 
 // The helper's pairing token is stored on this computer only (never in the cloud).
 // Set once in the browser console: localStorage.setItem("ofortt.helperToken", "<token>")
@@ -41,9 +60,10 @@ function SignIn({ onDone }: { onDone: () => void }) {
 function Root() {
   const [user, setUser] = useState<{ email: string } | null | undefined>(undefined);
   useEffect(() => { auth.currentUser().then(setUser); }, []);
+  useEffect(() => { if (user) void offline.start(); }, [user]);
   if (user === undefined) return <div className="main"><div className="spin" /></div>;
   if (!user) return <SignIn onDone={() => auth.currentUser().then(setUser)} />;
-  return <App api={api} auth={auth} lock={lock} />;
+  return <App api={api} auth={auth} lock={lock} offline={offline} />;
 }
 
 createRoot(document.getElementById("root")!).render(<Root />);

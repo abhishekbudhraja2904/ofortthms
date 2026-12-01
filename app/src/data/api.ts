@@ -6,7 +6,7 @@ import type {
   BoardRoom, CheckInInput, Day, FolioInfo, FreeRoom, NewCharge, NewPayment, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, NewCard, StayInfo, HkTask, NewRooms,
 } from "../domain/types.ts";
 
-export type DataErrorCode = "ROOM_TAKEN" | "INVALID" | "NOT_ALLOWED" | "NOT_FOUND" | "UNKNOWN";
+export type DataErrorCode = "ROOM_TAKEN" | "INVALID" | "NOT_ALLOWED" | "NOT_FOUND" | "OFFLINE" | "UNKNOWN";
 
 export class DataError extends Error {
   code: DataErrorCode;
@@ -15,6 +15,13 @@ export class DataError extends Error {
     this.name = "DataError";
     this.code = code;
   }
+}
+
+/** True when a request never reached the server (no internet, dropped connection, timeout). */
+export function isNetworkError(error: any): boolean {
+  if (error instanceof DataError) return error.code === "OFFLINE";
+  const msg = String(error?.message ?? error ?? "");
+  return (error?.name === "TypeError" && /fetch|network|load/i.test(msg)) || /failed to fetch|networkerror|load failed|network request failed|fetch failed/i.test(msg);
 }
 
 export interface DataApi {
@@ -37,8 +44,9 @@ export interface DataApi {
   /** Opens the stay and its bill and picks the stay's dai. Returns the stay id. */
   checkIn(input: CheckInInput): Promise<string>;
   getStay(stayId: string): Promise<StayInfo>;
-  /** New dai for the stay (a key was lost). Older keys keep working at doors until a new key is used there. */
-  rekeyStay(stayId: string): Promise<number>;
+  /** New dai for the stay (a key was lost). Older keys keep working at doors until a new key is used there.
+   *  dai: only when the PC already wrote a key with it (offline); leave out to let the database pick. */
+  rekeyStay(stayId: string, dai?: number): Promise<number>;
   /** Records a card the encoder has written and verified. Older keys with a different dai are marked superseded. */
   recordCard(card: NewCard): Promise<string>;
   /** Manager sets the 8-digit lock number once per room. Pass null to clear. */

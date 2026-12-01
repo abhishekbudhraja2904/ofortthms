@@ -12,21 +12,35 @@ import type { ReportData } from "../domain/report.ts";
 import { DataError } from "./api.ts";
 import type { DataApi } from "./api.ts";
 
-interface RoomRec { id: string; number: string; floor: number; typeId: string; outOfOrder: boolean; dirty: boolean; lockNo: string | null; lastDai: number | null }
-interface StayRec { id: string; resId: string; roomId: string; dai: number; checkedInAt: string; expectedOutAt: string; clientRef: string | null; open: boolean }
-interface ChargeRec extends ChargeRow { clientRef: string | null }
-interface PayRec extends PaymentRow { clientRef: string | null }
-interface FolioRec { id: string; stayId: string; status: "open" | "closed"; charges: ChargeRec[]; payments: PayRec[]; invoice: InvoiceRow | null }
-interface CardRec extends CardRow { stayId: string; clientRef: string }
-interface GuestRec { id: string; name: string; phone: string | null }
-interface ResRec {
+export interface RoomRec { id: string; number: string; floor: number; typeId: string; outOfOrder: boolean; dirty: boolean; lockNo: string | null; lastDai: number | null }
+export interface StayRec { id: string; resId: string; roomId: string; dai: number; checkedInAt: string; expectedOutAt: string; clientRef: string | null; open: boolean }
+export interface ChargeRec extends ChargeRow { clientRef: string | null }
+export interface PayRec extends PaymentRow { clientRef: string | null }
+export interface FolioRec { id: string; stayId: string; status: "open" | "closed"; charges: ChargeRec[]; payments: PayRec[]; invoice: InvoiceRow | null }
+export interface CardRec extends CardRow { stayId: string; clientRef: string }
+export interface GuestRec { id: string; name: string; phone: string | null }
+export interface ResRec {
   id: string; guestId: string; typeId: string; roomId: string | null; status: ReservationStatus;
   source: ReservationSource; checkIn: Day; checkOut: Day; adults: number; rate: number; advance: number;
   notes: string | null; seq: number;
 }
 
+export interface HkRec { id: string; roomId: string; status: HkStatus; note: string | null; createdAt: string; doneAt: string | null }
+
+/** Everything the in-browser data holds, as plain data. Used to keep an offline copy of the hotel. */
+export interface MemoryState {
+  v: 1;
+  hotel: Hotel | null; types: RoomType[]; rooms: RoomRec[]; guests: GuestRec[]; res: ResRec[]; stays: StayRec[];
+  cards: CardRec[]; folios: FolioRec[]; hk: HkRec[]; tax: { thr: number; low: number; high: number; other: number };
+  prefix: string; invoiceCounters: Array<[string, number]>; seq: number; n: number; provCounter: number;
+}
+
 export interface MemoryOptions {
   today?: () => Day;
+  /** Bills closed here are provisional (PROV-0001), not GST invoices. For the offline copy of a hotel. */
+  provisionalInvoices?: boolean;
+  /** Put in front of every id made here, so ids made on this PC are never mistaken for the server's. */
+  idPrefix?: string;
   /** After setup, fill the hotel with sample guests so the board looks lived in. */
   seedDemoData?: boolean;
 }
@@ -47,7 +61,10 @@ export class MemoryDataApi implements DataApi {
   private stays: StayRec[] = [];
   private cards: CardRec[] = [];
   private folios: FolioRec[] = [];
-  private hk: { id: string; roomId: string; status: HkStatus; note: string | null; createdAt: string; doneAt: string | null }[] = [];
+  private hk: HkRec[] = [];
+  private prov: boolean;
+  private idp: string;
+  private provCounter = 0;
   private tax = { thr: 7500, low: 5, high: 18, other: 18 };
   private prefix = "INV";
   private invoiceCounters = new Map<string, number>();
@@ -57,9 +74,45 @@ export class MemoryDataApi implements DataApi {
   constructor(opts: MemoryOptions = {}) {
     this.today = opts.today ?? (() => todayIn());
     this.seed = !!opts.seedDemoData;
+    this.prov = !!opts.provisionalInvoices;
+    this.idp = opts.idPrefix ?? "";
   }
 
-  private id(prefix: string): string { return prefix + "-" + ++this.n; }
+  private id(prefix: string): string { return this.idp + prefix + "-" + ++this.n; }
+
+  exportState(): MemoryState {
+    return JSON.parse(JSON.stringify({
+      v: 1, hotel: this.hotel, types: this.types, rooms: this.rooms, guests: this.guests, res: this.res, stays: this.stays,
+      cards: this.cards, folios: this.folios, hk: this.hk, tax: this.tax, prefix: this.prefix,
+      invoiceCounters: [...this.invoiceCounters.entries()], seq: this.seq, n: this.n, provCounter: this.provCounter,
+    }));
+  }
+
+  /** Replaces everything here with the given copy. */
+  importState(st: MemoryState) {
+    const c: MemoryState = JSON.parse(JSON.stringify(st));
+    this.hotel = c.hotel; this.types = c.types; this.rooms = c.rooms; this.guests = c.guests; this.res = c.res; this.stays = c.stays;
+    this.cards = c.cards; this.folios = c.folios; this.hk = c.hk; this.tax = c.tax; this.prefix = c.prefix;
+    this.invoiceCounters = new Map(c.invoiceCounters); this.seq = c.seq; this.n = c.n; this.provCounter = c.provCounter ?? 0;
+  }
+
+  hasHotel(): boolean { return !!this.hotel; }
+
+  /** Plain facts about a record, for labels and for finding it again on the server. Never throws. */
+  describe(kind: "stay" | "folio" | "reservation" | "room" | "task" | "charge", id: string): { guest?: string; room?: string; roomId?: string; stayId?: string; dai?: number; folioId?: string } {
+    const guestOf = (resId: string) => this.guests.find((g) => g.id === this.res.find((r) => r.id === resId)?.guestId)?.name;
+    const roomNo = (roomId?: string | null) => this.rooms.find((r) => r.id === roomId)?.number;
+    if (kind === "room") return { room: roomNo(id), roomId: id };
+    if (kind === "reservation") { const r = this.res.find((x) => x.id === id); return { guest: r ? guestOf(r.id) : undefined, room: roomNo(r?.roomId), roomId: r?.roomId ?? undefined }; }
+    if (kind === "stay") {
+      const st = this.stays.find((x) => x.id === id);
+      return { guest: st ? guestOf(st.resId) : undefined, room: roomNo(st?.roomId), roomId: st?.roomId, stayId: id, dai: st?.dai, folioId: this.folios.find((f) => f.stayId === id)?.id };
+    }
+    if (kind === "folio") { const f = this.folios.find((x) => x.id === id); return f ? { ...this.describe("stay", f.stayId), folioId: id } : {}; }
+    if (kind === "charge") { const f = this.folios.find((x) => x.charges.some((c) => c.id === id)); return f ? { ...this.describe("stay", f.stayId), folioId: f.id } : {}; }
+    const t = this.hk.find((x) => x.id === id);
+    return { room: roomNo(t?.roomId), roomId: t?.roomId };
+  }
 
   async getHotel() { return this.hotel; }
 
@@ -264,10 +317,11 @@ export class MemoryDataApi implements DataApi {
     return room.lastDai;
   }
 
-  private openStay(res: ResRec, room: RoomRec, ref: string | null): StayRec {
+  private openStay(res: ResRec, room: RoomRec, ref: string | null, dai?: number, at?: string): StayRec {
     const out = `${res.checkOut}T${this.hotel?.checkout_time ?? "12:00"}:00+05:30`;
-    const st: StayRec = { id: this.id("stay"), resId: res.id, roomId: room.id, dai: this.bumpDai(room),
-      checkedInAt: new Date().toISOString(), expectedOutAt: out, clientRef: ref, open: true };
+    if (dai !== undefined) room.lastDai = dai;
+    const st: StayRec = { id: this.id("stay"), resId: res.id, roomId: room.id, dai: dai ?? this.bumpDai(room),
+      checkedInAt: at ?? new Date().toISOString(), expectedOutAt: out, clientRef: ref, open: true };
     this.stays.push(st);
     this.folios.push({ id: this.id("folio"), stayId: st.id, status: "open", charges: [], payments: [], invoice: null });
     return st;
@@ -275,6 +329,7 @@ export class MemoryDataApi implements DataApi {
 
   async checkIn(p: CheckInInput): Promise<string> {
     this.needHotel();
+    if (p.dai !== undefined && !(Number.isInteger(p.dai) && p.dai >= 0 && p.dai <= 255)) throw new DataError("INVALID", "dai must be 0 to 255");
     const res = this.res.find((r) => r.id === p.reservation_id);
     if (!res) throw new DataError("NOT_FOUND", "booking not found");
     if (p.client_ref) { const same = this.stays.find((s) => s.clientRef === p.client_ref); if (same) return same.id; }
@@ -288,7 +343,7 @@ export class MemoryDataApi implements DataApi {
     if (room.dirty && !p.allow_dirty) throw new DataError("INVALID", `room ${room.number} is not clean yet`);
     if (this.stays.some((s) => s.open && s.roomId === room.id)) throw new DataError("ROOM_TAKEN", `Room ${room.number} already has a guest in house.`);
     if (room.id !== res.roomId) this.requireFree(room.id, res.checkIn, res.checkOut, res.id);
-    const st = this.openStay(res, room, p.client_ref ?? null);
+    const st = this.openStay(res, room, p.client_ref ?? null, p.dai, p.at);
     res.status = "checked_in"; res.roomId = room.id;
     return st.id;
   }
@@ -305,10 +360,13 @@ export class MemoryDataApi implements DataApi {
       checked_in_at: st.checkedInAt, expected_out_at: st.expectedOutAt, cards };
   }
 
-  async rekeyStay(stayId: string): Promise<number> {
+  async rekeyStay(stayId: string, dai?: number): Promise<number> {
     const st = this.stays.find((s) => s.id === stayId && s.open);
     if (!st) throw new DataError("NOT_FOUND", "stay not found, or the guest has checked out");
-    st.dai = this.bumpDai(this.rooms.find((r) => r.id === st.roomId)!);
+    if (dai !== undefined && !(Number.isInteger(dai) && dai >= 0 && dai <= 255)) throw new DataError("INVALID", "dai must be 0 to 255");
+    const room = this.rooms.find((r) => r.id === st.roomId)!;
+    if (dai !== undefined) room.lastDai = dai;
+    st.dai = dai ?? this.bumpDai(room);
     return st.dai;
   }
 
@@ -402,7 +460,7 @@ export class MemoryDataApi implements DataApi {
     if (!p.description?.trim()) throw new DataError("INVALID", "description is required");
     if (!(p.amount > 0)) throw new DataError("INVALID", "amount must be more than zero");
     const c: ChargeRec = { id: this.id("chg"), category: p.category ?? "other", description: p.description.trim(), amount: p.amount,
-      gst_rate: p.gst_rate ?? this.tax.other, tax: 0, charge_date: this.today(), voided: false, void_reason: null, clientRef: p.client_ref ?? null };
+      gst_rate: p.gst_rate ?? this.tax.other, tax: 0, charge_date: p.at ? istDay(p.at) : this.today(), voided: false, void_reason: null, clientRef: p.client_ref ?? null };
     f.charges.push(c);
     return c.id;
   }
@@ -430,7 +488,7 @@ export class MemoryDataApi implements DataApi {
       throw new DataError("INVALID", `refund is more than the bill allows (paid ${t.paid}, bill ${t.total})`);
     }
     const rec: PayRec = { id: this.id("pay"), kind, mode: p.mode, amount: p.amount, reference: p.reference?.trim() || null,
-      received_at: new Date().toISOString(), clientRef: p.client_ref ?? null };
+      received_at: p.at ?? new Date().toISOString(), clientRef: p.client_ref ?? null };
     f.payments.push(rec);
     return rec.id;
   }
@@ -446,12 +504,22 @@ export class MemoryDataApi implements DataApi {
     if (t.paid < t.total) throw new DataError("INVALID", `balance due: ${this.r2(t.total - t.paid)}`);
     const st = this.stays.find((s) => s.id === f.stayId)!;
     const g = this.guests.find((x) => x.id === this.res.find((r) => r.id === st.resId)!.guestId)!;
+    const cg = this.r2(t.tax / 2);
+    if (this.prov) {
+      f.invoice = {
+        invoice_no: "PROV-" + String(++this.provCounter).padStart(4, "0"), issued_at: new Date().toISOString(), provisional: true,
+        customer_name: g.name, customer_gstin: opts.customerGstin?.trim() || null,
+        lines: live.map((c) => ({ description: c.description, category: c.category, amount: c.amount, gst_rate: c.gst_rate, tax: this.lineTax(c) })),
+        taxable: t.taxable, cgst: cg, sgst: this.r2(t.tax - cg), total: t.total,
+      };
+      f.status = "closed";
+      return f.invoice.invoice_no;
+    }
     const d = this.today(), y = Number(d.slice(0, 4)), m = Number(d.slice(5, 7));
     const fy = m >= 4 ? `${y}-${String((y + 1) % 100).padStart(2, "0")}` : `${y - 1}-${String(y % 100).padStart(2, "0")}`;
     const key = series + "|" + fy;
     const num = (this.invoiceCounters.get(key) ?? 0) + 1;
     this.invoiceCounters.set(key, num);
-    const cg = this.r2(t.tax / 2);
     f.invoice = {
       invoice_no: `${this.prefix}/${fy}/${series}${String(num).padStart(4, "0")}`, issued_at: new Date().toISOString(),
       customer_name: g.name, customer_gstin: opts.customerGstin?.trim() || null,
