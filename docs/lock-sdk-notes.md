@@ -76,3 +76,8 @@ Nothing was disassembled or run. Verified against the sample code.
 - Technical contact: OFORT's own technical person (name still to be filled in).
 - Indian guests also need an ID record, not only foreign guests.
 - Support for the HMS: the user (Abhishek, Daftar Labs).
+
+## Answers from OFORT, 1 Dec 2026 (second round)
+- An old master card is never blocked, even after a new master card is issued. A lost master card stays dangerous for good. The HMS must say so plainly.
+- The "special code" that syncs the encoder to the software starts with 01C6 (full value not shared, and it should not be pasted into chat or stored in the repo). It is NOT in these notes. The DLL's own hotel number (coID) is worked out from a door-opening card, not typed in. Unknown yet whether 01C6... is that card data or a separate code. To find out: where the code is entered, how long it is.
+- Decisions by the user: pricing is his call; the police form is the hotel's own legal duty and is not built; ID retention will follow what eZee does (not verified), kept as a per-hotel setting.
