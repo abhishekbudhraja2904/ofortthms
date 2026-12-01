@@ -33,3 +33,10 @@ Not tested against live Supabase: close_day / reopen_day / export views over the
 - Real Windows key-card helper (.NET 8, 32-bit DLL): needs answers from the lock maker (docs/lock-sdk-notes.md).
 - Not built: credit notes, assigning housekeeping tasks to people, opening float / petty cash in the day-close cash count.
 - Later, decide with OFORT first: online payments. eZee has a booking engine with payment gateways; our HMS has none, so staff enter UPI/card/online payments by hand. Would need a public booking page, a gateway (e.g. Razorpay) and automatic recording on the bill.
+
+## Pricing and build order (decided 1 Dec, from the user's eZee price screenshots; verify on eZee's own page)
+- eZee: PMS only about 2,500 rupees/month (Classic). PMS + booking engine + channel manager about 8,850/month (Champion). Newer plans start at 7,200/month for 1-5 rooms and scale with rooms. Classic includes the Indian police inquiry form (Form C).
+- Our HMS today is at the PMS-only level. To charge 7,000+ we need the booking engine and channel manager.
+- Our edge: door key card integration (eZee has none) and offline mode. Test with OFORT's hotels whether they pay extra for it.
+- Price by room count, like eZee.
+- Build order: (1) Form C / police form for foreign guests, (2) public booking page with payment gateway, (3) channel manager via a partner API, not built from scratch, (4) credit notes, housekeeping assignment, opening float, (5) POS and accounting only if hotels ask. The Windows key-card helper still waits on the lock maker's answers.
