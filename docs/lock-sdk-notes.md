@@ -103,3 +103,8 @@ Nothing was disassembled or run. Verified against the sample code.
 - The user supplied `proUSB_InterfaceV0921_DLL (EN)_1.rar`, and says eZee was given this same pack. It holds proRFL.dll, proRFL.lib, d12.dll, d12c.dll, AESDIT.dll, Explanation.doc, Delphi and VB6 demo sources and a demo Project1.exe. The sources were already in docs/. (No RAR tool in the workspace, so the archive was not unpacked here; names read from its index.)
 - Likely meaning of "go through OFORT's lock system": the demo itself says lock numbers come from the Card Lock Management System (PCLMS), and the encoder is activated in PCLMS. The DLL would then write cards while PCLMS supplies the setup. Not proven.
 - First real test (no door needed): on the PC where the encoder is activated, close PCLMS, unpack the kit, run the vendor's Project1.exe, press "Step 1: initialize USB" and "DLL's Version". Success means the DLL can use an activated encoder. Failure code means we need OFORT's help.
+
+## First encoder test, 1 Dec 2026 (user's own PC)
+- Vendor demo (VB6 build, "RFLock"), proUSB selected, encoder plugged in and lit: "Initialize USB failure, Error Code 1". The manual does not say what code 1 means. Without an encoder plugged in the result was the same code 1.
+- OFORT's lock software (PCLMS) was NOT installed on this PC, so the encoder was not activated here. Not yet known whether activation is what is missing.
+- Next test: on a PC with OFORT's software installed and the encoder activated (close PCLMS first), run the demo's "Step 1: initialize USB" and "DLL's Version". Ask the lock maker through OFORT what code 1 means.
