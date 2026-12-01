@@ -114,3 +114,4 @@ Nothing was disassembled or run. Verified against the sample code.
 - So the encoder needs OFORT's software installed on the PC (probably for its driver and/or activation) before the kit can open it. Not yet known: whether a log-in or activation password was also needed, and whether the software must be closed while our helper runs.
 - Hotels get OFORT's software free with the locks, so this fits: the HMS helper runs on a PC that already has it.
 - Detail: the user installed OFORT's software AND logged in on that PC before "Initialize USB" succeeded. Cannot tell yet whether the install alone would be enough or the log-in (activation) is what unlocked the encoder.
+- Detail: OFORT's software was OPEN while the demo's "Initialize USB" succeeded, so the demo and OFORT's software can both be running. (Only opening the reader was tested, not writing a card at the same time.)
