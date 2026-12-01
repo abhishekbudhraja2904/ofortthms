@@ -267,3 +267,77 @@ export interface ExportPayment { day: Day; time: string; room: string; guest: st
 export interface ExportInvoice { day: Day; invoice_no: string; room: string; guest: string; gstin: string; taxable: number; cgst: number; sgst: number; igst: number; total: number }
 export interface ExportCharge { day: Day; room: string; guest: string; category: string; description: string; amount: number; gst_rate: number; tax: number }
 export interface ExportData { payments: ExportPayment[]; invoices: ExportInvoice[]; charges: ExportCharge[] }
+
+// ───── Stage 1.9: staff card register and guest IDs ─────
+export type StaffCardType = "master" | "building" | "floor" | "group" | "emergency" | "housekeeping" | "other";
+export type StaffCardStatus = "active" | "returned" | "lost";
+
+/** A register entry only: it records who holds which card. It does not make cards or touch locks. */
+export interface StaffCard {
+  id: string;
+  holder: string;
+  card_type: StaffCardType;
+  label: string | null;
+  /** The ID the encoder reads from the card, if known. */
+  card_id: string | null;
+  floor: number | null;
+  valid_until: Day | null;
+  hours_from: string | null; // "08:00"
+  hours_to: string | null;
+  public_doors: boolean;
+  deadbolt: boolean;
+  memo: string | null;
+  status: StaffCardStatus;
+  status_note: string | null;
+  status_changed_at: string | null;
+  created_at: string;
+}
+
+export interface NewStaffCard {
+  holder: string;
+  card_type: StaffCardType;
+  label?: string | null;
+  card_id?: string | null;
+  floor?: number | null;
+  valid_until?: Day | null;
+  hours_from?: string | null;
+  hours_to?: string | null;
+  public_doors?: boolean;
+  deadbolt?: boolean;
+  memo?: string | null;
+}
+
+export type GuestIdType = "aadhaar" | "passport" | "driving_licence" | "voter_id" | "other";
+
+export interface GuestIdInput {
+  id_type: GuestIdType;
+  id_number: string;
+  is_foreign?: boolean;
+  nationality?: string | null;
+}
+
+export interface GuestIdInfo {
+  guest_id: string;
+  guest_name: string;
+  id_type: GuestIdType | null;
+  id_number: string | null;
+  is_foreign: boolean;
+  nationality: string | null;
+  retain_until: Day | null;
+}
+
+/** A guest in house and whether their ID is on file. */
+export interface GuestIdStatusRow {
+  stay_id: string;
+  guest_id: string;
+  guest_name: string;
+  room: string;
+  has_id: boolean;
+  id_type: GuestIdType | null;
+}
+
+export interface IdSettings {
+  retention_days: number;
+  /** Guests whose ID is past the retention date and waits to be cleared. */
+  expired: number;
+}

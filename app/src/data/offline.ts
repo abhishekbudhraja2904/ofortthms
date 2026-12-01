@@ -14,6 +14,7 @@ import type { ReportData } from "../domain/report.ts";
 import type {
   BoardRoom, CheckInInput, Day, FolioInfo, FreeRoom, Hotel, HkTask, NewCard, NewCharge, NewPayment, NewReservation, NewRooms,
   ReservationFilter, ReservationRow, RoomType, StayInfo, DayClose, ExportData, NewDayClose,
+  StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
 } from "../domain/types.ts";
 import { DataError, isNetworkError } from "./api.ts";
 import type { DataApi } from "./api.ts";
@@ -522,4 +523,14 @@ export class OfflineApi implements DataApi, OfflineControl {
   closeDay(input: NewDayClose): Promise<DayClose> { return this.needsInternet("closeDay", "Closing a day", [input]); }
   reopenDay(day: Day, reason: string): Promise<void> { return this.needsInternet("reopenDay", "Reopening a day", [day, reason]); }
   getExport(from: Day, to: Day): Promise<ExportData> { return this.needsInternet("getExport", "Downloading CSV files", [from, to]); }
+  listStaffCards(): Promise<StaffCard[]> { return this.needsInternet("listStaffCards", "The staff card register", []); }
+  addStaffCard(input: NewStaffCard): Promise<string> { return this.needsInternet("addStaffCard", "Adding a staff card", [input]); }
+  updateStaffCard(id: string, patch: Partial<NewStaffCard>): Promise<void> { return this.needsInternet("updateStaffCard", "Changing a staff card", [id, patch]); }
+  setStaffCardStatus(id: string, status: StaffCardStatus, note?: string): Promise<void> { return this.needsInternet("setStaffCardStatus", "Changing a staff card's status", [id, status, note]); }
+  getGuestId(guestId: string): Promise<GuestIdInfo> { return this.needsInternet("getGuestId", "Guest ID details", [guestId]); }
+  saveGuestId(guestId: string, input: GuestIdInput): Promise<void> { return this.needsInternet("saveGuestId", "Saving a guest's ID", [guestId, input]); }
+  listGuestIdStatus(): Promise<GuestIdStatusRow[]> { return this.needsInternet("listGuestIdStatus", "Guest IDs", []); }
+  getIdSettings(): Promise<IdSettings> { return this.needsInternet("getIdSettings", "ID settings", []); }
+  setIdRetentionDays(days: number): Promise<void> { return this.needsInternet("setIdRetentionDays", "Changing how long IDs are kept", [days]); }
+  purgeExpiredIds(): Promise<number> { return this.needsInternet("purgeExpiredIds", "Clearing expired IDs", []); }
 }

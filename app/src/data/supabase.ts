@@ -9,6 +9,7 @@ import { buildReport, istDay } from "../domain/report.ts";
 import type { ReportData } from "../domain/report.ts";
 import type {
   BoardRoom, CardRow, CheckInInput, ChargeRow, Day, FolioInfo, FreeRoom, InvoiceRow, NewCard, NewCharge, NewPayment, PaymentRow, StayInfo, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, HkTask, NewRooms, DayClose, ExportData, NewDayClose,
+  StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
 } from "../domain/types.ts";
 
 /** What to tell someone whose sign-in failed. Says the real cause where we can tell it. */
@@ -33,6 +34,7 @@ function fail(error: any): never {
     if (/lock_no/.test(msg)) throw new DataError("INVALID", "Another room already has that lock number.");
     throw new DataError("ROOM_TAKEN", "That room already has a guest in house.");
   }
+  if (/id_type is required|id_number is required/i.test(msg)) throw new DataError("INVALID", msg);
   if (/only the owner/i.test(msg)) throw new DataError("NOT_ALLOWED", msg);
   if (/already closed|is not closed|not been started|has not started|not started|reason is required|counted_cash|business_date/i.test(msg)) throw new DataError("INVALID", msg);
   if (/already invoiced|balance due|settle and invoice/i.test(msg)) throw new DataError("INVALID", msg);
@@ -286,7 +288,65 @@ export function createSupabaseApi(sb: any): DataApi {
     async changeCheckout(stayId, newCheckOut) {
       await run(sb.rpc("change_stay_checkout", { p_stay: stayId, p_new_out: newCheckOut }));
     },
+
+    // ───── Stage 1.9 ─────
+    async listStaffCards() {
+      const rows = await run<any[]>(sb.from("staff_cards").select("*").order("created_at"));
+      return rows
+        .map((r) => ({ ...r, hours_from: r.hours_from ? String(r.hours_from).slice(0, 5) : null, hours_to: r.hours_to ? String(r.hours_to).slice(0, 5) : null }))
+        .sort((a, b) => (a.status === "active" ? 0 : 1) - (b.status === "active" ? 0 : 1) || String(a.holder).localeCompare(String(b.holder)));
+    },
+    async addStaffCard(input) {
+      const m = await run<any[]>(sb.from("hotel_members").select("hotel_id").limit(1));
+      if (!m.length) throw new DataError("NOT_ALLOWED", "You are not allowed to do that.");
+      const row = await run<any>(sb.from("staff_cards").insert({ hotel_id: m[0].hotel_id, ...cardFields(input) }).select("id").single());
+      return row.id as string;
+    },
+    async updateStaffCard(id, patch) {
+      await run(sb.from("staff_cards").update(cardFields(patch)).eq("id", id));
+    },
+    async setStaffCardStatus(id, status, note) {
+      await run(sb.from("staff_cards").update({ status, status_note: note?.trim() || null }).eq("id", id));
+    },
+    async getGuestId(guestId) {
+      const g = await run<any>(sb.from("guests").select("id,name,id_type,id_number,is_foreign,nationality,retain_until").eq("id", guestId).single());
+      return { guest_id: g.id, guest_name: g.name, id_type: g.id_type, id_number: g.id_number, is_foreign: !!g.is_foreign, nationality: g.nationality, retain_until: g.retain_until };
+    },
+    async saveGuestId(guestId, input) {
+      await run(sb.rpc("save_guest_id", { p_guest: guestId, p: input }));
+    },
+    async listGuestIdStatus() {
+      const rows = await run<any[]>(sb.from("guest_id_status").select("stay_id,guest_id,guest_name,room,has_id,id_type"));
+      return rows.sort((a, b) => Number(a.has_id) - Number(b.has_id) || String(a.room).localeCompare(String(b.room), undefined, { numeric: true }));
+    },
+    async getIdSettings() {
+      const m = await run<any[]>(sb.from("hotel_members").select("hotel_id").limit(1));
+      if (!m.length) throw new DataError("NOT_ALLOWED", "You are not allowed to do that.");
+      const h = await run<any>(sb.from("hotels").select("id_retention_days").eq("id", m[0].hotel_id).single());
+      const expired = await run<number>(sb.rpc("expired_id_count"));
+      return { retention_days: Number(h.id_retention_days), expired: Number(expired) };
+    },
+    async setIdRetentionDays(days) {
+      if (!Number.isInteger(days) || days < 1 || days > 3650) throw new DataError("INVALID", "retention must be a whole number of days from 1 to 3650");
+      const m = await run<any[]>(sb.from("hotel_members").select("hotel_id,role").limit(1));
+      if (!m.length || m[0].role !== "owner") throw new DataError("NOT_ALLOWED", "Only the owner can change this.");
+      await run(sb.from("hotels").update({ id_retention_days: days }).eq("id", m[0].hotel_id));
+    },
+    async purgeExpiredIds() {
+      return Number(await run<number>(sb.rpc("purge_expired_ids")));
+    },
   };
+}
+
+/** Only the fields the register stores; empty text becomes null. */
+function cardFields(c: Record<string, any>): Record<string, any> {
+  const out: Record<string, any> = {};
+  for (const k of ["holder", "card_type", "label", "card_id", "floor", "valid_until", "hours_from", "hours_to", "public_doors", "deadbolt", "memo"]) {
+    if (!(k in c)) continue;
+    const v = c[k];
+    out[k] = typeof v === "string" ? (v.trim() === "" ? (k === "holder" ? "" : null) : v.trim()) : v ?? (k === "public_doors" || k === "deadbolt" ? false : null);
+  }
+  return out;
 }
 
 /** The email of the session Supabase keeps in browser storage. Used only to open the app without internet:

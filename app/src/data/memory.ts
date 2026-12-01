@@ -5,6 +5,7 @@ import { addDays, isActive, nightsBetween, roomIsFree, todayIn } from "../domain
 import type {
   BoardRoom, BoardStatus, CardRow, ChargeRow, CheckInInput, Day, FolioInfo, FreeRoom, InvoiceRow, NewCharge, NewPayment, PaymentRow, Hotel, NewCard, NewReservation, StayInfo, ReservationFilter, ReservationRow,
   ReservationSource, ReservationStatus, RoomType, HkTask, HkStatus, NewRooms, DayClose, NewDayClose, ExportData,
+  StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
 } from "../domain/types.ts";
 import { roomNumber } from "../domain/setup.ts";
 import { buildReport, istDay } from "../domain/report.ts";
@@ -18,7 +19,10 @@ export interface ChargeRec extends ChargeRow { clientRef: string | null }
 export interface PayRec extends PaymentRow { clientRef: string | null }
 export interface FolioRec { id: string; stayId: string; status: "open" | "closed"; charges: ChargeRec[]; payments: PayRec[]; invoice: InvoiceRow | null }
 export interface CardRec extends CardRow { stayId: string; clientRef: string }
-export interface GuestRec { id: string; name: string; phone: string | null }
+export interface GuestRec {
+  id: string; name: string; phone: string | null;
+  idType?: GuestIdType | null; idNumber?: string | null; isForeign?: boolean; nationality?: string | null; retainUntil?: Day | null;
+}
 export interface ResRec {
   id: string; guestId: string; typeId: string; roomId: string | null; status: ReservationStatus;
   source: ReservationSource; checkIn: Day; checkOut: Day; adults: number; rate: number; advance: number;
@@ -34,6 +38,7 @@ export interface MemoryState {
   cards: CardRec[]; folios: FolioRec[]; hk: HkRec[]; tax: { thr: number; low: number; high: number; other: number };
   prefix: string; invoiceCounters: Array<[string, number]>; seq: number; n: number; provCounter: number;
   closes?: DayClose[];
+  staffCards?: StaffCard[]; idRetentionDays?: number;
 }
 
 export interface MemoryOptions {
@@ -67,6 +72,8 @@ export class MemoryDataApi implements DataApi {
   private idp: string;
   private provCounter = 0;
   private closes: DayClose[] = [];
+  private staffCards: StaffCard[] = [];
+  private idRetentionDays = 180;
   private tax = { thr: 7500, low: 5, high: 18, other: 18 };
   private prefix = "INV";
   private invoiceCounters = new Map<string, number>();
@@ -87,6 +94,7 @@ export class MemoryDataApi implements DataApi {
       v: 1, hotel: this.hotel, types: this.types, rooms: this.rooms, guests: this.guests, res: this.res, stays: this.stays,
       cards: this.cards, folios: this.folios, hk: this.hk, tax: this.tax, prefix: this.prefix,
       invoiceCounters: [...this.invoiceCounters.entries()], seq: this.seq, n: this.n, provCounter: this.provCounter, closes: this.closes,
+      staffCards: this.staffCards, idRetentionDays: this.idRetentionDays,
     }));
   }
 
@@ -96,6 +104,7 @@ export class MemoryDataApi implements DataApi {
     this.hotel = c.hotel; this.types = c.types; this.rooms = c.rooms; this.guests = c.guests; this.res = c.res; this.stays = c.stays;
     this.cards = c.cards; this.folios = c.folios; this.hk = c.hk; this.tax = c.tax; this.prefix = c.prefix;
     this.invoiceCounters = new Map(c.invoiceCounters); this.seq = c.seq; this.n = c.n; this.provCounter = c.provCounter ?? 0; this.closes = c.closes ?? [];
+    this.staffCards = c.staffCards ?? []; this.idRetentionDays = c.idRetentionDays ?? 180;
   }
 
   hasHotel(): boolean { return !!this.hotel; }
@@ -545,6 +554,11 @@ export class MemoryDataApi implements DataApi {
     this.rooms.find((r) => r.id === st.roomId)!.dirty = true;
     this.hk.push({ id: this.id("hk"), roomId: st.roomId, status: "todo", note: "Guest checked out", createdAt: new Date().toISOString(), doneAt: null });
     for (const c of this.cards) if (c.stayId === st.id && c.status === "active") c.status = "expired";
+    const g = this.guests.find((x) => x.id === res.guestId)!;
+    if (g.idNumber) {
+      const keep = addDays(this.today(), this.idRetentionDays);
+      g.retainUntil = g.retainUntil && g.retainUntil > keep ? g.retainUntil : keep;
+    }
   }
 
   async changeCheckout(stayId: string, newOut: Day) {
@@ -713,6 +727,103 @@ export class MemoryDataApi implements DataApi {
     out.invoices.sort((a, b) => a.invoice_no.localeCompare(b.invoice_no));
     out.charges.sort((a, b) => a.day.localeCompare(b.day) || a.room.localeCompare(b.room));
     return out;
+  }
+
+  // ───── Stage 1.9: staff card register and guest IDs (same rules as 0009_staff_cards_guest_ids.sql) ─────
+  async listStaffCards(): Promise<StaffCard[]> {
+    this.needHotel();
+    return JSON.parse(JSON.stringify([...this.staffCards].sort((a, b) => (a.status === "active" ? 0 : 1) - (b.status === "active" ? 0 : 1) || a.holder.localeCompare(b.holder))));
+  }
+
+  private checkCard(c: Pick<StaffCard, "holder" | "card_type" | "card_id" | "floor" | "hours_from" | "hours_to">) {
+    if (!c.holder.trim()) throw new DataError("INVALID", "the holder's name is required");
+    if (!["master", "building", "floor", "group", "emergency", "housekeeping", "other"].includes(c.card_type)) throw new DataError("INVALID", "unknown card type");
+    if (c.card_type === "floor" && (c.floor === null || c.floor === undefined)) throw new DataError("INVALID", "a floor card needs a floor");
+    if (!!c.hours_from !== !!c.hours_to) throw new DataError("INVALID", "operating hours need both a start and an end");
+    if (c.card_id && (c.card_id.trim().length < 4 || c.card_id.trim().length > 16)) throw new DataError("INVALID", "the card ID must be 4 to 16 characters");
+  }
+
+  async addStaffCard(input: NewStaffCard): Promise<string> {
+    this.needHotel();
+    const card: StaffCard = {
+      id: this.id("sc"), holder: (input.holder ?? "").trim(), card_type: input.card_type, label: input.label?.trim() || null,
+      card_id: input.card_id?.trim() || null, floor: input.floor ?? null, valid_until: input.valid_until || null,
+      hours_from: input.hours_from || null, hours_to: input.hours_to || null, public_doors: !!input.public_doors, deadbolt: !!input.deadbolt,
+      memo: input.memo?.trim() || null, status: "active", status_note: null, status_changed_at: new Date().toISOString(), created_at: new Date().toISOString(),
+    };
+    this.checkCard(card);
+    this.staffCards.push(card);
+    return card.id;
+  }
+
+  async updateStaffCard(id: string, patch: Partial<NewStaffCard>): Promise<void> {
+    this.needHotel();
+    const c = this.staffCards.find((x) => x.id === id);
+    if (!c) throw new DataError("NOT_FOUND", "card not found");
+    const next: StaffCard = { ...c };
+    for (const k of ["holder", "card_type", "floor", "valid_until", "hours_from", "hours_to", "public_doors", "deadbolt"] as const) if (k in patch) (next as any)[k] = (patch as any)[k] ?? (k === "public_doors" || k === "deadbolt" ? false : null);
+    for (const k of ["label", "card_id", "memo"] as const) if (k in patch) next[k] = (patch[k] ?? "").toString().trim() || null;
+    if ("holder" in patch) next.holder = (patch.holder ?? "").trim();
+    next.hours_from = next.hours_from || null; next.hours_to = next.hours_to || null;
+    this.checkCard(next);
+    Object.assign(c, next);
+  }
+
+  async setStaffCardStatus(id: string, status: StaffCardStatus, note?: string): Promise<void> {
+    this.needHotel();
+    const c = this.staffCards.find((x) => x.id === id);
+    if (!c) throw new DataError("NOT_FOUND", "card not found");
+    if (!["active", "returned", "lost"].includes(status)) throw new DataError("INVALID", "unknown status");
+    if (status !== c.status) c.status_changed_at = new Date().toISOString();
+    c.status = status;
+    c.status_note = note?.trim() || null;
+  }
+
+  async getGuestId(guestId: string): Promise<GuestIdInfo> {
+    this.needHotel();
+    const g = this.guests.find((x) => x.id === guestId);
+    if (!g) throw new DataError("NOT_FOUND", "guest not found");
+    return { guest_id: g.id, guest_name: g.name, id_type: g.idType ?? null, id_number: g.idNumber ?? null, is_foreign: !!g.isForeign, nationality: g.nationality ?? null, retain_until: g.retainUntil ?? null };
+  }
+
+  async saveGuestId(guestId: string, input: GuestIdInput): Promise<void> {
+    this.needHotel();
+    const g = this.guests.find((x) => x.id === guestId);
+    if (!g) throw new DataError("NOT_FOUND", "guest not found");
+    if (!["aadhaar", "passport", "driving_licence", "voter_id", "other"].includes(input.id_type)) throw new DataError("INVALID", "id_type is required");
+    if (!input.id_number?.trim()) throw new DataError("INVALID", "id_number is required");
+    g.idType = input.id_type; g.idNumber = input.id_number.trim(); g.isForeign = !!input.is_foreign; g.nationality = input.nationality?.trim() || null; g.retainUntil = null;
+  }
+
+  async listGuestIdStatus(): Promise<GuestIdStatusRow[]> {
+    this.needHotel();
+    const out: GuestIdStatusRow[] = [];
+    for (const st of this.stays.filter((x) => x.open)) {
+      const res = this.res.find((r) => r.id === st.resId)!;
+      const g = this.guests.find((x) => x.id === res.guestId)!;
+      out.push({ stay_id: st.id, guest_id: g.id, guest_name: g.name, room: this.rooms.find((r) => r.id === st.roomId)!.number, has_id: !!g.idNumber, id_type: g.idType ?? null });
+    }
+    return out.sort((a, b) => Number(a.has_id) - Number(b.has_id) || a.room.localeCompare(b.room, undefined, { numeric: true }));
+  }
+
+  async getIdSettings(): Promise<IdSettings> {
+    this.needHotel();
+    const today = this.today();
+    return { retention_days: this.idRetentionDays, expired: this.guests.filter((g) => g.retainUntil && g.retainUntil < today).length };
+  }
+
+  async setIdRetentionDays(days: number): Promise<void> {
+    this.needHotel();
+    if (!Number.isInteger(days) || days < 1 || days > 3650) throw new DataError("INVALID", "retention must be a whole number of days from 1 to 3650");
+    this.idRetentionDays = days;
+  }
+
+  async purgeExpiredIds(): Promise<number> {
+    this.needHotel();
+    const today = this.today();
+    let n = 0;
+    for (const g of this.guests) if (g.retainUntil && g.retainUntil < today) { g.idType = null; g.idNumber = null; g.retainUntil = null; n++; }
+    return n;
   }
 }
 

@@ -8,7 +8,9 @@ import type { BoardRoom, CardRow, FreeRoom, ReservationRow, StayInfo } from "../
 import { todayIn } from "../domain/availability.ts";
 import type { LockProvider, LockStatus } from "../../../lock/types.ts";
 import { LockError } from "../../../lock/types.ts";
-import { Modal, fmtDay, useAction, useToast } from "./kit.tsx";
+import { Modal, fmtDay, useAction, useIsOffline, useToast } from "./kit.tsx";
+import { IdFields, emptyId, idComplete, idLabel, toInput } from "./GuestIds.tsx";
+import type { IdDraft } from "./GuestIds.tsx";
 
 export const OLD_KEY_NOTE =
   "The old key is marked replaced in our records. The lock itself still accepts it until the new key has been used at that door.";
@@ -159,13 +161,26 @@ export function CheckInModal({ api, lock, arrival, staff, onClose, onDone }: {
   const [stayId, setStayId] = useState<string | null>(null);
   const { busy, error, run } = useAction();
   const [ref] = useState(() => "checkin-" + arrival.id + "-" + Math.random().toString(36).slice(2, 8));
+  // Every guest needs an ID record. Without internet it cannot be saved here; it is added later on the Guest IDs page.
+  const offline = useIsOffline();
+  const [idOnFile, setIdOnFile] = useState<string | null>(null);
+  const [idDraft, setIdDraft] = useState<IdDraft>(emptyId());
+  const [idLater, setIdLater] = useState(false);
+  useEffect(() => {
+    if (offline) return;
+    api.getGuestId(arrival.guest_id).then((g) => setIdOnFile(g.id_number ? idLabel(g.id_type) : null)).catch(() => {});
+  }, [api, arrival.guest_id, offline]);
+  const idStepNeeded = !offline && idOnFile === null;
 
   useEffect(() => {
     if (!arrival.room_id) api.availableRooms(arrival.room_type_id, arrival.check_in, arrival.check_out).then(setRooms).catch(() => {});
   }, [api, arrival]);
 
   const go = async (allowDirty: boolean) => {
-    const id = await run(() => api.checkIn({ reservation_id: arrival.id, room_id: roomId || undefined, allow_dirty: allowDirty, client_ref: ref }));
+    const id = await run(async () => {
+      if (idStepNeeded && idComplete(idDraft)) await api.saveGuestId(arrival.guest_id, toInput(idDraft));
+      return api.checkIn({ reservation_id: arrival.id, room_id: roomId || undefined, allow_dirty: allowDirty, client_ref: ref });
+    });
     if (id) { setStayId(id); onDone(); }
   };
   useEffect(() => { setDirtyAsk(/not clean/i.test(error)); }, [error]);
@@ -192,11 +207,22 @@ export function CheckInModal({ api, lock, arrival, staff, onClose, onDone }: {
             </select>
           </div>
         )}
+      {idOnFile && <p className="sm mute" style={{ margin: "0 0 12px" }}>ID on file: {idOnFile}.</p>}
+      {offline && <p className="sm mute" style={{ margin: "0 0 12px" }}>No internet: the guest's ID cannot be saved now. Add it on the Guest IDs page once the connection is back.</p>}
+      {idStepNeeded && (
+        <>
+          <IdFields idp="ci" value={idDraft} onChange={setIdDraft} />
+          <label className="sm" style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}>
+            <input type="checkbox" style={{ width: "auto" }} checked={idLater} onChange={(e) => setIdLater(e.target.checked)} />
+            The guest has no ID with them now. I will take it later.
+          </label>
+        </>
+      )}
       <div className="err" role="alert">{error}</div>
       <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 12 }}>
         <button className="btn sec" onClick={onClose}>Not now</button>
-        {dirtyAsk && <button className="btn red" disabled={busy} onClick={() => go(true)}>Check in anyway</button>}
-        <button className="btn" disabled={busy || (!arrival.room_id && !roomId)} onClick={() => go(false)}>{busy ? "Checking in…" : "Check in"}</button>
+        {dirtyAsk && <button className="btn red" disabled={busy || (idStepNeeded && !idComplete(idDraft) && !idLater)} onClick={() => go(true)}>Check in anyway</button>}
+        <button className="btn" disabled={busy || (!arrival.room_id && !roomId) || (idStepNeeded && !idComplete(idDraft) && !idLater)} onClick={() => go(false)}>{busy ? "Checking in…" : "Check in"}</button>
       </div>
     </Modal>
   );

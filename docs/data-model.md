@@ -12,6 +12,7 @@ row-level security, not by the app. Run the checks with `bash supabase/tests/run
 - `0006_billing_checkout.sql`: `folio_summary` view, `add_charge`, `void_charge`, `record_payment`, `change_stay_checkout`, `check_out` (Stage 1.4)
 - `0007_offline.sql`: `device_time`; `check_in` and `rekey_stay` take the dai a PC already wrote on a key; `check_in`, `add_charge`, `record_payment` take the time something really happened (Stage 1.7)
 - `0008_day_close.sql`: `day_summary`, `close_day`, `reopen_day` (owner only, audit-logged), `write_audit`; closed days freeze payments, invoices and non-room charges; export views `export_payments`, `export_charges`, `export_invoices` (Stage 1.8)
+- `0009_staff_cards_guest_ids.sql`: table `staff_cards` (register of master/housekeeping/other cards, owner and manager only, audit-logged); `hotels.id_retention_days`; `save_guest_id`, `purge_expired_ids`, `expired_id_count`; check-out sets the ID retention date; view `guest_id_status` (Stage 1.9)
 
 ## Tables, in the order a guest meets them
 | Table | Purpose |

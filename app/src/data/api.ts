@@ -4,6 +4,7 @@
 import type { ReportData } from "../domain/report.ts";
 import type {
   BoardRoom, CheckInInput, Day, DayClose, ExportData, FolioInfo, NewDayClose, FreeRoom, NewCharge, NewPayment, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, NewCard, StayInfo, HkTask, NewRooms,
+  StaffCard, NewStaffCard, StaffCardStatus, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
 } from "../domain/types.ts";
 
 export type DataErrorCode = "ROOM_TAKEN" | "INVALID" | "NOT_ALLOWED" | "NOT_FOUND" | "OFFLINE" | "UNKNOWN";
@@ -93,6 +94,26 @@ export interface DataApi {
   reopenDay(day: Day, reason: string): Promise<void>;
   /** Rows for the CSV downloads. from and to are inclusive India dates. */
   getExport(from: Day, to: Day): Promise<ExportData>;
+
+  // ───── Stage 1.9: staff card register (owner and manager) ─────
+  /** A register only: it records who holds which card. It does not make cards or change locks. */
+  listStaffCards(): Promise<StaffCard[]>;
+  addStaffCard(input: NewStaffCard): Promise<string>;
+  updateStaffCard(id: string, patch: Partial<NewStaffCard>): Promise<void>;
+  /** Active, returned or lost. The change is stamped and audit-logged. */
+  setStaffCardStatus(id: string, status: StaffCardStatus, note?: string): Promise<void>;
+
+  // ───── Stage 1.9: ID record for every guest ─────
+  getGuestId(guestId: string): Promise<GuestIdInfo>;
+  /** Needed for every guest, Indian or foreign. Replaces what was there. */
+  saveGuestId(guestId: string, input: GuestIdInput): Promise<void>;
+  /** Guests in house, and whether their ID is on file. */
+  listGuestIdStatus(): Promise<GuestIdStatusRow[]>;
+  getIdSettings(): Promise<IdSettings>;
+  /** Owner only. */
+  setIdRetentionDays(days: number): Promise<void>;
+  /** Owner or manager. Clears IDs past their retention date. Returns how many guests. */
+  purgeExpiredIds(): Promise<number>;
 }
 
 export interface AuthApi {
