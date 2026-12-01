@@ -23,9 +23,9 @@ One step per message. Paste-ready commands, no downloads where avoidable. He is 
 ## Stage 1.7 offline mode: live on main (user confirmed it works on the live hotel, 1 Dec)
 Details and limits: docs/stage-1-7.md.
 
-## Stage 1.9 staff card register and guest IDs: built on branch `stage-1-9-cards`, not on main yet
+## Stage 1.9 staff card register and guest IDs: LIVE (migration 0009 run, merged to main, checked on the live site 1 Dec 2026)
 Details and limits: docs/stage-1-9.md.
-To go live: (1) run supabase/migrations/0009_staff_cards_guest_ids.sql in the Supabase SQL editor, (2) merge (`git push origin stage-1-9-cards:main`), (3) try Staff cards, Guest IDs and a check-in on the live hotel.
+Note: the app is cached on the PC, so a new version may need a hard refresh (Ctrl+Shift+R) to appear.
 Linking to OFORT's lock software is by ROOM NUMBER (lock number stays inside their software); see docs/lock-sdk-notes.md.
 
 ## Stage 1.8 day close and CSV export: built on branch `stage-1-8-dayclose`, not on main yet
