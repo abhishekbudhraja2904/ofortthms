@@ -142,3 +142,8 @@ Nothing was disassembled or run. Verified against the sample code.
 - OFORT's lock system takes the room number from other programs and handles the lock number itself. The HMS therefore never needs lock numbers.
 - Done in the HMS: the key screen no longer asks for a lock number; "Make key card" depends only on the key-card helper. The optional lock-number field on a room stays but is not required.
 - Still open: how exactly the call is made (API/document/example from the eZee integration), card types for housekeeping/common-area/master, what Terminate Card does. docs/helper-contract.md still describes the direct-DLL plan and must be rewritten once the call details are known.
+
+## More OFORT answers (1 Dec 2026, via Abhishek)
+- Housekeeping card = a floor card or a building card (so no separate card type). The Staff cards register keeps "Housekeeping card" only as a convenient label.
+- Terminate card stops a card from opening the locks it is assigned to. Not assumed instant: locks are offline, so it probably has to be shown at each door (to confirm). The HMS must never say "cancelled at the lock".
+- The last two digits of the lock number (01 vs 99) no longer matter: other programs send the room number and OFORT's system handles the lock number. Question dropped.
