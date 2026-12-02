@@ -19,6 +19,14 @@ static class Dll
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int ReadCard(byte fUSB, StringBuilder buffer);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)]
     public static extern int GuestCard(byte fUSB, int coID, byte cardNo, byte dai, byte llock, byte pdoors, string bDate, string eDate, string lockNo, StringBuilder cardHex);
+    // EXPERIMENTAL staff cards. The maker gives no documentation for these. The number of details (12, 12, 11) was read from the DLL;
+    // what each one means is a best guess, so these are for test cards at a test door only.
+    [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)]
+    public static extern int FloorCard(byte fUSB, int coID, byte cardNo, byte dai, byte llock, byte pdoors, int x7, string a8, string a9, string a10, string a11, StringBuilder cardHex);
+    [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)]
+    public static extern int BuildingCard(byte fUSB, int coID, byte cardNo, byte dai, byte llock, byte pdoors, int x7, string a8, string a9, string a10, string a11, StringBuilder cardHex);
+    [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)]
+    public static extern int MasterCard(byte fUSB, int coID, byte cardNo, byte dai, byte llock, byte pdoors, int x7, string a8, string a9, string a10, StringBuilder cardHex);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int CardErase(byte fUSB, int coID, StringBuilder cardHex);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int GetCardTypeByCardDataStr(string cardHex, StringBuilder cardType);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int GetGuestLockNoByCardDataStr(int coID, string cardHex, StringBuilder lockNo);
@@ -46,6 +54,9 @@ static class Program
             Console.WriteLine("  3  Look at the card on the encoder");
             Console.WriteLine("  4  Write a GUEST card (use a spare card)");
             Console.WriteLine("  5  Erase the card on the encoder");
+            Console.WriteLine("  6  EXPERIMENT: write a FLOOR card (spare card, test door only)");
+            Console.WriteLine("  7  EXPERIMENT: write a BUILDING card (spare card, test door only)");
+            Console.WriteLine("  8  EXPERIMENT: write a MASTER card (spare card, test door only, erase it afterwards)");
             Console.WriteLine("  0  Quit");
             Console.WriteLine("  Hotel number: " + (coID == 0 ? "not learned yet" : "learned"));
             Console.Write("Choose: ");
@@ -57,6 +68,9 @@ static class Program
                 else if (c == "3") LookAtCard();
                 else if (c == "4") WriteGuest();
                 else if (c == "5") Erase();
+                else if (c == "6") WriteStaff("floor");
+                else if (c == "7") WriteStaff("building");
+                else if (c == "8") WriteStaff("master");
                 else if (c == "0") break;
             }
             catch (DllNotFoundException)
@@ -275,6 +289,62 @@ static class Program
             : "NOT VERIFIED: the card does not carry what was asked. Do not use it.");
         if (!ok) Console.WriteLine("Read back: lock number '" + ln.ToString().Trim() + "' (code " + a + "), expiry '" + et.ToString().Trim() + "' (code " + b + "). Asked for: lock '" + lockNo + "', expiry '" + end + "'.");
         if (ok) Console.WriteLine("Now take the card to the test door and try it. Tell me whether it opened, and which lock number you used.");
+    }
+
+    // EXPERIMENT. Floor, building and master cards. The lock maker has not documented these calls, so the meaning of the
+    // "small number" and of the 4-digit hours field below are guesses. Write only to a spare card and try it only at a test door.
+    static void WriteStaff(string kind)
+    {
+        if (coID == 0) { Console.WriteLine("Learn the hotel number first (menu 2)."); return; }
+        if (!Open()) return;
+        Console.WriteLine("EXPERIMENT: the lock maker has not documented this card. Use a SPARE card and a TEST door only.");
+        if (kind == "master") Console.WriteLine("A master card opens EVERY door it is made for. Erase it (menu 5) when the test is over.");
+        int building = 0, floor = 0;
+        if (kind != "master") building = AskNumber("Building number (0 to 15, the first two digits of the lock number)", 1, 0, 15);
+        if (kind == "floor") floor = AskNumber("Floor number (0 to 98, the next two digits of the lock number)", 1, 0, 98);
+        int days = AskNumber("Days the card should work, from today", 30, 1, 3650);
+        int h1 = AskNumber("Works from this hour of the day (0 to 23)", 0, 0, 23);
+        int h2 = AskNumber("Works until this hour of the day (0 to 23)", 23, 0, 23);
+        bool dead = Ask("Should the card open the deadbolt?", kind == "master");
+        bool pub = Ask("Should it open the public doors?", kind == "master");
+        int dai = AskNumber("Dai (0 to 255). A higher number than the last card of this kind replaces the older ones", 1, 0, 255);
+        int slot = AskNumber("Card slot (0 to 15)", 0, 0, 15);
+        int x7 = AskNumber("EXPERIMENTAL small number (the 7th detail; its meaning is unknown). Leave 0 unless told otherwise", 0, 0, 255);
+
+        DateTime now = DateTime.Now;
+        string begin = now.ToString("yyMMddHHmm");
+        string end = now.AddDays(days).ToString("yyMMdd") + "2359";
+        string hours = h1.ToString("00") + h2.ToString("00");
+        string where = kind == "floor" ? building.ToString("00") + floor.ToString("00") : building.ToString("00");
+        Console.WriteLine();
+        Console.WriteLine("About to write a " + kind.ToUpper() + " card. Details sent:");
+        Console.WriteLine("  dai " + dai + ", slot " + slot + ", deadbolt " + (dead ? "yes" : "no") + ", public doors " + (pub ? "yes" : "no") + ", small number " + x7);
+        Console.WriteLine("  begin " + begin + ", expiry " + end + ", hours field '" + hours + "'" + (kind == "master" ? "" : ", place field '" + where + "'"));
+        Console.WriteLine("This REPLACES whatever is on the card now. Keep a copy of the lines above so we can compare with what the door does.");
+        if (!Ask("Go ahead?", false)) { Console.WriteLine("Cancelled."); return; }
+        Console.Write("Put the spare card on the encoder and press Enter...");
+        Console.ReadLine();
+        if (ReadRaw() == null) return;
+
+        StringBuilder hex = new StringBuilder(256);
+        int st;
+        if (kind == "floor") st = Dll.FloorCard(USB, coID, (byte)slot, (byte)dai, (byte)(dead ? 1 : 0), (byte)(pub ? 1 : 0), x7, begin, hours, end, where, hex);
+        else if (kind == "building") st = Dll.BuildingCard(USB, coID, (byte)slot, (byte)dai, (byte)(dead ? 1 : 0), (byte)(pub ? 1 : 0), x7, begin, hours, end, where, hex);
+        else st = Dll.MasterCard(USB, coID, (byte)slot, (byte)dai, (byte)(dead ? 1 : 0), (byte)(pub ? 1 : 0), x7, begin, hours, end, hex);
+        Dll.Buzzer(USB, 20);
+        if (st != 0) { Console.WriteLine("The encoder refused. Code " + st + ". Nothing was confirmed; try a different card."); return; }
+
+        Thread.Sleep(1000);
+        string raw = ReadRaw();
+        if (raw == null) { Console.WriteLine("Written, but the card could not be read back. Do not trust this card."); return; }
+        string typeName = TypeName(raw);
+        string want = kind == "floor" ? "Floor card" : kind == "building" ? "Building card" : "Master card";
+        Console.WriteLine("Card ID: " + CardId(raw));
+        Console.WriteLine("Kind of card now: " + typeName);
+        Console.WriteLine(typeName == want
+            ? "The card is the right KIND. What it opens and when is NOT checked here: take it to the test door and tell me what happened."
+            : "NOT the kind asked for. Do not use this card.");
+        Console.WriteLine("Please tell me: did it open the door, how many beeps if not, and the details printed above.");
     }
 
     static void Erase()
