@@ -27,6 +27,14 @@ static class Dll
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int ReadCard(byte fUSB, StringBuilder buffer);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)]
     public static extern int GuestCard(byte fUSB, int coID, byte cardNo, byte dai, byte llock, byte pdoors, string bDate, string eDate, string lockNo, StringBuilder cardHex);
+    // Staff cards. Not documented by the lock maker: the number of details was read from the DLL and what each one means is a
+    // best guess. The helper only checks that the card reads back as the right KIND; what it opens must be checked at a door.
+    [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)]
+    public static extern int FloorCard(byte fUSB, int coID, byte cardNo, byte dai, byte llock, byte pdoors, int x7, string a8, string a9, string a10, string a11, StringBuilder cardHex);
+    [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)]
+    public static extern int BuildingCard(byte fUSB, int coID, byte cardNo, byte dai, byte llock, byte pdoors, int x7, string a8, string a9, string a10, string a11, StringBuilder cardHex);
+    [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)]
+    public static extern int MasterCard(byte fUSB, int coID, byte cardNo, byte dai, byte llock, byte pdoors, int x7, string a8, string a9, string a10, StringBuilder cardHex);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int GetCardTypeByCardDataStr(string cardHex, StringBuilder cardType);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int GetGuestLockNoByCardDataStr(int coID, string cardHex, StringBuilder lockNo);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int GetGuestETimeByCardDataStr(int coID, string cardHex, StringBuilder eTime);
@@ -411,7 +419,9 @@ static class Helper
         Dictionary<string, object> existing = FindByRef(reference);
         if (existing != null) return existing;   // a retry never writes a second card
 
-        if (Str(b, "cardType") != "guest") throw new ApiError(400, "INVALID_REQUEST", "Only guest cards can be made here for now");
+        string cardType = Str(b, "cardType");
+        if (cardType == "staff" || cardType == "master") return IssueStaff(b, reference, cardType);
+        if (cardType != "guest") throw new ApiError(400, "INVALID_REQUEST", "cardType must be guest, staff or master");
         string room = Str(b, "room"), lockNo = Str(b, "lockNo"), holder = Str(b, "holder"), issuedBy = Str(b, "issuedBy");
         string vFrom = Str(b, "validFrom"), vUntil = Str(b, "validUntil");
         if (string.IsNullOrEmpty(room)) throw new ApiError(400, "INVALID_REQUEST", "guest cards need a room");
@@ -469,6 +479,97 @@ static class Helper
         card["room"] = room;
         card["lockNo"] = lockNo;
         card["dai"] = dai.Value;
+        card["cardSlot"] = slot;
+        card["holder"] = holder;
+        card["validFrom"] = vFrom;
+        card["validUntil"] = vUntil;
+        card["issuedBy"] = issuedBy;
+        card["issuedAt"] = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
+        card["encoderCardId"] = raw2.Substring(24, 8);
+        card["verified"] = true;
+        card["status"] = "active";
+        cards.Add(card);
+        SaveCards();
+        return card;
+    }
+
+    // Floor, building and master cards. See the note on the Dll imports: what the card opens must be checked at a door once.
+    static string HourOf(string hhmm, int def)
+    {
+        if (string.IsNullOrEmpty(hhmm)) return def.ToString("00");
+        int h;
+        if (hhmm.Length < 2 || !int.TryParse(hhmm.Substring(0, 2), out h) || h < 0 || h > 23) throw new ApiError(400, "INVALID_REQUEST", "hours must look like 08:00");
+        return h.ToString("00");
+    }
+
+    static Dictionary<string, object> IssueStaff(Dictionary<string, object> b, string reference, string cardType)
+    {
+        string holder = Str(b, "holder"), issuedBy = Str(b, "issuedBy"), vFrom = Str(b, "validFrom"), vUntil = Str(b, "validUntil");
+        if (string.IsNullOrEmpty(holder) || string.IsNullOrEmpty(issuedBy) || string.IsNullOrEmpty(vFrom) || string.IsNullOrEmpty(vUntil))
+            throw new ApiError(400, "INVALID_REQUEST", "holder, issuedBy, validFrom and validUntil are required");
+        string kind = cardType == "master" ? "master" : Str(b, "staffKind");
+        if (kind != "master" && kind != "floor" && kind != "building") throw new ApiError(400, "INVALID_REQUEST", "staffKind must be floor or building");
+        int building = 0, floor = 0;
+        if (kind != "master")
+        {
+            int? bi = Int(b, "building");
+            if (bi == null || bi < 0 || bi > 15) throw new ApiError(400, "INVALID_REQUEST", "building must be a whole number from 0 to 15");
+            building = bi.Value;
+        }
+        if (kind == "floor")
+        {
+            int? fl = Int(b, "floor");
+            if (fl == null || fl < 0 || fl > 98) throw new ApiError(400, "INVALID_REQUEST", "floor must be a whole number from 0 to 98");
+            floor = fl.Value;
+        }
+        int? dai = Int(b, "dai");
+        int daiV = dai.HasValue ? dai.Value : 1;
+        if (daiV < 0 || daiV > 255) throw new ApiError(400, "INVALID_REQUEST", "dai must be a whole number from 0 to 255");
+        int? slotIn = Int(b, "cardSlot");
+        if (slotIn != null && (slotIn < 0 || slotIn > 15)) throw new ApiError(400, "INVALID_REQUEST", "cardSlot must be 0 to 15");
+        DateTimeOffset f, u;
+        if (!DateTimeOffset.TryParse(vFrom, CultureInfo.InvariantCulture, DateTimeStyles.None, out f) || !DateTimeOffset.TryParse(vUntil, CultureInfo.InvariantCulture, DateTimeStyles.None, out u))
+            throw new ApiError(400, "INVALID_REQUEST", "validFrom and validUntil must be dates");
+        if (u <= f) throw new ApiError(400, "INVALID_REQUEST", "validUntil must be after validFrom");
+        if (u <= DateTimeOffset.Now) throw new ApiError(400, "INVALID_REQUEST", "validUntil is already in the past");
+        bool dead = Bool(b, "deadbolt", kind == "master"), pub = Bool(b, "publicDoors", kind == "master");
+        string hours = HourOf(Str(b, "hoursFrom"), 0) + HourOf(Str(b, "hoursTo"), 23);
+
+        DateTime now = DateTime.Now;
+        recentWrites.RemoveAll(delegate(DateTime t) { return (now - t).TotalSeconds > 60; });
+        if (recentWrites.Count >= 16) throw new ApiError(429, "RATE_LIMITED", "The encoder takes at most 16 cards a minute");
+        if (!Open()) throw new ApiError(409, "ENCODER_NOT_CONNECTED", "Card encoder is not connected. Plug it in, and make sure OFORT's lock software is installed and logged in.");
+        string raw = ReadRaw();
+        if (raw == null) { opened = false; throw new ApiError(409, "NO_CARD_ON_ENCODER", "No card on the encoder. Put a blank card on it and try again."); }
+        char have = KindOf(raw);
+        char want = kind == "master" ? 'B' : kind == "building" ? 'C' : 'D';
+        if (have != 'F' && have != want)
+            throw new ApiError(400, "INVALID_REQUEST", "The card on the encoder is not a blank card (kind '" + have + "'). Put a blank card on it. Nothing was written.");
+
+        int slot = slotIn.HasValue ? slotIn.Value : (nextSlot++ % 16);
+        string begin = Ist(DateTimeOffset.Now.ToString("o", CultureInfo.InvariantCulture));
+        string end = Ist(vUntil).Substring(0, 6) + "2359";
+        string place = kind == "floor" ? building.ToString("00") + floor.ToString("00") : building.ToString("00");
+        StringBuilder hex = new StringBuilder(256);
+        int st;
+        if (kind == "floor") st = Dll.FloorCard(USB, coID, (byte)slot, (byte)daiV, (byte)(dead ? 1 : 0), (byte)(pub ? 1 : 0), 0, begin, hours, end, place, hex);
+        else if (kind == "building") st = Dll.BuildingCard(USB, coID, (byte)slot, (byte)daiV, (byte)(dead ? 1 : 0), (byte)(pub ? 1 : 0), 0, begin, hours, end, place, hex);
+        else st = Dll.MasterCard(USB, coID, (byte)slot, (byte)daiV, (byte)(dead ? 1 : 0), (byte)(pub ? 1 : 0), 0, begin, hours, end, hex);
+        recentWrites.Add(DateTime.Now);
+        Dll.Buzzer(USB, 20);
+        if (st != 0) throw new ApiError(502, "LOCK_SOFTWARE_ERROR", "The encoder refused (code " + st + "). Nothing was recorded; try a different card.");
+
+        Thread.Sleep(1000);
+        string raw2 = ReadRaw();
+        if (raw2 == null || KindOf(raw2) != want)
+            throw new ApiError(502, "CARD_VERIFY_FAILED", "The card did not read back as the right kind of card. Do not use it; try a fresh card.");
+
+        Dictionary<string, object> card = new Dictionary<string, object>();
+        card["cardId"] = Guid.NewGuid().ToString();
+        card["reference"] = reference;
+        card["cardType"] = cardType;
+        card["area"] = Str(b, "area") ?? (kind == "master" ? "All doors" : kind == "building" ? "Building " + building : "Building " + building + ", floor " + floor);
+        card["dai"] = daiV;
         card["cardSlot"] = slot;
         card["holder"] = holder;
         card["validFrom"] = vFrom;

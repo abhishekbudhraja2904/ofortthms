@@ -37,6 +37,11 @@ function validateIssue(b) {
     if (!/^\d{8}$/.test(b.lockNo ?? "")) return "guest cards need the room's 8-digit lockNo";
     if (!Number.isInteger(b.dai) || b.dai < 0 || b.dai > 255) return "dai must be a whole number from 0 to 255";
   }
+  if (b.cardType === "staff") {
+    if (!["floor", "building"].includes(b.staffKind)) return "staff cards need staffKind floor or building";
+    if (!Number.isInteger(b.building) || b.building < 0 || b.building > 15) return "building must be a whole number from 0 to 15";
+    if (b.staffKind === "floor" && (!Number.isInteger(b.floor) || b.floor < 0 || b.floor > 98)) return "floor must be a whole number from 0 to 98";
+  }
   if (b.cardSlot !== undefined && (!Number.isInteger(b.cardSlot) || b.cardSlot < 0 || b.cardSlot > 15)) return "cardSlot must be 0 to 15";
   if (!(Date.parse(b.validUntil) > Date.parse(b.validFrom))) return "validUntil must be after validFrom";
   return null;

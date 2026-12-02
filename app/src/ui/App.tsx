@@ -110,7 +110,7 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
           {page === "reports" && <ReportsPage api={api} />}
           {page === "dayclose" && <DayClosePage api={api} />}
           {page === "guestids" && <GuestIdsPage api={api} />}
-          {page === "staffcards" && <StaffCardsPage api={api} />}
+          {page === "staffcards" && <StaffCardsPage api={api} lock={lock} staff={staff} />}
           {page === "keys" && <KeysPage api={api} lock={lock} staff={staff} />}
           {page === "reservations" && <Reservations key={resArg ?? "all"} api={api} initial={resArg} />}
         </main>

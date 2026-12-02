@@ -21,6 +21,14 @@ export interface IssueCardRequest {
   publicDoors?: boolean;   // default true
   /** Free-text area for staff/master cards, e.g. "Floor 2 rooms", "All floors". */
   area?: string;
+  /** Staff cards: which kind to write. cardType "master" writes a master card and needs none of the fields below. */
+  staffKind?: "floor" | "building";
+  /** Floor and building cards: building 0-15. Floor cards also need floor 0-98. */
+  building?: number;
+  floor?: number;
+  /** Staff and master cards: the hours of the day the card works, "HH:MM". Default 00:00 to 23:59. */
+  hoursFrom?: string;
+  hoursTo?: string;
   holder: string;
   /** ISO 8601 with offset, hotel local time. */
   validFrom: string;

@@ -42,6 +42,15 @@ try {
   await assert.rejects(bad_({ dai: undefined }), (e: LockError) => e.code === "INVALID_REQUEST");
   await assert.rejects(bad_({ cardSlot: 16 }), (e: LockError) => e.code === "INVALID_REQUEST");
 
+  // staff cards: floor, building and master
+  const staffReq = { reference: "staff-1", cardType: "staff" as const, staffKind: "floor" as const, building: 1, floor: 2, holder: "Housekeeping", validFrom: req.validFrom, validUntil: req.validUntil, issuedBy: "Aman" };
+  const fl = await lock.issueCard(staffReq);
+  assert.equal(fl.cardType, "staff"); assert.equal(fl.verified, true);
+  assert.equal((await lock.issueCard(staffReq)).cardId, fl.cardId, "staff card issue is idempotent");
+  assert.equal((await lock.issueCard({ ...staffReq, reference: "staff-m", cardType: "master", staffKind: undefined, building: undefined, floor: undefined })).cardType, "master");
+  await assert.rejects(lock.issueCard({ ...staffReq, reference: "staff-bad", building: 16 }), (e: LockError) => e.code === "INVALID_REQUEST");
+  await assert.rejects(lock.issueCard({ ...staffReq, reference: "staff-bad2", floor: 99 }), (e: LockError) => e.code === "INVALID_REQUEST");
+
   // lost-card card: never claims the lock already refuses the key
   const lost = await lock.writeLostCard({ reference: "lost-1", dai: 8, validFrom: req.validFrom, lostCardIds: [a.encoderCardId!] });
   assert.equal(lost.lockEnforcement, "unconfirmed");
@@ -61,7 +70,7 @@ try {
   const bad = new HttpLockProvider(base, "wrong");
   await assert.rejects(bad.status());
 
-  assert.equal((await lock.listCards()).length, 2);
+  assert.equal((await lock.listCards()).length, 4);
 
   // at most 16 cards a minute
   await fetch(base + "/v1/_mock/encoder", { method: "POST", headers: { Authorization: `Bearer ${TOKEN}` }, body: JSON.stringify({ connected: true }) });

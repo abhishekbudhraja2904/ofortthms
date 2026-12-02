@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { NewStaffCard, StaffCard, StaffCardStatus, StaffCardType } from "../domain/types.ts";
 import { fmtDay, Modal, useAction, useIsOffline, useToast } from "./kit.tsx";
+import type { LockProvider } from "../../../lock/types.ts";
 
 const TYPES: Array<{ value: StaffCardType; label: string }> = [
   { value: "master", label: "Master card" },
@@ -25,7 +26,7 @@ const toInput = (d: Draft): NewStaffCard => ({
   hours_from: d.hours_from || null, hours_to: d.hours_to || null, public_doors: d.public_doors, deadbolt: d.deadbolt, memo: d.memo.trim() || null,
 });
 
-export function StaffCardsPage({ api }: { api: DataApi }) {
+export function StaffCardsPage({ api, lock, staff }: { api: DataApi; lock?: LockProvider; staff?: string }) {
   const offline = useIsOffline();
   const toast = useToast();
   const act = useAction();
@@ -35,6 +36,26 @@ export function StaffCardsPage({ api }: { api: DataApi }) {
   const [edit, setEdit] = useState<{ id: string | null; draft: Draft } | null>(null);
   const [lostFor, setLostFor] = useState<StaffCard | null>(null);
   const [lostNote, setLostNote] = useState("");
+  const [making, setMaking] = useState<StaffCard | null>(null);
+  const [building, setBuilding] = useState("");
+  const [made, setMade] = useState<string | null>(null);
+  const canMake = (c: StaffCard) => c.status === "active" && ["master", "floor", "building", "housekeeping"].includes(c.card_type);
+  const make = () => act.run(async () => {
+    if (!making || !lock) return;
+    const c = making;
+    const isMaster = c.card_type === "master", isBuilding = c.card_type === "building";
+    if (!c.valid_until) throw new Error("Set a 'Valid until' date first (Edit this card).");
+    if (!isMaster && building.trim() === "") throw new Error("Type the building number (0 to 15).");
+    if (!isMaster && !isBuilding && c.floor === null) throw new Error("This card needs a floor number first (Edit this card).");
+    const card = await lock.issueCard({
+      reference: `staff-${c.id}-${Date.now()}`, cardType: isMaster ? "master" : "staff", staffKind: isMaster ? undefined : isBuilding ? "building" : "floor",
+      building: isMaster ? undefined : Number(building), floor: c.floor ?? undefined,
+      hoursFrom: c.hours_from?.slice(0, 5), hoursTo: c.hours_to?.slice(0, 5), deadbolt: c.deadbolt || isMaster, publicDoors: c.public_doors || isMaster,
+      holder: c.holder, validFrom: new Date().toISOString(), validUntil: c.valid_until + "T23:59:00+05:30", issuedBy: staff ?? "Front desk",
+    });
+    if (card.encoderCardId) await api.updateStaffCard(c.id, { card_id: card.encoderCardId });
+    setMaking(null); setMade(`${c.holder}'s ${typeLabel(c.card_type).toLowerCase()} is made (card ${card.encoderCardId ?? ""}).`); await load();
+  });
 
   const load = useCallback(async () => {
     try { setCards(await api.listStaffCards()); setLoaded(true); setLoadError(""); }
@@ -77,6 +98,7 @@ export function StaffCardsPage({ api }: { api: DataApi }) {
         </div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
           <button className="btn sm sec" disabled={offline} onClick={() => setEdit({ id: c.id, draft: fromCard(c) })}>Edit</button>
+          {canMake(c) && <button className="btn sm" disabled={!lock} title={lock ? "" : "The key-card helper is not connected"} onClick={() => { setMaking(c); setBuilding(""); act.setError(""); }}>Make card</button>}
           {c.status === "active" && <button className="btn sm sec" disabled={offline || act.busy} onClick={() => setStatus(c, "returned")}>Mark returned</button>}
           {c.status === "active" && <button className="btn sm red" disabled={offline} onClick={() => { setLostFor(c); act.setError(""); }}>Mark lost</button>}
           {c.status !== "active" && <button className="btn sm sec" disabled={offline || act.busy} onClick={() => setStatus(c, "active")}>Active again</button>}
@@ -94,7 +116,7 @@ export function StaffCardsPage({ api }: { api: DataApi }) {
         <div><h1>Staff cards</h1><p className="mute">A record of who holds each master, housekeeping or other card.</p></div>
         <button className="btn" disabled={offline} onClick={() => { setEdit({ id: null, draft: blank() }); act.setError(""); }}>Add a card</button>
       </div>
-      <div className="banner">This is a register only. It does not make cards, change what a card opens, or block a card at the doors. Cards are made in OFORT's lock software. Only the owner and managers can see this page.</div>
+      <div className="banner">Master, floor and building cards can be made here with Make card. This page cannot block a card at the doors. Only the owner and managers can see this page.</div>
       {offline && <div className="banner">The register needs the internet. It will work again once the connection is back.</div>}
       {loadError && <div className="banner" role="alert">{loadError} <button className="btn sm sec" onClick={load}>Try again</button></div>}
       {lostMasters.length > 0 && (
@@ -142,6 +164,32 @@ export function StaffCardsPage({ api }: { api: DataApi }) {
           <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
             <button className="btn sec" onClick={() => setEdit(null)}>Cancel</button>
             <button className="btn" disabled={act.busy} onClick={save}>Save</button>
+          </div>
+        </Modal>
+      )}
+
+      {made && (
+        <Modal title="Card made" onClose={() => setMade(null)}>
+          <p>{made}</p>
+          <p className="sm mute">Try it at a door before you hand it over, and tell OFORT if it does not open what you expect.</p>
+          <div style={{ display: "flex", justifyContent: "flex-end" }}><button className="btn" onClick={() => setMade(null)}>Done</button></div>
+        </Modal>
+      )}
+
+      {making && (
+        <Modal title={`Make ${making.holder}'s ${typeLabel(making.card_type).toLowerCase()}`} onClose={() => setMaking(null)}>
+          {making.card_type === "master" && <p className="sm"><b>A master card opens every door.</b> A lost master card cannot be blocked. Make only as many as you need and keep them safe.</p>}
+          {making.card_type !== "master" && (
+            <div className="field"><label className="f" htmlFor="sc-bld">Building number (0 to 15)</label><input id="sc-bld" inputMode="numeric" value={building} onChange={(e) => setBuilding(e.target.value)} placeholder="1" /></div>
+          )}
+          <p className="sm mute">
+            {making.floor !== null && making.card_type !== "building" ? `Floor ${making.floor}. ` : ""}
+            Works {making.hours_from && making.hours_to ? `${making.hours_from.slice(0, 5)} to ${making.hours_to.slice(0, 5)}` : "all day"}{making.valid_until ? `, until ${fmtDay(making.valid_until)}` : ""}. Put a blank card on the encoder, then press Make the card.
+          </p>
+          {act.error && <div className="err" role="alert">{act.error}</div>}
+          <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+            <button className="btn sec" onClick={() => setMaking(null)}>Cancel</button>
+            <button className="btn" disabled={act.busy} onClick={make}>{act.busy ? "Making…" : "Make the card"}</button>
           </div>
         </Modal>
       )}

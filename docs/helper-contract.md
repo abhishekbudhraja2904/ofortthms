@@ -34,3 +34,6 @@ The client adds `HELPER_UNREACHABLE` when nothing answers.
 - Setup: `SetupHelper.bat` learns the hotel number from a door-opening card and creates the pairing code (kept in helper-config.txt next to the program, never in the repo). The HMS pairs with the code on the Check-in and keys page; it is stored in that browser only.
 - The helper listens on 127.0.0.1 only and answers CORS preflights (including Private Network Access). Chrome may ask the user to allow the site to reach devices on the local network; they must allow it.
 - Never reverse-engineer card formats; use only the lock maker's DLL.
+
+## Staff cards (added 2 Dec 2026, UNVERIFIED at a door)
+`POST /v1/cards/issue` also takes `cardType: "master"`, or `cardType: "staff"` with `staffKind: "floor" | "building"`, `building` (0-15), `floor` (0-98, floor cards), optional `hoursFrom`/`hoursTo` (`HH:MM`, default all day), `deadbolt`, `publicDoors`, `dai` (default 1). The helper writes the card with the DLL's FloorCard, BuildingCard or MasterCard and reads it back; `verified: true` means only that the card reads back as the right KIND. The lock maker has not documented these calls: the number of details was read from the DLL, and what each one means is a best guess. What the card opens, and when, must be checked once at a door.

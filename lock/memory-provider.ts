@@ -41,6 +41,11 @@ export class MemoryLockProvider implements LockProvider {
       if (!/^\d{8}$/.test(r.lockNo ?? "")) throw new LockError("INVALID_REQUEST", "guest cards need the room's 8-digit lock number");
       if (!Number.isInteger(r.dai) || r.dai! < 0 || r.dai! > 255) throw new LockError("INVALID_REQUEST", "dai must be a whole number from 0 to 255");
     }
+    if (r.cardType === "staff") {
+      if (r.staffKind !== "floor" && r.staffKind !== "building") throw new LockError("INVALID_REQUEST", "staff cards need staffKind floor or building");
+      if (!Number.isInteger(r.building) || r.building! < 0 || r.building! > 15) throw new LockError("INVALID_REQUEST", "building must be a whole number from 0 to 15");
+      if (r.staffKind === "floor" && (!Number.isInteger(r.floor) || r.floor! < 0 || r.floor! > 98)) throw new LockError("INVALID_REQUEST", "floor must be a whole number from 0 to 98");
+    }
     if (r.cardSlot !== undefined && (!Number.isInteger(r.cardSlot) || r.cardSlot < 0 || r.cardSlot > 15)) throw new LockError("INVALID_REQUEST", "cardSlot must be 0 to 15");
     if (!(Date.parse(r.validUntil) > Date.parse(r.validFrom))) throw new LockError("INVALID_REQUEST", "validUntil must be after validFrom");
     this.need(); this.throttle();
