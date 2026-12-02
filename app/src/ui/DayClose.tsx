@@ -98,7 +98,7 @@ export function DayClosePage({ api }: { api: DataApi }) {
             <input id="dc-petty" inputMode="decimal" value={petty} onChange={(e) => setPetty(e.target.value)} placeholder="0" />
             <label className="sm" htmlFor="dc-cash">Cash you counted (₹)</label>
             <input id="dc-cash" inputMode="decimal" value={counted} onChange={(e) => setCounted(e.target.value)} placeholder="0" />
-            {diff !== null && <div className={diff === 0 ? "sm mute" : "sm"} style={diff === 0 ? undefined : { color: "#B42318" }}>
+            {diff !== null && <div className={diff === 0 ? "sm mute" : "sm"} style={diff === 0 ? undefined : { color: "var(--red)" }}>
               {diff === 0 ? "Matches." : diff < 0 ? `Cash is short by ${money(-diff)}.` : `Cash is over by ${money(diff)}.`}</div>}
             <label className="sm" htmlFor="dc-note">Note (optional)</label>
             <input id="dc-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="For example: 500 given to the cook, bill in the drawer" />

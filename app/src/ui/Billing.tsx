@@ -16,7 +16,7 @@ export function InvoiceView({ inv }: { inv: InvoiceRow }) {
   return (
     <div className="print-area" style={{ border: "1px solid #CFDAEC", borderRadius: 12, padding: 16, background: "#fff" }}>
       <h3 style={{ margin: 0 }}>{inv.provisional ? "PROVISIONAL BILL " : "Tax invoice "}{inv.invoice_no}</h3>
-      {inv.provisional && <p className="sm" style={{ color: "#8A5A00", fontWeight: 600, margin: "4px 0" }}>This is not a GST tax invoice. The official GST invoice will be issued shortly and shared with you by the hotel.</p>}
+      {inv.provisional && <p className="sm" style={{ color: "var(--amberText)", fontWeight: 600, margin: "4px 0" }}>This is not a GST tax invoice. The official GST invoice will be issued shortly and shared with you by the hotel.</p>}
       <p className="sm mute">{when(inv.issued_at)} · {inv.customer_name}{inv.customer_gstin ? " · GSTIN " + inv.customer_gstin : ""}</p>
       <table style={{ width: "100%", borderCollapse: "collapse", margin: "10px 0" }}>
         <thead><tr>{["Item", "Amount", "GST", "Tax"].map((h) => <th key={h} style={{ textAlign: h === "Item" ? "left" : "right", padding: 6 }}>{h}</th>)}</tr></thead>
@@ -203,7 +203,7 @@ export function BillModal({ api, stayId, onClose, onChanged }: { api: DataApi; s
           <div className="field"><button className="btn green" disabled={busy || f.balance > 0 || f.taxable === 0} onClick={invoice}>{offline ? "Print provisional bill" : "Issue GST invoice"}</button></div>
         </div>)}
       {open && f.balance > 0 && <p className="sm mute">Take the full balance before the invoice.</p>}
-      {open && offline && <p className="sm" style={{ color: "#8A5A00", fontWeight: 600 }}>No internet: this prints a provisional bill, not a GST invoice. The official invoice is numbered by the server when the internet is back. The GSTIN above is kept for it.</p>}
+      {open && offline && <p className="sm" style={{ color: "var(--amberText)", fontWeight: 600 }}>No internet: this prints a provisional bill, not a GST invoice. The official invoice is numbered by the server when the internet is back. The GSTIN above is kept for it.</p>}
 
       {open && inHouse && (
         <div className="row" style={{ alignItems: "flex-end", marginTop: 10, flexWrap: "wrap" }}>

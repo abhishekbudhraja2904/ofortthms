@@ -253,3 +253,34 @@ html[data-theme=dark]{color-scheme:dark;--navy:#0B1426;--navy2:#1C2D52;--blue:#8
 .tile span{color:var(--mute);font-size:14px}
 [data-theme=dark] .tile{background:#16264A;border-color:#2A3D66;box-shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25);color:var(--ink)}
 [data-theme=dark] .tile svg{background:rgba(134,190,94,.14)}
+
+/* Design fix pass: spacing, wrapping, clipping */
+/* Side menu: all twelve items fit on a normal laptop screen; if not, it scrolls with a soft fade instead of cutting an item in half */
+@media (max-height:960px){
+  .nav{margin-top:10px;gap:1px}
+  .nav button{padding:7px 12px;font-size:15px}
+  .nav .grp{padding:10px 12px 3px}
+  .hotelbox{margin-top:10px;padding:7px 12px}
+  .brand img{height:46px}
+}
+.nav{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
+@media (min-width:901px){.nav{-webkit-mask-image:linear-gradient(#000 calc(100% - 18px),transparent);mask-image:linear-gradient(#000 calc(100% - 18px),transparent);padding-bottom:14px}}
+@media (max-width:900px){.nav{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);padding-right:24px}.nav .grp{align-self:center;padding:0 6px;white-space:nowrap}}
+/* Number boxes: always the same shape, text wraps instead of pushing the icon on top */
+.stat{flex-wrap:nowrap}
+.stat div{flex:1}
+/* Buttons never break into two lines */
+.btn,.chip{white-space:nowrap}
+.arr>.btn,.arr .btn{flex:none}
+/* Form spacing */
+.field>label:not(.f){display:block;font-weight:600;font-size:13px;margin:0 0 6px}
+label.sm[for]:not(#dc-day){display:block;margin:12px 0 5px;font-weight:600}
+.card h3{margin:0 0 12px}
+p.sm.mute{margin-top:10px}
+.field+.btn{margin-top:10px}
+/* Tables: header and cells line up, header row is one colour, first column does not get its own shade */
+table.mx.tl th,table.mx.tl td{text-align:left}
+table.mx.tl th:first-child{background:#F1F5FB}
+[data-theme=dark] table.mx.tl th:first-child{background:#192C55}
+:root{--amberText:#8A5A00}
+html[data-theme=dark]{--amberText:#F5C86A}

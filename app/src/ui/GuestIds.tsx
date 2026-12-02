@@ -103,7 +103,7 @@ export function GuestIdsPage({ api }: { api: DataApi }) {
       <div className="card">
         <h3 style={{ marginTop: 0 }}>Guests in house</h3>
         {rows.length === 0 && <p className="mute">No guests in house.</p>}
-        {missing > 0 && <p className="sm" style={{ color: "#B42318" }}>{missing} {missing === 1 ? "guest has" : "guests have"} no ID on file.</p>}
+        {missing > 0 && <p className="sm" style={{ color: "var(--red)" }}>{missing} {missing === 1 ? "guest has" : "guests have"} no ID on file.</p>}
         {rows.map((r) => (
           <div key={r.stay_id} style={{ borderTop: "1px solid var(--line)", padding: "10px 0" }}>
             <div className="arr">

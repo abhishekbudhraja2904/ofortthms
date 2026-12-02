@@ -41,7 +41,7 @@ export function Reservations({ api, initial }: { api: DataApi; initial?: string 
         {loadError && <div className="banner" role="alert">{loadError}</div>}
         {!rows ? <p className="mute">Loading…</p> : rows.length === 0 ? <p className="mute">No bookings here.</p> : (
           <div style={{ overflowX: "auto" }}>
-            <table className="mx" style={{ width: "100%", borderCollapse: "collapse" }}>
+            <table className="mx tl" style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead><tr>{["Guest", "Stay", "Room", "Rate", "Advance", ""].map((h) => <th key={h} style={{ textAlign: "left", padding: 10 }}>{h}</th>)}</tr></thead>
               <tbody>
                 {rows.map((r) => (
