@@ -57,6 +57,7 @@ static class Program
             Console.WriteLine("  6  EXPERIMENT: write a FLOOR card (spare card, test door only)");
             Console.WriteLine("  7  EXPERIMENT: write a BUILDING card (spare card, test door only)");
             Console.WriteLine("  8  EXPERIMENT: write a MASTER card (spare card, test door only, erase it afterwards)");
+            Console.WriteLine("  9  Show what is written on a card (hotel number is hidden)");
             Console.WriteLine("  0  Quit");
             Console.WriteLine("  Hotel number: " + (coID == 0 ? "not learned yet" : "learned"));
             Console.Write("Choose: ");
@@ -71,6 +72,7 @@ static class Program
                 else if (c == "6") WriteStaff("floor");
                 else if (c == "7") WriteStaff("building");
                 else if (c == "8") WriteStaff("master");
+                else if (c == "9") ShowRaw();
                 else if (c == "0") break;
             }
             catch (DllNotFoundException)
@@ -219,6 +221,16 @@ static class Program
         SaveSettings();
         Dll.Buzzer(USB, 20);
         Console.WriteLine("Hotel number learned and saved in " + SettingsFile + " (keep it private, do not paste it in chat).");
+    }
+
+    static void ShowRaw()
+    {
+        if (!Open()) return;
+        string raw = ReadRaw();
+        if (raw == null) return;
+        Console.WriteLine("Kind of card: " + TypeName(raw));
+        // positions 9-14 hold the hotel number, so they are hidden before anything is shown
+        Console.WriteLine("Card data: " + raw.Substring(0, 8) + "xxxxxx" + raw.Substring(14));
     }
 
     static void LookAtCard()
