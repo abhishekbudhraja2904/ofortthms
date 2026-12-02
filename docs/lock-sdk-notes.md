@@ -196,3 +196,11 @@ Cards written with the test tool (all read back VERIFIED unless noted), shown at
 - 55555555 was NOT carried: the card read back 07555555 (first two digits seem to keep only 4 bits, 55 -> 07). Does not open. Lock numbers with a first pair above 15 are altered by the encoder.
 Conclusions so far: the lock does check the lock number, but not by exact match; three different numbers opened one lock. Rule unknown (building/floor part checked? room part range? last two digits ignored?). Do NOT claim room-level separation until OFORT explains the matching rule or real room numbers show the pattern. Bulk entry should later validate first pair <= 15 once the format is confirmed.
 Questions for OFORT: how is the 8-digit lock number on a guest card matched at the lock, which digits are checked, and what does the system card do to the lock.
+
+## What OFORT's lock software text file tells us (Language_Eng_Traci.txt, 2 Dec 2026)
+- Lock setting cards in their software: System Card (resets lock), Room No. Setting Card (sets the lock's building and room number), Date/Time Setting Card, Area Setting Card (area numbers 0-255). Also a "Testing Reset Card" and a "Testing Card" for engineers (purpose unknown: ask OFORT).
+- Staff cards: Floor (building name + floor no.), Building, Master, Emergency, Area (area no.), plus functional cards: Record, Lost, Check-Out (ends all earlier guest cards when swiped at a lock). All can have an expiry date and "available time" hours.
+- Limits stated: building number 0-15 (explains the encoder keeping only 4 bits), floor 0-98, guest room index 0-98, area 0-255. Lock number reads as building, floor, room.
+- Beep codes: 1 ok; 2 setting card ok; 3 deadbolt locked inside; 6 room number mismatch; 7 time mismatch; 8 guest card overridden or ended by a check-out card; 9 reported lost; 10 system card not authorized; 11 building or floor mismatch; 12 overridden by a newer card; 15 or 30 card not recognised.
+- System card not authorized (10 beeps): open the door with the mechanical key, pull the key out when the lock beeps 3 times, swipe the system card again; 2 beeps = success.
+- Still unknown: the DLL calls for floor, building, master, emergency, area, check-out, system and room-number cards.
