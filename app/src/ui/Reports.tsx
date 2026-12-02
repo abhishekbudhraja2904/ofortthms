@@ -8,6 +8,7 @@ import { money } from "./Billing.tsx";
 import { fmtDay, useIsOffline } from "./kit.tsx";
 import { csvFileName, invoicesCsv, paymentsCsv, salesCsv } from "../domain/csv.ts";
 import { downloadText } from "./download.ts";
+import { CountUp, Columns, Donut, HBars, Ring } from "./charts.tsx";
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
@@ -21,9 +22,10 @@ function presets(today: Day): Array<{ label: string; from: Day; to: Day }> {
 }
 
 function Stat({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
+  const num = typeof value === "number" ? value : null;
   return (
     <div className="card" style={{ padding: 16 }}>
-      <div style={{ fontSize: 26, fontWeight: 700 }}>{value}</div>
+      <div style={{ fontSize: 26, fontWeight: 700 }}>{num === null ? value : <CountUp value={num} />}</div>
       <div className="sm mute">{label}</div>
       {sub && <div className="sm mute">{sub}</div>}
     </div>
@@ -46,6 +48,18 @@ export function ReportsPage({ api }: { api: DataApi }) {
       downloadText(csvFileName(kind, from, to), text); setDlError("");
     } catch (e) { setDlError((e as Error).message); }
   };
+
+  const [trend, setTrend] = useState<{ label: string; value: number }[] | null>(null);
+  useEffect(() => {
+    let dead = false;
+    const days: Day[] = [];
+    let start = from;
+    if (from === to) start = addDays(to, -6);
+    for (let d = start; d <= to && days.length < 31; d = addDays(d, 1)) days.push(d);
+    Promise.all(days.map((d) => api.getReport(d, d).then((r) => ({ label: d.slice(8) + "/" + d.slice(5, 7), value: Math.max(0, r.collected.net) }))))
+      .then((x) => { if (!dead) setTrend(x); }).catch(() => { if (!dead) setTrend(null); });
+    return () => { dead = true; };
+  }, [api, from, to]);
 
   const load = useCallback(async () => {
     try { setData(await api.getReport(from, to)); setError(""); } catch (e) { setError((e as Error).message); }
@@ -92,6 +106,36 @@ export function ReportsPage({ api }: { api: DataApi }) {
               <Stat label="Out of order" value={data.now.out_of_order} />
             </div>
           </div>
+
+          <div className="pics">
+            <div className="card">
+              <h3 style={{ marginTop: 0 }}>Occupancy now</h3>
+              <div className="donut"><Ring pct={data.now.occupancy_pct} label="occupied" sub={`${data.now.in_house} of ${data.now.total_rooms - data.now.out_of_order} rooms`} />
+                <ul className="legend"><li><i style={{ background: "var(--c1)" }} />Arriving today<b>{data.now.arrivals_today}</b></li><li><i style={{ background: "var(--c4)" }} />Leaving today<b>{data.now.leaving_today}</b></li><li><i style={{ background: "var(--c2)" }} />Ready to sell<b>{data.now.ready}</b></li></ul></div>
+            </div>
+            <div className="card">
+              <h3 style={{ marginTop: 0 }}>Where the rooms are</h3>
+              <Donut centre={String(data.now.total_rooms)} parts={[
+                { label: "In house", value: data.now.in_house, color: "var(--c1)" },
+                { label: "Ready", value: data.now.ready, color: "var(--c2)" },
+                { label: "Being cleaned", value: data.now.cleaning, color: "var(--c4)" },
+                { label: "Out of order", value: data.now.out_of_order, color: "var(--c5)" },
+              ]} />
+            </div>
+            {data.collected.by_mode.length > 0 && <div className="card">
+              <h3 style={{ marginTop: 0 }}>How guests paid</h3>
+              <Donut centre={money(data.collected.net)} parts={data.collected.by_mode.map((m, i) => ({ label: cap(m.mode), value: Math.max(0, m.amount), shown: money(m.amount), color: `var(--c${(i % 5) + 1})` }))} />
+            </div>}
+            {data.sales.by_category.length > 0 && <div className="card">
+              <h3 style={{ marginTop: 0 }}>What sold (before tax)</h3>
+              <HBars rows={data.sales.by_category.map((c, i) => ({ label: c.category === "room" ? "Room tariff" : cap(c.category), value: Math.max(0, c.taxable), shown: money(c.taxable), color: `var(--c${(i % 5) + 1})` }))} />
+            </div>}
+          </div>
+          {trend && trend.length > 1 && <div className="card">
+            <h3 style={{ marginTop: 0 }}>Money collected per day</h3>
+            <p className="sm mute" style={{ margin: "0 0 6px" }}>{from === to ? "The last 7 days up to the date you picked." : "Each day in the dates you picked."}</p>
+            {trend.some((x) => x.value > 0) ? <Columns items={trend} format={(n) => money(n)} /> : <p className="mute" style={{ margin: "10px 0 4px" }}>No payments in these days.</p>}
+          </div>}
 
           <div className="card">
             <h3 style={{ marginTop: 0 }}>Money collected</h3>
