@@ -4,7 +4,7 @@
 import { addDays, isActive, nightsBetween, roomIsFree, todayIn } from "../domain/availability.ts";
 import type {
   BoardRoom, BoardStatus, CardRow, ChargeRow, CheckInInput, Day, FolioInfo, FreeRoom, InvoiceRow, NewCharge, NewPayment, PaymentRow, Hotel, NewCard, NewReservation, StayInfo, ReservationFilter, ReservationRow,
-  ReservationSource, ReservationStatus, RoomType, HkTask, HkStaff, HkStatus, NewRooms, DayClose, NewDayClose, ExportData,
+  ReservationSource, ReservationStatus, RoomType, HkTask, HkStaff, HkStatus, CreditNote, NewCreditNote, InvoiceListRow, NewRooms, DayClose, NewDayClose, ExportData,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
 } from "../domain/types.ts";
 import { roomNumber } from "../domain/setup.ts";
@@ -38,7 +38,7 @@ export interface MemoryState {
   cards: CardRec[]; folios: FolioRec[]; hk: HkRec[]; tax: { thr: number; low: number; high: number; other: number };
   prefix: string; invoiceCounters: Array<[string, number]>; seq: number; n: number; provCounter: number;
   closes?: DayClose[];
-  staffCards?: StaffCard[]; idRetentionDays?: number; staff?: HkStaff[];
+  staffCards?: StaffCard[]; idRetentionDays?: number; staff?: HkStaff[]; creditNotes?: Array<CreditNote & { folioId: string }>;
 }
 
 export interface MemoryOptions {
@@ -74,6 +74,7 @@ export class MemoryDataApi implements DataApi {
   private closes: DayClose[] = [];
   private staffCards: StaffCard[] = [];
   private staff: HkStaff[] = [];
+  private creditNotes: Array<CreditNote & { folioId: string }> = [];
   private idRetentionDays = 180;
   private tax = { thr: 7500, low: 5, high: 18, other: 18 };
   private prefix = "INV";
@@ -95,7 +96,7 @@ export class MemoryDataApi implements DataApi {
       v: 1, hotel: this.hotel, types: this.types, rooms: this.rooms, guests: this.guests, res: this.res, stays: this.stays,
       cards: this.cards, folios: this.folios, hk: this.hk, tax: this.tax, prefix: this.prefix,
       invoiceCounters: [...this.invoiceCounters.entries()], seq: this.seq, n: this.n, provCounter: this.provCounter, closes: this.closes,
-      staffCards: this.staffCards, idRetentionDays: this.idRetentionDays, staff: this.staff,
+      staffCards: this.staffCards, idRetentionDays: this.idRetentionDays, staff: this.staff, creditNotes: this.creditNotes,
     }));
   }
 
@@ -105,7 +106,7 @@ export class MemoryDataApi implements DataApi {
     this.hotel = c.hotel; this.types = c.types; this.rooms = c.rooms; this.guests = c.guests; this.res = c.res; this.stays = c.stays;
     this.cards = c.cards; this.folios = c.folios; this.hk = c.hk; this.tax = c.tax; this.prefix = c.prefix;
     this.invoiceCounters = new Map(c.invoiceCounters); this.seq = c.seq; this.n = c.n; this.provCounter = c.provCounter ?? 0; this.closes = c.closes ?? [];
-    this.staffCards = c.staffCards ?? []; this.idRetentionDays = c.idRetentionDays ?? 180; this.staff = c.staff ?? [];
+    this.staffCards = c.staffCards ?? []; this.idRetentionDays = c.idRetentionDays ?? 180; this.staff = c.staff ?? []; this.creditNotes = c.creditNotes ?? [];
   }
 
   hasHotel(): boolean { return !!this.hotel; }
@@ -499,13 +500,77 @@ export class MemoryDataApi implements DataApi {
     const t = this.totals(f);
     if (kind === "payment") {
       if (f.status !== "open") throw new DataError("INVALID", "bill is already invoiced");
-    } else if (p.amount > t.paid - (f.status === "closed" ? t.total : 0)) {
-      throw new DataError("INVALID", `refund is more than the bill allows (paid ${t.paid}, bill ${t.total})`);
+    } else {
+      const credited = this.creditNotes.filter((c) => c.folioId === f.id).reduce((a, c) => a + c.total, 0);
+      const bill = Math.max(this.r2(t.total - credited), 0);
+      if (p.amount > this.r2(t.paid - (f.status === "closed" ? bill : 0))) throw new DataError("INVALID", `refund is more than the bill allows (paid ${t.paid}, bill ${bill})`);
     }
     const rec: PayRec = { id: this.id("pay"), kind, mode: p.mode, amount: p.amount, reference: p.reference?.trim() || null,
       received_at: p.at ?? new Date().toISOString(), clientRef: p.client_ref ?? null };
     f.payments.push(rec);
     return rec.id;
+  }
+
+  async listInvoices(limit = 100): Promise<InvoiceListRow[]> {
+    this.needHotel();
+    const rows: InvoiceListRow[] = [];
+    for (const f of this.folios) {
+      if (!f.invoice || f.invoice.provisional) continue;
+      const d = this.describe("stay", f.stayId);
+      rows.push({ stay_id: f.stayId, folio_id: f.id, invoice_no: f.invoice.invoice_no, issued_at: f.invoice.issued_at, customer_name: f.invoice.customer_name, room: d.room ?? "",
+        total: f.invoice.total, credited: this.r2(this.creditNotes.filter((c) => c.folioId === f.id).reduce((a, c) => a + c.total, 0)) });
+    }
+    return rows.sort((a, b) => b.issued_at.localeCompare(a.issued_at)).slice(0, limit);
+  }
+
+  async listCreditNotes(folioId: string): Promise<CreditNote[]> {
+    this.folioById(folioId);
+    return JSON.parse(JSON.stringify(this.creditNotes.filter((c) => c.folioId === folioId).map(({ folioId: _f, ...n }) => n)));
+  }
+
+  async issueCreditNote(input: NewCreditNote): Promise<string> {
+    const f = this.folioById(input.folio_id);
+    const inv = f.invoice;
+    if (!inv) throw new DataError("INVALID", "there is no invoice for this bill");
+    if (inv.provisional) throw new DataError("INVALID", "this is a provisional bill: a credit note needs the GST invoice");
+    const reason = (input.reason ?? "").trim();
+    if (!reason) throw new DataError("INVALID", "a reason is required for a credit note");
+    this.assertOpen(this.today());
+    const creditAll = !input.items || input.items.length === 0;
+    const items = creditAll ? inv.lines.map((_, i) => ({ line: i, amount: undefined as number | undefined })) : input.items!;
+    const prior = this.creditNotes.filter((c) => c.folioId === f.id);
+    const seen = new Set<number>();
+    const lines: CreditNote["lines"] = [];
+    for (const it of items) {
+      if (!Number.isInteger(it.line) || it.line < 0 || it.line >= inv.lines.length) throw new DataError("INVALID", "there is no such line on the invoice");
+      if (seen.has(it.line)) throw new DataError("INVALID", "the same invoice line is listed twice");
+      seen.add(it.line);
+      const ln = inv.lines[it.line];
+      const already = prior.flatMap((c) => c.lines).filter((l) => l.line === it.line).reduce((a, l) => a + l.amount, 0);
+      const remaining = this.r2(ln.amount - already);
+      let amt: number;
+      if (it.amount === undefined || it.amount === null) {
+        amt = remaining;
+        if (amt <= 0) { if (creditAll) continue; throw new DataError("INVALID", "nothing is left to credit on that line"); }
+      } else {
+        amt = Number(it.amount);
+        if (!(amt > 0)) throw new DataError("INVALID", "the amount to credit must be more than zero");
+      }
+      if (amt > remaining) throw new DataError("INVALID", `cannot credit more than what is left on the line (${remaining.toFixed(2)} left)`);
+      lines.push({ line: it.line, description: ln.description, amount: amt, gst_rate: ln.gst_rate, tax: this.r2((amt * ln.gst_rate) / 100) });
+    }
+    if (lines.length === 0) throw new DataError("INVALID", "nothing left to credit on this invoice");
+    const taxable = this.r2(lines.reduce((a, l) => a + l.amount, 0)), tax = this.r2(lines.reduce((a, l) => a + l.tax, 0));
+    const cg = this.r2(tax / 2);
+    const d = this.today(), y = Number(d.slice(0, 4)), m = Number(d.slice(5, 7));
+    const fy = m >= 4 ? `${y}-${String((y + 1) % 100).padStart(2, "0")}` : `${y - 1}-${String(y % 100).padStart(2, "0")}`;
+    const key = "CN|" + fy;
+    const num = (this.invoiceCounters.get(key) ?? 0) + 1;
+    this.invoiceCounters.set(key, num);
+    const note_no = `${this.prefix}/${fy}/CN${String(num).padStart(4, "0")}`;
+    this.creditNotes.push({ id: this.id("cn"), folioId: f.id, note_no, invoice_no: inv.invoice_no, issued_at: new Date().toISOString(), reason, lines,
+      taxable, cgst: cg, sgst: this.r2(tax - cg), total: this.r2(taxable + tax) });
+    return note_no;
   }
 
   async issueInvoice(folioId: string, opts: { series?: string; customerGstin?: string } = {}): Promise<string> {

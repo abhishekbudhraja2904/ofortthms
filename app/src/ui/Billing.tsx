@@ -1,7 +1,7 @@
 // Stage 1.4: the bill, payments, GST invoice, check-out, and changing the check-out date.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { DataApi } from "../data/api.ts";
-import type { BoardRoom, ChargeCategory, FolioInfo, InvoiceRow, PaymentMode } from "../domain/types.ts";
+import type { BoardRoom, ChargeCategory, CreditNote, FolioInfo, InvoiceRow, InvoiceListRow, PaymentMode } from "../domain/types.ts";
 import { todayIn } from "../domain/availability.ts";
 import { Modal, fmtDay, useAction, useIsOffline, useToast } from "./kit.tsx";
 
@@ -34,6 +34,28 @@ export function InvoiceView({ inv }: { inv: InvoiceRow }) {
   );
 }
 
+export function CreditNoteView({ n }: { n: CreditNote }) {
+  return (
+    <div className="print-area" style={{ border: "1px solid #E8C9C9", borderRadius: 12, padding: 16, background: "#fff", marginTop: 10 }}>
+      <h3 style={{ margin: 0 }}>Credit note {n.note_no}</h3>
+      <p className="sm mute">Against tax invoice {n.invoice_no} · {when(n.issued_at)}</p>
+      <p className="sm">Reason: {n.reason}</p>
+      <table style={{ width: "100%", borderCollapse: "collapse", margin: "10px 0" }}>
+        <thead><tr>{["Item", "Credited", "GST", "Tax"].map((h) => <th key={h} style={{ textAlign: h === "Item" ? "left" : "right", padding: 6 }}>{h}</th>)}</tr></thead>
+        <tbody>{n.lines.map((l, i) => (
+          <tr key={i} style={{ borderTop: "1px solid #E1E8F3" }}>
+            <td style={{ padding: 6 }}>{l.description}</td><td style={{ padding: 6, textAlign: "right" }}>{money(l.amount)}</td>
+            <td style={{ padding: 6, textAlign: "right" }}>{l.gst_rate}%</td><td style={{ padding: 6, textAlign: "right" }}>{money(l.tax)}</td>
+          </tr>))}</tbody>
+      </table>
+      <div style={{ textAlign: "right" }}>
+        <div>Taxable value {money(n.taxable)}</div><div>CGST {money(n.cgst)}</div><div>SGST {money(n.sgst)}</div>
+        <div><b>Total credited {money(n.total)}</b></div>
+      </div>
+    </div>
+  );
+}
+
 export function BillModal({ api, stayId, onClose, onChanged }: { api: DataApi; stayId: string; onClose: () => void; onChanged?: () => void }) {
   const [f, setF] = useState<FolioInfo | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -49,15 +71,36 @@ export function BillModal({ api, stayId, onClose, onChanged }: { api: DataApi; s
   const [gstin, setGstin] = useState("");
   const [newOut, setNewOut] = useState("");
   const [voiding, setVoiding] = useState<string | null>(null); const [voidWhy, setVoidWhy] = useState("");
+  const [notes, setNotes] = useState<CreditNote[]>([]);
+  const [cnOpen, setCnOpen] = useState(false);
+  const [cnReason, setCnReason] = useState("");
+  const [cnPick, setCnPick] = useState<Record<number, { on: boolean; amount: string }>>({});
 
   const load = useCallback(async () => {
-    try { const x = await api.getFolio(stayId); setF(x); setNewOut((v) => v || x.check_out); setLoadError(""); } catch (e) { setLoadError((e as Error).message); }
+    try {
+      const x = await api.getFolio(stayId); setF(x); setNewOut((v) => v || x.check_out); setLoadError("");
+      if (x.invoice && !x.invoice.provisional) { try { setNotes(await api.listCreditNotes(x.folio_id)); } catch { setNotes([]); } } else setNotes([]);
+    } catch (e) { setLoadError((e as Error).message); }
   }, [api, stayId]);
   useEffect(() => { load(); }, [load]);
 
   if (loadError) return <Modal title="Bill" onClose={onClose}><div className="banner" role="alert">{loadError}</div></Modal>;
   if (!f) return <Modal title="Bill" onClose={onClose}><p className="mute">Loading…</p></Modal>;
   const open = f.status === "open";
+  const creditedTotal = notes.reduce((a, n) => a + n.total, 0);
+  const refundable = open ? Math.max(-f.balance, 0) : Math.max(Math.round((creditedTotal - f.balance) * 100) / 100, 0);
+  const left = (i: number) => (f.invoice ? Math.round((f.invoice.lines[i].amount - notes.flatMap((n) => n.lines).filter((l) => l.line === i).reduce((a, l) => a + l.amount, 0)) * 100) / 100 : 0);
+  const canCredit = !!f.invoice && !f.invoice.provisional && !offline && f.invoice.lines.some((_, i) => left(i) > 0);
+  const startCredit = () => {
+    const pick: Record<number, { on: boolean; amount: string }> = {};
+    f.invoice!.lines.forEach((_, i) => { pick[i] = { on: false, amount: left(i) > 0 ? String(left(i)) : "" }; });
+    setCnPick(pick); setCnReason(""); setCnOpen(true);
+  };
+  const issueCredit = async () => {
+    const items = Object.entries(cnPick).filter(([, v]) => v.on).map(([i, v]) => ({ line: Number(i), amount: Number(v.amount) }));
+    const no = await act(() => api.issueCreditNote({ folio_id: f.folio_id, reason: cnReason, items }));
+    if (no) { setCnOpen(false); toast("Credit note " + no); }
+  };
   const inHouse = f.stay_status === "in_house";
   const act = async <T,>(fn: () => Promise<T>) => { const r = await run(fn); await load(); onChanged?.(); return r; };
 
@@ -70,7 +113,7 @@ export function BillModal({ api, stayId, onClose, onChanged }: { api: DataApi; s
     if (ok) { setVoiding(null); setVoidWhy(""); }
   };
   const pay = async (kind: "payment" | "refund" = "payment") => {
-    const amount = Number(payAmt || f.balance);
+    const amount = Number(payAmt || (kind === "refund" ? refundable : f.balance));
     const ok = await act(async () => { await api.recordPayment({ folio_id: f.folio_id, kind, mode, amount, reference: payRef || undefined, client_ref: payKey.current }); return true; });
     if (ok) { setPayAmt(""); setPayRef(""); payKey.current = newRef(); toast(kind === "refund" ? "Refund recorded" : "Payment recorded"); }
   };
@@ -142,15 +185,15 @@ export function BillModal({ api, stayId, onClose, onChanged }: { api: DataApi; s
       {f.payments.length > 0 && <div style={{ marginBottom: 10 }}>{f.payments.map((p) => (
         <div key={p.id} className="sm">{p.kind === "refund" ? "Refund" : "Paid"} {money(p.amount)} by {p.mode}{p.reference ? " (" + p.reference + ")" : ""} · {when(p.received_at)}</div>))}</div>}
 
-      {(open || f.balance < 0) && (
+      {(open || f.balance < 0 || refundable > 0) && (
         <div className="row" style={{ alignItems: "flex-end", marginBottom: 14, flexWrap: "wrap" }}>
           <div className="field"><label className="f" htmlFor="pmode">{open ? "Take payment" : "Refund"}</label>
             <select id="pmode" value={mode} onChange={(e) => setMode(e.target.value as any)}>{MODES.map((m) => <option key={m} value={m}>{m === "upi" ? "UPI" : cap(m)}</option>)}</select></div>
-          <div className="field"><label className="f" htmlFor="pamt">Amount ₹</label><input id="pamt" type="number" min={0} placeholder={String(Math.abs(f.balance))} value={payAmt} onChange={(e) => setPayAmt(e.target.value)} /></div>
+          <div className="field"><label className="f" htmlFor="pamt">Amount ₹</label><input id="pamt" type="number" min={0} placeholder={String(refundable > 0 && !open ? refundable : Math.abs(f.balance))} value={payAmt} onChange={(e) => setPayAmt(e.target.value)} /></div>
           <div className="field"><label className="f" htmlFor="pref">Reference (optional)</label><input id="pref" value={payRef} onChange={(e) => setPayRef(e.target.value)} /></div>
           <div className="field" style={{ display: "flex", gap: 6 }}>
             {open && <button className="btn" disabled={busy || (!payAmt && f.balance <= 0)} onClick={() => pay("payment")}>Record</button>}
-            {f.balance < 0 && <button className="btn sec" disabled={busy} onClick={() => pay("refund")}>Refund</button>}
+            {refundable > 0 && <button className="btn sec" disabled={busy} onClick={() => pay("refund")}>Refund</button>}
           </div>
         </div>)}
 
@@ -168,7 +211,28 @@ export function BillModal({ api, stayId, onClose, onChanged }: { api: DataApi; s
           <div className="field"><button className="btn sec" disabled={busy || !newOut || newOut === f.check_out} onClick={saveOut}>Change date</button></div>
         </div>)}
 
-      {f.invoice && <div style={{ margin: "12px 0" }}><InvoiceView inv={f.invoice} /></div>}
+      {f.invoice && <div style={{ margin: "12px 0" }}><InvoiceView inv={f.invoice} />
+        {notes.map((n) => <CreditNoteView key={n.id} n={n} />)}
+        {notes.length > 0 && <p className="sm mute">A credit note does not return money by itself. Use the Refund box above to pay the guest back, up to {money(refundable)}.</p>}
+        {canCredit && !cnOpen && <div style={{ marginTop: 10 }}><button className="btn sec sm" disabled={busy} onClick={startCredit}>Issue a credit note</button></div>}
+        {cnOpen && f.invoice && (
+          <div className="note" style={{ marginTop: 10 }}>
+            <b>Credit note against {f.invoice.invoice_no}</b>
+            <p className="sm mute" style={{ margin: "4px 0 8px" }}>Tick the lines to credit and change the amount (before GST) if it is only part. A credit note cannot be edited or deleted afterwards. Only the owner or a manager can issue one.</p>
+            {f.invoice.lines.map((l, i) => left(i) > 0 && (
+              <div key={i} style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6 }}>
+                <input type="checkbox" id={`cn-${i}`} checked={!!cnPick[i]?.on} onChange={(e) => setCnPick({ ...cnPick, [i]: { ...cnPick[i], on: e.target.checked } })} />
+                <label htmlFor={`cn-${i}`} style={{ flex: 1 }}>{l.description} <span className="sm mute">(up to {money(left(i))}, GST {l.gst_rate}%)</span></label>
+                <input aria-label={`Amount to credit for ${l.description}`} type="number" min={0} max={left(i)} style={{ width: 110 }} value={cnPick[i]?.amount ?? ""} onChange={(e) => setCnPick({ ...cnPick, [i]: { ...cnPick[i], amount: e.target.value } })} />
+              </div>))}
+            <label className="f" htmlFor="cn-why">Why is this credit note being issued?</label>
+            <input id="cn-why" value={cnReason} onChange={(e) => setCnReason(e.target.value)} />
+            <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+              <button className="btn red sm" disabled={busy || !cnReason.trim() || !Object.values(cnPick).some((v) => v.on && Number(v.amount) > 0)} onClick={issueCredit}>Issue credit note</button>
+              <button className="btn sec sm" onClick={() => setCnOpen(false)}>Cancel</button>
+            </div>
+          </div>)}
+      </div>}
       <div className="err" role="alert">{error}</div>
       <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", flexWrap: "wrap" }}>
         {f.invoice && <button className="btn sec" onClick={() => window.print()}>{f.invoice.provisional ? "Print provisional bill" : "Print invoice"}</button>}
@@ -204,6 +268,37 @@ export function BillingPage({ api, onChanged }: { api: DataApi; onChanged?: () =
               <button className="btn sm" onClick={() => setBill(r.stay_id!)}>Open bill</button>
             </div>);
         })}
+      </div>
+      {bill && <BillModal api={api} stayId={bill} onClose={() => { setBill(null); load(); }} onChanged={() => { load(); onChanged?.(); }} />}
+    </>
+  );
+}
+
+// Stage 1.12: find an issued GST invoice (also after the guest has left) to see its bill or issue a credit note.
+export function InvoicesPage({ api, onChanged }: { api: DataApi; onChanged?: () => void }) {
+  const [rows, setRows] = useState<InvoiceListRow[] | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [q, setQ] = useState("");
+  const [bill, setBill] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    try { setRows(await api.listInvoices(200)); setLoadError(""); } catch (e) { setLoadError((e as Error).message); }
+  }, [api]);
+  useEffect(() => { load(); }, [load]);
+  if (loadError) return <div className="banner" role="alert">{loadError} <button className="btn sm sec" onClick={load}>Try again</button></div>;
+  if (!rows) return <p className="mute">Loading…</p>;
+  const shown = rows.filter((r) => !q.trim() || (r.invoice_no + " " + r.customer_name + " " + r.room).toLowerCase().includes(q.trim().toLowerCase()));
+  return (
+    <>
+      <div className="top"><div><h1>Invoices and credit notes</h1><p className="mute">Find a GST invoice to look at it, print it, or issue a credit note against it. Only the owner or a manager can issue a credit note.</p></div></div>
+      <input aria-label="Search invoices" placeholder="Search by invoice number, guest or room" style={{ maxWidth: 380, marginBottom: 12 }} value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="card">
+        {shown.length === 0 && <p className="mute">{rows.length === 0 ? "No GST invoice has been issued yet." : "Nothing matches."}</p>}
+        {shown.map((r) => (
+          <div className="arr" key={r.folio_id}>
+            <div><b>{r.invoice_no}</b> · {r.customer_name}{r.room ? ` · room ${r.room}` : ""}
+              <div className="sm mute">{when(r.issued_at)} · {money(r.total)}{r.credited > 0 ? ` · credited ${money(r.credited)}` : ""}</div></div>
+            <button className="btn sm sec" disabled={!r.stay_id} onClick={() => setBill(r.stay_id)}>Open</button>
+          </div>))}
       </div>
       {bill && <BillModal api={api} stayId={bill} onClose={() => { setBill(null); load(); }} onChanged={() => { load(); onChanged?.(); }} />}
     </>

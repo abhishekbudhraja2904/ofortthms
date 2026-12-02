@@ -19,6 +19,9 @@ const withTask = async () => {
   const [room] = await api.availableRooms(type.id, TODAY, addDays(TODAY, 1));
   const id = await api.createReservation({ room_type_id: type.id, room_id: room.room_id, guest: { name: "G" , phone: "9000000001" }, check_in: TODAY, check_out: addDays(TODAY, 1), nightly_rate: 3000 });
   const stay = await api.checkIn({ reservation_id: id });
+  const f = await api.getFolio(stay);
+  await api.recordPayment({ folio_id: f.folio_id, mode: "cash", amount: f.total });
+  await api.issueInvoice(f.folio_id);
   await api.checkOut(stay);
   const task = (await api.listHousekeeping()).find((x) => x.status === "todo")!;
   return { api, task };

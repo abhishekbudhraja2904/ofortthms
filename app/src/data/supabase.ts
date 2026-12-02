@@ -8,7 +8,7 @@ import { addDays, todayIn } from "../domain/availability.ts";
 import { buildReport, istDay } from "../domain/report.ts";
 import type { ReportData } from "../domain/report.ts";
 import type {
-  BoardRoom, CardRow, CheckInInput, ChargeRow, Day, FolioInfo, FreeRoom, InvoiceRow, NewCard, NewCharge, NewPayment, PaymentRow, StayInfo, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, HkTask, HkStaff, NewRooms, DayClose, ExportData, NewDayClose,
+  BoardRoom, CardRow, CheckInInput, ChargeRow, Day, FolioInfo, FreeRoom, InvoiceRow, NewCard, NewCharge, NewPayment, PaymentRow, StayInfo, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, HkTask, HkStaff, CreditNote, NewCreditNote, InvoiceListRow, NewRooms, DayClose, ExportData, NewDayClose,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
 } from "../domain/types.ts";
 
@@ -200,6 +200,24 @@ export function createSupabaseApi(sb: any): DataApi {
     },
 
     async hkStart(taskId) { await run(sb.rpc("hk_start", { p_task: taskId })); },
+    async listInvoices(limit = 100): Promise<InvoiceListRow[]> {
+      const rows = await run<any[]>(sb.from("invoices")
+        .select("id,invoice_no,issued_at,customer_name,total,folio_id,folios(stay_id,stays(rooms(number))),credit_notes(total)")
+        .order("issued_at", { ascending: false }).limit(limit));
+      return rows.map((r) => ({ stay_id: r.folios?.stay_id ?? "", folio_id: r.folio_id, invoice_no: r.invoice_no, issued_at: r.issued_at, customer_name: r.customer_name,
+        room: r.folios?.stays?.rooms?.number ?? "", total: Number(r.total), credited: (r.credit_notes ?? []).reduce((a: number, c: any) => a + Number(c.total), 0) }));
+    },
+    async listCreditNotes(folioId: string): Promise<CreditNote[]> {
+      const inv = await run<any[]>(sb.from("invoices").select("id,invoice_no").eq("folio_id", folioId));
+      if (!inv.length) return [];
+      const rows = await run<any[]>(sb.from("credit_notes")
+        .select("id,note_no,issued_at,reason,lines,taxable,cgst,sgst,total").eq("invoice_id", inv[0].id).order("number"));
+      return rows.map((r) => ({ id: r.id, note_no: r.note_no, invoice_no: inv[0].invoice_no, issued_at: r.issued_at, reason: r.reason,
+        lines: r.lines ?? [], taxable: Number(r.taxable), cgst: Number(r.cgst), sgst: Number(r.sgst), total: Number(r.total) }));
+    },
+    async issueCreditNote(input: NewCreditNote): Promise<string> {
+      return await run<string>(sb.rpc("issue_credit_note", { p: input }));
+    },
     async listHousekeepers(): Promise<HkStaff[]> {
       const rows = await run<any[]>(sb.from("hotel_members").select("user_id,display_name,role"));
       return rows.filter((r) => r.role !== "accountant").map((r) => ({ id: r.user_id, name: r.display_name, role: r.role }))

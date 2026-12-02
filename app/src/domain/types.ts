@@ -186,6 +186,25 @@ export interface InvoiceRow {
   provisional?: boolean;
 }
 
+/** One issued GST invoice, for finding a bill again after the guest has left. */
+export interface InvoiceListRow { stay_id: string; folio_id: string; invoice_no: string; issued_at: string; customer_name: string; room: string; total: number; credited: number }
+export interface CreditNoteLine { line: number; description: string; amount: number; gst_rate: number; tax: number }
+/** Reduces an issued GST invoice. Never edits it. Has its own numbers (CN series). */
+export interface CreditNote {
+  id: string;
+  note_no: string;
+  invoice_no: string;
+  issued_at: string;
+  reason: string;
+  lines: CreditNoteLine[];
+  taxable: number;
+  cgst: number;
+  sgst: number;
+  total: number;
+}
+/** items: invoice line positions (from 0) with an optional amount before tax. No items = credit everything that is left. */
+export interface NewCreditNote { folio_id: string; reason: string; items?: Array<{ line: number; amount?: number }> }
+
 export interface FolioInfo {
   folio_id: string;
   stay_id: string;

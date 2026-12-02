@@ -36,7 +36,7 @@ Not tested against live Supabase: close_day / reopen_day / export views over the
 ## Next
 - Confirm with an accountant that provisional bill then later GST invoice is acceptable.
 - Real Windows key-card helper (.NET 8, 32-bit DLL): needs answers from the lock maker (docs/lock-sdk-notes.md).
-- Not built: credit notes, assigning housekeeping tasks to people, opening float / petty cash in the day-close cash count.
+- Built 2 Dec 2026 (see docs/stage-1-10-to-1-12.md): credit notes, assigning housekeeping tasks to people, opening float / petty cash in day close. Migrations 0010 to 0012 must be run before the app is merged to main.
 - Later, decide with OFORT first: online payments. eZee has a booking engine with payment gateways; our HMS has none, so staff enter UPI/card/online payments by hand. Would need a public booking page, a gateway (e.g. Razorpay) and automatic recording on the bill.
 
 ## Pricing and build order (decided 1 Dec, from the user's eZee price screenshots; verify on eZee's own page)

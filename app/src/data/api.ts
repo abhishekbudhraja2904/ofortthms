@@ -3,7 +3,7 @@
 //   SupabaseDataApi (supabase.ts) the real thing, a thin layer over the functions in supabase/migrations
 import type { ReportData } from "../domain/report.ts";
 import type {
-  BoardRoom, CheckInInput, Day, DayClose, ExportData, FolioInfo, NewDayClose, FreeRoom, NewCharge, NewPayment, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, NewCard, StayInfo, HkTask, HkStaff, NewRooms,
+  BoardRoom, CheckInInput, Day, DayClose, ExportData, FolioInfo, NewDayClose, FreeRoom, NewCharge, NewPayment, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, NewCard, StayInfo, HkTask, HkStaff, NewRooms, CreditNote, NewCreditNote, InvoiceListRow,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
 } from "../domain/types.ts";
 
@@ -71,6 +71,12 @@ export interface DataApi {
   /** Open tasks, plus those finished in the last 24 hours. No guest names. */
   listHousekeeping(): Promise<HkTask[]>;
   hkStart(taskId: string): Promise<void>;
+  // ───── Stage 1.12: credit notes (issue: owner and manager) ─────
+  /** Recent GST invoices (newest first), with how much has been credited on each. */
+  listInvoices(limit?: number): Promise<InvoiceListRow[]>;
+  listCreditNotes(folioId: string): Promise<CreditNote[]>;
+  /** Returns the credit note number. */
+  issueCreditNote(input: NewCreditNote): Promise<string>;
   /** Staff who can be given cleaning (everyone except accountants). */
   listHousekeepers(): Promise<HkStaff[]>;
   /** Give a task to a staff member, or pass null to take it back. Owner, manager and front desk only. */

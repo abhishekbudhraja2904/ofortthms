@@ -3,7 +3,7 @@ import type { AuthApi, DataApi } from "../data/api.ts";
 import type { Hotel } from "../domain/types.ts";
 import type { LockProvider } from "../../../lock/types.ts";
 import { FrontDesk } from "./FrontDesk.tsx";
-import { BillingPage } from "./Billing.tsx";
+import { BillingPage, InvoicesPage } from "./Billing.tsx";
 import { HousekeepingPage } from "./Housekeeping.tsx";
 import { ReportsPage } from "./Reports.tsx";
 import { DayClosePage } from "./DayClose.tsx";
@@ -17,7 +17,7 @@ import { OfflineBar, useOfflineStatus } from "./OfflineBar.tsx";
 import type { OfflineControl } from "../data/offline.ts";
 import { Wizard } from "./Wizard.tsx";
 
-type Page = "desk" | "reservations" | "keys" | "billing" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids";
+type Page = "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids";
 
 export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: AuthApi; lock?: LockProvider; offline?: OfflineControl; demo?: { down: boolean; toggle: () => void } }) {
   const [staff, setStaff] = useState("Front desk");
@@ -58,6 +58,7 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
             <button className={page === "reservations" ? "on" : ""} onClick={() => goRes()}>Reservations</button>
             <button className={page === "keys" ? "on" : ""} onClick={() => setPage("keys")}>Check-in and keys</button>
             <button className={page === "billing" ? "on" : ""} onClick={() => setPage("billing")}>Billing</button>
+            <button className={page === "invoices" ? "on" : ""} onClick={() => setPage("invoices")}>Invoices</button>
             <button className={page === "housekeeping" ? "on" : ""} onClick={() => setPage("housekeeping")}>Housekeeping</button>
             <button className={page === "rooms" ? "on" : ""} onClick={() => setPage("rooms")}>Rooms and floors</button>
             <button className={page === "reports" ? "on" : ""} onClick={() => setPage("reports")}>Reports</button>
@@ -71,6 +72,7 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
           <OfflineBar control={offline} demo={demo} />
           {page === "desk" && <FrontDesk api={api} lock={lock} staff={staff} goReservations={goRes} />}
           {page === "billing" && <BillingPage api={api} />}
+          {page === "invoices" && <InvoicesPage api={api} />}
           {page === "housekeeping" && <HousekeepingPage api={api} />}
           {page === "rooms" && <RoomsPage api={api} />}
           {page === "reports" && <ReportsPage api={api} />}
