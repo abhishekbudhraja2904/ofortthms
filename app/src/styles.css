@@ -198,3 +198,5 @@ html[data-theme=dark]{color-scheme:dark;--navy:#0B1426;--navy2:#1C2D52;--blue:#8
 [data-theme=dark] [style*="background: rgb(255, 255, 255)"]{background:#16264A!important}
 [data-theme=dark] [style*="border-top: 1px solid"]{border-top-color:#2A3D66!important}
 [data-theme=dark] [style*="color: rgb(138, 90, 0)"]{color:#F5C86A!important}
+[data-theme=dark] .btn.red{color:var(--red);border-color:var(--red)}
+[data-theme=dark] .btn.sec{border-color:var(--blue)}
