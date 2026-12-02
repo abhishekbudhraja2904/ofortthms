@@ -16,11 +16,8 @@ const when = (iso: string) =>
 /** Finds the in-house stay a guest card belongs to, by the card ID the encoder reads. */
 async function findStay(api: DataApi, cardId: string): Promise<StayInfo | null> {
   const board = await api.listRoomBoard();
-  for (const r of board) {
-    if (!r.stay_id) continue;
-    const st = await api.getStay(r.stay_id);
-    if (st.cards.some((c) => c.card_id === cardId)) return st;
-  }
+  const stays = await Promise.all(board.filter((r) => r.stay_id).map((r) => api.getStay(r.stay_id!)));
+  for (const st of stays) if (st.cards.some((c) => c.card_id === cardId)) return st;
   return null;
 }
 
