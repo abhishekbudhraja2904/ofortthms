@@ -52,12 +52,13 @@ export function ReportsPage({ api }: { api: DataApi }) {
   const [trend, setTrend] = useState<{ label: string; value: number }[] | null>(null);
   useEffect(() => {
     let dead = false;
-    const days: Day[] = [];
     let start = from;
     if (from === to) start = addDays(to, -6);
-    for (let d = start; d <= to && days.length < 31; d = addDays(d, 1)) days.push(d);
-    Promise.all(days.map((d) => api.getReport(d, d).then((r) => ({ label: d.slice(8) + "/" + d.slice(5, 7), value: Math.max(0, r.collected.net) }))))
-      .then((x) => { if (!dead) setTrend(x); }).catch(() => { if (!dead) setTrend(null); });
+    if (start < addDays(to, -30)) start = addDays(to, -30);
+    // One request for the whole run of days, not one per day.
+    api.getReport(start, to)
+      .then((r) => { if (!dead) setTrend(r.daily.map((x) => ({ label: x.day.slice(8) + "/" + x.day.slice(5, 7), value: Math.max(0, x.net) }))); })
+      .catch(() => { if (!dead) setTrend(null); });
     return () => { dead = true; };
   }, [api, from, to]);
 

@@ -1,6 +1,7 @@
 // Stage 1.6: the numbers on the Reports page. One pure function, used by both data layers,
 // so the in-browser demo and the real database always add up the same way.
 import type { BoardRoom, Day, PaymentMode } from "./types.ts";
+import { addDays } from "./availability.ts";
 
 export interface ReportRaw {
   from: Day;
@@ -17,6 +18,8 @@ export interface ReportRaw {
 }
 
 export interface ReportData {
+  /** Net money collected on each day from..to (at most 62 days). */
+  daily: { day: Day; net: number }[];
   from: Day;
   to: Day;
   now: {
@@ -64,8 +67,13 @@ export function buildReport(raw: ReportRaw, today: Day): ReportData {
 
   const dues = raw.dues.filter((d) => d.balance > 0).sort((a, b) => a.room_number.localeCompare(b.room_number));
 
+  const byDay = new Map<string, number>();
+  for (const p of pays) byDay.set(p.day, r2((byDay.get(p.day) ?? 0) + (p.kind === "payment" ? p.amount : -p.amount)));
+  const daily: { day: Day; net: number }[] = [];
+  for (let d = from; d <= to && daily.length < 62; d = addDays(d, 1)) daily.push({ day: d, net: byDay.get(d) ?? 0 });
+
   return {
-    from, to,
+    from, to, daily,
     now: {
       total_rooms: raw.board.length, in_house: inHouse, ready: count("ready") + count("arriving"), cleaning: count("cleaning"), out_of_order: count("out_of_order"),
       occupancy_pct: inService > 0 ? Math.round((inHouse / inService) * 100) : 0,
