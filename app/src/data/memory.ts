@@ -407,6 +407,11 @@ export class MemoryDataApi implements DataApi {
     return card.id;
   }
 
+  async voidCard(cardRowId: string, reason: string): Promise<void> {
+    const c = this.cards.find((x) => x.id === cardRowId);
+    if (c && c.status === "active") { c.status = "cancelled"; c.cancel_reason = reason.trim() || "Card erased"; }
+  }
+
   async setRoomLockNo(roomId: string, lockNo: string | null) {
     const room = this.rooms.find((r) => r.id === roomId);
     if (!room) throw new DataError("NOT_FOUND", "No such room.");

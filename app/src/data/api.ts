@@ -50,6 +50,8 @@ export interface DataApi {
   rekeyStay(stayId: string, dai?: number): Promise<number>;
   /** Records a card the encoder has written and verified. Older keys with a different dai are marked superseded. */
   recordCard(card: NewCard): Promise<string>;
+  /** Marks a key card (by its row id) as no longer in use, for example because the card was erased. Our record only. */
+  voidCard(cardRowId: string, reason: string): Promise<void>;
   /** Manager sets the 8-digit lock number once per room. Pass null to clear. */
   setRoomLockNo(roomId: string, lockNo: string | null): Promise<void>;
 

@@ -132,6 +132,10 @@ export function createSupabaseApi(sb: any): DataApi {
       return run<string>(sb.rpc("register_card", { p: card }));
     },
 
+    async voidCard(cardRowId, reason) {
+      await run(sb.from("key_cards").update({ status: "cancelled", cancelled_at: new Date().toISOString(), cancel_reason: reason.trim() || "Card erased" }).eq("id", cardRowId).eq("status", "active"));
+    },
+
     async setRoomLockNo(roomId, lockNo) {
       await run(sb.from("rooms").update({ lock_no: lockNo }).eq("id", roomId));
     },

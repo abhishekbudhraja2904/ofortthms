@@ -51,8 +51,16 @@ export function CardDeskPage({ api, lock, goBilling }: { api: DataApi; lock?: Lo
   const erase = () => run(async () => {
     const r = await lock!.eraseCard();
     toast("Card erased");
+    // The card is blank now, so close our record of it too. If that fails the card is still blank; say so.
+    let note = "";
+    try {
+      for (const c of stay?.cards ?? []) if (c.card_id === r.encoderCardId && c.status === "active") await api.voidCard(c.id, "Card erased");
+      if (info && info.kind !== "guest" && info.kind !== "blank") {
+        for (const sc of await api.listStaffCards()) if (sc.card_id === r.encoderCardId && sc.status === "active") await api.setStaffCardStatus(sc.id, "returned", "Card erased");
+      }
+    } catch (e) { note = ` The card is blank, but the HMS record could not be updated (${(e as Error).message}). Update it from the stay's page.`; }
     setInfo(null); setStay(undefined);
-    setDone(`Card ${r.encoderCardId} is blank again. Doors that already know this card may still open for it until a newer card is used there.`);
+    setDone(`Card ${r.encoderCardId} is blank again. Doors that already know this card may still open for it until a newer card is used there.` + note);
   });
 
   const title = mode === "checkout" ? "CK-Out with Card" : mode === "info" ? "Card Information" : "Card Erase";
