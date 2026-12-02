@@ -4,7 +4,7 @@
 import { addDays, isActive, nightsBetween, roomIsFree, todayIn } from "../domain/availability.ts";
 import type {
   BoardRoom, BoardStatus, CardRow, ChargeRow, CheckInInput, Day, FolioInfo, FreeRoom, InvoiceRow, NewCharge, NewPayment, PaymentRow, Hotel, NewCard, NewReservation, StayInfo, ReservationFilter, ReservationRow,
-  ReservationSource, ReservationStatus, RoomType, HkTask, HkStatus, NewRooms, DayClose, NewDayClose, ExportData,
+  ReservationSource, ReservationStatus, RoomType, HkTask, HkStaff, HkStatus, NewRooms, DayClose, NewDayClose, ExportData,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
 } from "../domain/types.ts";
 import { roomNumber } from "../domain/setup.ts";
@@ -29,7 +29,7 @@ export interface ResRec {
   notes: string | null; seq: number;
 }
 
-export interface HkRec { id: string; roomId: string; status: HkStatus; note: string | null; createdAt: string; doneAt: string | null }
+export interface HkRec { id: string; roomId: string; status: HkStatus; note: string | null; createdAt: string; doneAt: string | null; assignedTo?: string | null; doneBy?: string | null }
 
 /** Everything the in-browser data holds, as plain data. Used to keep an offline copy of the hotel. */
 export interface MemoryState {
@@ -38,7 +38,7 @@ export interface MemoryState {
   cards: CardRec[]; folios: FolioRec[]; hk: HkRec[]; tax: { thr: number; low: number; high: number; other: number };
   prefix: string; invoiceCounters: Array<[string, number]>; seq: number; n: number; provCounter: number;
   closes?: DayClose[];
-  staffCards?: StaffCard[]; idRetentionDays?: number;
+  staffCards?: StaffCard[]; idRetentionDays?: number; staff?: HkStaff[];
 }
 
 export interface MemoryOptions {
@@ -73,6 +73,7 @@ export class MemoryDataApi implements DataApi {
   private provCounter = 0;
   private closes: DayClose[] = [];
   private staffCards: StaffCard[] = [];
+  private staff: HkStaff[] = [];
   private idRetentionDays = 180;
   private tax = { thr: 7500, low: 5, high: 18, other: 18 };
   private prefix = "INV";
@@ -94,7 +95,7 @@ export class MemoryDataApi implements DataApi {
       v: 1, hotel: this.hotel, types: this.types, rooms: this.rooms, guests: this.guests, res: this.res, stays: this.stays,
       cards: this.cards, folios: this.folios, hk: this.hk, tax: this.tax, prefix: this.prefix,
       invoiceCounters: [...this.invoiceCounters.entries()], seq: this.seq, n: this.n, provCounter: this.provCounter, closes: this.closes,
-      staffCards: this.staffCards, idRetentionDays: this.idRetentionDays,
+      staffCards: this.staffCards, idRetentionDays: this.idRetentionDays, staff: this.staff,
     }));
   }
 
@@ -104,7 +105,7 @@ export class MemoryDataApi implements DataApi {
     this.hotel = c.hotel; this.types = c.types; this.rooms = c.rooms; this.guests = c.guests; this.res = c.res; this.stays = c.stays;
     this.cards = c.cards; this.folios = c.folios; this.hk = c.hk; this.tax = c.tax; this.prefix = c.prefix;
     this.invoiceCounters = new Map(c.invoiceCounters); this.seq = c.seq; this.n = c.n; this.provCounter = c.provCounter ?? 0; this.closes = c.closes ?? [];
-    this.staffCards = c.staffCards ?? []; this.idRetentionDays = c.idRetentionDays ?? 180;
+    this.staffCards = c.staffCards ?? []; this.idRetentionDays = c.idRetentionDays ?? 180; this.staff = c.staff ?? [];
   }
 
   hasHotel(): boolean { return !!this.hotel; }
@@ -148,6 +149,7 @@ export class MemoryDataApi implements DataApi {
       id: this.id("hotel"), name, city: p.hotel.city ?? null,
       checkin_time: p.hotel.checkin ?? "14:00", checkout_time: p.hotel.checkout ?? "12:00",
     };
+    this.staff = [{ id: this.id("staff"), name: String(p.owner_name || "Owner"), role: "owner" }];
     if (this.seed) this.seedDemo();
     return this.hotel.id;
   }
@@ -590,7 +592,9 @@ export class MemoryDataApi implements DataApi {
       .map((t) => {
         const room = this.rooms.find((r) => r.id === t.roomId)!;
         const type = this.types.find((x) => x.id === room.typeId)!;
-        return { id: t.id, room_id: room.id, room_number: room.number, floor: room.floor, type_name: type.name, status: t.status, note: t.note, created_at: t.createdAt, done_at: t.doneAt };
+        const nm = (id?: string | null) => (id ? this.staff.find((s) => s.id === id)?.name ?? null : null);
+        return { id: t.id, room_id: room.id, room_number: room.number, floor: room.floor, type_name: type.name, status: t.status, note: t.note, created_at: t.createdAt, done_at: t.doneAt,
+          assigned_to: t.assignedTo ?? null, assigned_name: nm(t.assignedTo), done_by_name: nm(t.doneBy) };
       })
       .sort((a, b) => a.room_number.localeCompare(b.room_number));
   }
@@ -601,10 +605,29 @@ export class MemoryDataApi implements DataApi {
     if (t.status === "todo") t.status = "in_progress";
   }
 
+  async listHousekeepers(): Promise<HkStaff[]> {
+    this.needHotel();
+    return JSON.parse(JSON.stringify(this.staff.filter((s) => s.role !== "accountant")));
+  }
+
+  /** For tests and demos: a staff member who can be given cleaning work. */
+  addStaffMember(name: string, role = "housekeeping"): string {
+    const id = this.id("staff"); this.staff.push({ id, name, role }); return id;
+  }
+
+  async hkAssign(taskId: string, userId: string | null) {
+    this.needHotel();
+    const t = this.hk.find((x) => x.id === taskId);
+    if (!t) throw new DataError("NOT_FOUND", "task not found");
+    if (t.status === "done") throw new DataError("INVALID", "this room is already cleaned");
+    if (userId !== null && !this.staff.some((s) => s.id === userId && s.role !== "accountant")) throw new DataError("INVALID", "that person cannot be given cleaning work");
+    t.assignedTo = userId;
+  }
+
   async hkFinish(taskId: string) {
     const t = this.hk.find((x) => x.id === taskId);
     if (!t) throw new DataError("NOT_FOUND", "task not found");
-    if (t.status !== "done") { t.status = "done"; t.doneAt = new Date().toISOString(); }
+    if (t.status !== "done") { t.status = "done"; t.doneAt = new Date().toISOString(); t.doneBy = this.staff[0]?.id ?? null; /* in-browser copy: the person here is the owner */ }
     this.rooms.find((r) => r.id === t.roomId)!.dirty = false;
   }
 
@@ -677,8 +700,11 @@ export class MemoryDataApi implements DataApi {
     if (input.counted_cash === undefined || input.counted_cash === null || Number.isNaN(Number(input.counted_cash)))
       throw new DataError("INVALID", "counted_cash is required (enter 0 if no cash was handled)");
     if (Number(input.counted_cash) < 0) throw new DataError("INVALID", "counted_cash must be 0 or more");
+    const opening = Number(input.opening_float ?? 0), petty = Number(input.petty_cash ?? 0);
+    if (Number.isNaN(opening) || opening < 0) throw new DataError("INVALID", "opening_float must be 0 or more");
+    if (Number.isNaN(petty) || petty < 0) throw new DataError("INVALID", "petty_cash must be 0 or more");
     const rep = await this.getReport(d, d);
-    const expected = rep.collected.by_mode.find((m) => m.mode === "cash")?.amount ?? 0;
+    const expected = this.r2(opening - petty + (rep.collected.by_mode.find((m) => m.mode === "cash")?.amount ?? 0));
     const counted = Number(input.counted_cash);
     const close: DayClose = {
       business_date: d, closed_at: new Date().toISOString(),
@@ -686,6 +712,7 @@ export class MemoryDataApi implements DataApi {
         by_mode: rep.collected.by_mode, received: rep.collected.received, refunded: rep.collected.refunded, net: rep.collected.net,
         sales: rep.sales.by_category, sales_taxable: rep.sales.taxable,
         invoices: { count: rep.invoices.count, taxable: rep.invoices.taxable, cgst: rep.invoices.cgst, sgst: rep.invoices.sgst, igst: rep.invoices.igst, total: rep.invoices.total },
+        opening_float: opening, petty_cash: petty,
         expected_cash: expected, counted_cash: counted, difference: this.r2(counted - expected), dues_at_close: rep.dues.total,
         note: input.note?.trim() || null,
       },

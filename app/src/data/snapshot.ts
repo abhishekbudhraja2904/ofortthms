@@ -25,14 +25,15 @@ export async function fetchSnapshot(sb: any): Promise<MemoryState> {
   const h = hs[0];
   if (!h) throw new DataError("NOT_FOUND", "No hotel yet.");
 
-  const [types, roomRows, resRows, stayRows, hkRows] = await Promise.all([
+  const [types, roomRows, resRows, stayRows, hkRows, memberRows] = await Promise.all([
     rows<any>(sb.from("room_types").select("id,name,base_rate").order("sort")),
     rows<any>(sb.from("rooms").select("id,number,floor,room_type_id,out_of_order,hk_status,lock_no,last_dai")),
     rows<any>(sb.from("reservation_list").select("*").in("status", ["booked", "checked_in"])),
     rows<any>(sb.from("stays").select("id,reservation_id,room_id,dai,checked_in_at,expected_out_at,client_ref").eq("status", "in_house")),
     rows<any>(sb.from("housekeeping_tasks")
-      .select("id,room_id,status,note,created_at,done_at")
+      .select("id,room_id,status,note,created_at,done_at,assigned_to,done_by")
       .or(`status.in.(todo,in_progress),and(status.eq.done,done_at.gte.${new Date(Date.now() - 24 * 3600 * 1000).toISOString()})`)),
+    rows<any>(sb.from("hotel_members").select("user_id,display_name,role")),
   ]);
 
   const stayIds = stayRows.map((s) => s.id);
@@ -91,6 +92,7 @@ export async function fetchSnapshot(sb: any): Promise<MemoryState> {
 
   const hk: HkRec[] = hkRows.filter((t) => t.status !== "cancelled").map((t) => ({
     id: t.id, roomId: t.room_id, status: t.status, note: t.note ?? null, createdAt: t.created_at, doneAt: t.done_at ?? null,
+    assignedTo: t.assigned_to ?? null, doneBy: t.done_by ?? null,
   }));
 
   const rooms: RoomRec[] = roomRows.map((r) => ({
@@ -108,5 +110,6 @@ export async function fetchSnapshot(sb: any): Promise<MemoryState> {
       high: num(rules.room_slab?.rate_above), other: num(rules.other_services),
     },
     prefix: h.invoice_prefix || "INV", invoiceCounters: [], seq, n: 0, provCounter: 0,
+    staff: memberRows.map((m) => ({ id: m.user_id, name: m.display_name, role: m.role })),
   };
 }

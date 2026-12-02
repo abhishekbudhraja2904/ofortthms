@@ -43,6 +43,23 @@ await t("closing a day stores the figures and the cash difference", async () => 
   assert.equal((await api.listDayCloses())[0].business_date, TODAY);
 });
 
+await t("opening float and petty cash change the cash the system expects", async () => {
+  const api = await fresh();
+  const { folio } = await stayWithPayments(api);
+  await api.recordPayment({ folio_id: folio, mode: "cash", amount: 2000 });
+  const c = await api.closeDay({ business_date: TODAY, counted_cash: 6700, opening_float: 5000, petty_cash: 300 });
+  assert.equal(c.summary.expected_cash, 6700);
+  assert.equal(c.summary.difference, 0);
+  assert.equal(c.summary.opening_float, 5000);
+  assert.equal(c.summary.petty_cash, 300);
+});
+
+await t("float and petty cash cannot be negative", async () => {
+  const api = await fresh();
+  await assert.rejects(() => api.closeDay({ business_date: TODAY, counted_cash: 0, opening_float: -1 }), /opening_float/);
+  await assert.rejects(() => api.closeDay({ business_date: TODAY, counted_cash: 0, petty_cash: -1 }), /petty_cash/);
+});
+
 await t("close refusals: twice, future, missing or negative cash", async () => {
   const api = await fresh();
   await assert.rejects(() => api.closeDay({ business_date: addDays(TODAY, 1), counted_cash: 0 }), /not started/);

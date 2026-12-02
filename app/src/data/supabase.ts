@@ -8,7 +8,7 @@ import { addDays, todayIn } from "../domain/availability.ts";
 import { buildReport, istDay } from "../domain/report.ts";
 import type { ReportData } from "../domain/report.ts";
 import type {
-  BoardRoom, CardRow, CheckInInput, ChargeRow, Day, FolioInfo, FreeRoom, InvoiceRow, NewCard, NewCharge, NewPayment, PaymentRow, StayInfo, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, HkTask, NewRooms, DayClose, ExportData, NewDayClose,
+  BoardRoom, CardRow, CheckInInput, ChargeRow, Day, FolioInfo, FreeRoom, InvoiceRow, NewCard, NewCharge, NewPayment, PaymentRow, StayInfo, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, HkTask, HkStaff, NewRooms, DayClose, ExportData, NewDayClose,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
 } from "../domain/types.ts";
 
@@ -183,18 +183,29 @@ export function createSupabaseApi(sb: any): DataApi {
     // ───── Stage 1.5 ─────
     async listHousekeeping(): Promise<HkTask[]> {
       const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-      const rows = await run<any[]>(sb.from("housekeeping_tasks")
-        .select("id,room_id,status,note,created_at,done_at,rooms(number,floor,room_types(name))")
-        .or(`status.in.(todo,in_progress),and(status.eq.done,done_at.gte.${since})`));
+      const [rows, people] = await Promise.all([
+        run<any[]>(sb.from("housekeeping_tasks")
+          .select("id,room_id,status,note,created_at,done_at,assigned_to,done_by,rooms(number,floor,room_types(name))")
+          .or(`status.in.(todo,in_progress),and(status.eq.done,done_at.gte.${since})`)),
+        run<any[]>(sb.from("hotel_members").select("user_id,display_name")),
+      ]);
+      const nameOf = (id?: string | null) => (id ? people.find((p) => p.user_id === id)?.display_name ?? null : null);
       return rows
         .map((r) => ({
           id: r.id, room_id: r.room_id, room_number: r.rooms?.number ?? "", floor: Number(r.rooms?.floor ?? 0),
           type_name: r.rooms?.room_types?.name ?? "", status: r.status, note: r.note, created_at: r.created_at, done_at: r.done_at,
+          assigned_to: r.assigned_to ?? null, assigned_name: nameOf(r.assigned_to), done_by_name: nameOf(r.done_by),
         }))
         .sort((a, b) => a.room_number.localeCompare(b.room_number));
     },
 
     async hkStart(taskId) { await run(sb.rpc("hk_start", { p_task: taskId })); },
+    async listHousekeepers(): Promise<HkStaff[]> {
+      const rows = await run<any[]>(sb.from("hotel_members").select("user_id,display_name,role"));
+      return rows.filter((r) => r.role !== "accountant").map((r) => ({ id: r.user_id, name: r.display_name, role: r.role }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    },
+    async hkAssign(taskId, userId) { await run(sb.rpc("hk_assign", { p_task: taskId, p_user: userId })); },
     async hkFinish(taskId) { await run(sb.rpc("hk_finish", { p_task: taskId })); },
 
     async addRooms(input: NewRooms): Promise<string[]> {

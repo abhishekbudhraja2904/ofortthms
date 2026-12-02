@@ -12,7 +12,7 @@
 //    the PC reconnects, so invoice numbers stay in sequence. The list of provisional-to-real numbers is kept.
 import type { ReportData } from "../domain/report.ts";
 import type {
-  BoardRoom, CheckInInput, Day, FolioInfo, FreeRoom, Hotel, HkTask, NewCard, NewCharge, NewPayment, NewReservation, NewRooms,
+  BoardRoom, CheckInInput, Day, FolioInfo, FreeRoom, Hotel, HkTask, HkStaff, NewCard, NewCharge, NewPayment, NewReservation, NewRooms,
   ReservationFilter, ReservationRow, RoomType, StayInfo, DayClose, ExportData, NewDayClose,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
 } from "../domain/types.ts";
@@ -511,6 +511,8 @@ export class OfflineApi implements DataApi, OfflineControl {
   checkOut(stayId: string): Promise<void> { return this.write("checkOut", [stayId]); }
   changeCheckout(stayId: string, newCheckOut: Day): Promise<void> { return this.write("changeCheckout", [stayId, newCheckOut]); }
   hkStart(taskId: string): Promise<void> { return this.write("hkStart", [taskId]); }
+  listHousekeepers(): Promise<HkStaff[]> { return this.needsInternet("listHousekeepers", "The staff list", []); }
+  hkAssign(taskId: string, userId: string | null): Promise<void> { return this.needsInternet("hkAssign", "Giving a task to someone", [taskId, userId]); }
   hkFinish(taskId: string): Promise<void> { return this.write("hkFinish", [taskId]); }
 
   // ───── DataApi: setup work that needs the internet ─────

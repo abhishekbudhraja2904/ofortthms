@@ -241,7 +241,14 @@ export interface HkTask {
   note: string | null;
   created_at: string;
   done_at: string | null;
+  /** Staff member the task was given to (name), if any. */
+  assigned_to: string | null;
+  assigned_name: string | null;
+  /** Name of who finished it, if known. */
+  done_by_name: string | null;
 }
+/** A staff member who can be given cleaning work. */
+export interface HkStaff { id: string; name: string; role: string }
 export interface NewRooms { floor: number; count: number; typeId: string }
 
 // ───── Stage 1.8: day close and export ─────
@@ -251,7 +258,11 @@ export interface DayCloseSummary {
   sales: Array<{ category: string; taxable: number }>;
   sales_taxable: number;
   invoices: { count: number; taxable: number; cgst: number; sgst: number; igst: number; total: number };
-  /** Cash received minus cash refunded that day. No opening float or petty cash yet. */
+  /** Cash in the drawer at the start of the day (older closes have none). */
+  opening_float?: number;
+  /** Cash paid out of the drawer for small expenses that day (older closes have none). */
+  petty_cash?: number;
+  /** Opening float + cash received - cash refunded - petty cash. */
   expected_cash: number;
   counted_cash: number;
   /** Counted minus expected. Negative = cash is short. */
@@ -261,7 +272,7 @@ export interface DayCloseSummary {
   note: string | null;
 }
 export interface DayClose { business_date: Day; closed_at: string; summary: DayCloseSummary }
-export interface NewDayClose { business_date: Day; counted_cash: number; note?: string }
+export interface NewDayClose { business_date: Day; counted_cash: number; opening_float?: number; petty_cash?: number; note?: string }
 
 export interface ExportPayment { day: Day; time: string; room: string; guest: string; kind: "payment" | "refund"; mode: PaymentMode; amount: number; reference: string }
 export interface ExportInvoice { day: Day; invoice_no: string; room: string; guest: string; gstin: string; taxable: number; cgst: number; sgst: number; igst: number; total: number }

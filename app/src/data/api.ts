@@ -3,7 +3,7 @@
 //   SupabaseDataApi (supabase.ts) the real thing, a thin layer over the functions in supabase/migrations
 import type { ReportData } from "../domain/report.ts";
 import type {
-  BoardRoom, CheckInInput, Day, DayClose, ExportData, FolioInfo, NewDayClose, FreeRoom, NewCharge, NewPayment, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, NewCard, StayInfo, HkTask, NewRooms,
+  BoardRoom, CheckInInput, Day, DayClose, ExportData, FolioInfo, NewDayClose, FreeRoom, NewCharge, NewPayment, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, NewCard, StayInfo, HkTask, HkStaff, NewRooms,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
 } from "../domain/types.ts";
 
@@ -71,6 +71,10 @@ export interface DataApi {
   /** Open tasks, plus those finished in the last 24 hours. No guest names. */
   listHousekeeping(): Promise<HkTask[]>;
   hkStart(taskId: string): Promise<void>;
+  /** Staff who can be given cleaning (everyone except accountants). */
+  listHousekeepers(): Promise<HkStaff[]>;
+  /** Give a task to a staff member, or pass null to take it back. Owner, manager and front desk only. */
+  hkAssign(taskId: string, userId: string | null): Promise<void>;
   /** The room becomes ready. */
   hkFinish(taskId: string): Promise<void>;
 
