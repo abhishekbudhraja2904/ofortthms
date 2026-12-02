@@ -77,7 +77,17 @@ try {
   let limited: LockError | undefined;
   for (let i = 0; i < 20 && !limited; i++) { try { await lock.issueCard({ ...req, reference: "burst-" + i }); } catch (e) { limited = e as LockError; } }
   assert.equal(limited?.code, "RATE_LIMITED");
-  console.log("lock contract: all checks passed");
+  {
+  // Card desk: read and erase act on the card that is on the encoder (the newest one in the mock).
+  const seen = await lock.readCard();
+  const made = (await lock.listCards()).find((c) => c.encoderCardId === seen.encoderCardId)!;
+  assert.ok(made); assert.equal(seen.encoderCardId, made.encoderCardId);
+  const gone = await lock.eraseCard();
+  assert.equal(gone.erased, true); assert.equal(gone.encoderCardId, made.encoderCardId);
+  const after = (await lock.listCards()).find((c) => c.cardId === made.cardId);
+  assert.equal(after?.status, "cancelled");
+}
+console.log("lock contract: all checks passed");
 } finally {
   server.kill();
 }

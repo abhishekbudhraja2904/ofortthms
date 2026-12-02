@@ -242,3 +242,12 @@ html[data-theme=dark]{color-scheme:dark;--navy:#0B1426;--navy2:#1C2D52;--blue:#8
 .pics{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media print{.main>*,.stat,.room{animation:none!important}}
+
+/* Card desk */
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:6px}
+.tile{display:flex;flex-direction:column;gap:6px;align-items:flex-start;text-align:left;padding:18px;border:1px solid var(--line,#d9dee7);border-radius:14px;background:var(--card,#fff);color:inherit;cursor:pointer;font:inherit;transition:transform .15s,box-shadow .15s}
+.tile:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 6px 18px rgba(0,0,0,.12)}
+.tile:disabled{opacity:.5;cursor:not-allowed}
+.tile svg{width:42px;height:42px;padding:9px;border-radius:12px;background:rgba(29,95,209,.12);stroke:var(--blue);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tile b{font-family:'Space Grotesk',Inter,system-ui,sans-serif;font-size:18px}
+.tile span{color:var(--mute);font-size:14px}

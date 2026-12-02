@@ -127,6 +127,22 @@ export class LockError extends Error {
   }
 }
 
+/** What is on the card that is on the encoder right now. */
+export interface CardInfo {
+  /** 8 characters the encoder reads from the card. */
+  encoderCardId: string;
+  kind: "blank" | "guest" | "master" | "floor" | "building" | "emergency" | "checkout" | "lost" | "setting" | "other";
+  kindName: string;
+  /** Guest cards only. */
+  lockNo?: string;
+  /** Guest cards only, ISO date-time in India time. */
+  validUntil?: string;
+  /** What the helper's own record says this card was made for, when it made it. */
+  record?: { reference: string; holder: string; area?: string; status: string; room?: string };
+}
+
+export interface EraseResult { encoderCardId: string; erased: boolean }
+
 export interface LockProvider {
   status(): Promise<LockStatus>;
   issueCard(req: IssueCardRequest): Promise<Card>;
@@ -134,6 +150,10 @@ export interface LockProvider {
   replaceCard(req: ReplaceCardRequest): Promise<ReplaceResult>;
   /** Writes a lost-card card for the given keys. See LostCardRequest. */
   writeLostCard(req: LostCardRequest): Promise<LostCardResult>;
+  /** Reads the card on the encoder. */
+  readCard(): Promise<CardInfo>;
+  /** Wipes the card on the encoder so it is blank again. */
+  eraseCard(): Promise<EraseResult>;
   /** Cards known to the lock software, newest first. */
   listCards(opts?: { since?: string }): Promise<Card[]>;
 }

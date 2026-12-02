@@ -16,14 +16,16 @@ import { OfflineCtx, ToastProvider } from "./kit.tsx";
 import { OfflineBar, useOfflineStatus } from "./OfflineBar.tsx";
 import type { OfflineControl } from "../data/offline.ts";
 import { Wizard } from "./Wizard.tsx";
+import { CardDeskPage } from "./CardDesk.tsx";
 
-type Page = "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids";
+type Page = "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk";
 
 const NAV: { group: string; items: { page: Page; label: string; icon: string }[] }[] = [
   { group: "Daily", items: [
     { page: "desk", label: "Front desk", icon: "M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z" },
     { page: "reservations", label: "Reservations", icon: "M3 5h18v16H3z M3 10h18 M8 3v4 M16 3v4" },
     { page: "keys", label: "Check-in and keys", icon: "M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8z m0 0L15.5 7.5m0 0l3 3L22 7l-3-3" },
+    { page: "carddesk", label: "Card desk", icon: "M2 5h20v14H2z M2 10h20 M6 15h4" },
     { page: "housekeeping", label: "Housekeeping", icon: "M22 11.1V12a10 10 0 1 1-5.9-9.1 M22 4L12 14l-3-3" },
   ] },
   { group: "Money", items: [
@@ -111,6 +113,7 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
           {page === "dayclose" && <DayClosePage api={api} />}
           {page === "guestids" && <GuestIdsPage api={api} />}
           {page === "staffcards" && <StaffCardsPage api={api} lock={lock} staff={staff} />}
+          {page === "carddesk" && <CardDeskPage api={api} lock={lock} goBilling={() => setPage("billing")} />}
           {page === "keys" && <KeysPage api={api} lock={lock} staff={staff} />}
           {page === "reservations" && <Reservations key={resArg ?? "all"} api={api} initial={resArg} />}
         </main>

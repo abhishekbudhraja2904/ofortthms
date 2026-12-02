@@ -37,6 +37,7 @@ static class Dll
     public static extern int MasterCard(byte fUSB, int coID, byte cardNo, byte dai, byte llock, byte pdoors, int x7, string a8, string a9, string a10, StringBuilder cardHex);
     // EXPERIMENTAL, undocumented: 6 details read from the DLL. Guessed: card slot, dai, the time from which older guest cards stop, output card text.
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int CheckOutCard(byte fUSB, int coID, byte cardNo, byte dai, string a5, StringBuilder cardHex);
+    [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int CardErase(byte fUSB, int coID, StringBuilder cardHex);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int GetCardTypeByCardDataStr(string cardHex, StringBuilder cardType);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int GetGuestLockNoByCardDataStr(int coID, string cardHex, StringBuilder lockNo);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int GetGuestETimeByCardDataStr(int coID, string cardHex, StringBuilder eTime);
@@ -335,6 +336,8 @@ static class Helper
             if (path == "/v1/cards/issue") return Issue(b);
             if (path == "/v1/cards/cancel") return Cancel(b);
             if (path == "/v1/cards/replace") return Replace(b);
+            if (path == "/v1/cards/read") return ReadCardInfo();
+            if (path == "/v1/cards/erase") return EraseCard();
             if (path == "/v1/cards/lost")
                 throw new ApiError(501, "LOCK_SOFTWARE_ERROR", "Lost-card cards are not available in this version of the helper yet. Make a new key for the stay instead (it gets a new dai), and use it at the door.");
         }
@@ -627,6 +630,118 @@ static class Helper
         cards.Add(card);
         SaveCards();
         return card;
+    }
+
+    static string KindWord(char k)
+    {
+        switch (k)
+        {
+            case 'F': return "blank";
+            case '6': return "guest";
+            case 'B': return "master";
+            case 'C': return "building";
+            case 'D': return "floor";
+            case 'A': return "emergency";
+            case '7': return "checkout";
+            case '4': return "lost";
+            case '0': case '2': case '3': case '5': return "setting";
+            default: return "other";
+        }
+    }
+
+    static string KindLabel(char k)
+    {
+        switch (k)
+        {
+            case 'F': return "Blank card";
+            case '6': return "Guest card";
+            case 'B': return "Master card";
+            case 'C': return "Building card";
+            case 'D': return "Floor card";
+            case 'A': return "Emergency card";
+            case '7': return "Check-out card";
+            case '4': return "Lost card";
+            case '0': return "Reset card";
+            case '2': return "Lock-number setting card";
+            case '3': return "Clock setting card";
+            case '5': return "Group-number setting card";
+            case '1': return "Record card";
+            case '8': return "Group card";
+            default: return "A card the helper does not recognise";
+        }
+    }
+
+    // Reads the card on the encoder and says what it is. Changes nothing.
+    static Dictionary<string, object> ReadCardInfo()
+    {
+        if (!Open()) throw new ApiError(409, "ENCODER_NOT_CONNECTED", "Card encoder is not connected. Plug it in, and make sure OFORT's lock software is installed and logged in.");
+        string raw = ReadRaw();
+        if (raw == null) { opened = false; throw new ApiError(409, "NO_CARD_ON_ENCODER", "No card on the encoder. Put the card flat on it and try again."); }
+        char k = KindOf(raw);
+        Dictionary<string, object> r = new Dictionary<string, object>();
+        string id = raw.Substring(24, 8);
+        r["encoderCardId"] = id;
+        r["kind"] = KindWord(k);
+        r["kindName"] = KindLabel(k);
+        if (k == '6' && coID != 0)
+        {
+            StringBuilder ln = new StringBuilder(32), et = new StringBuilder(32);
+            if (Dll.GetGuestLockNoByCardDataStr(coID, raw, ln) == 0) r["lockNo"] = ln.ToString().Trim();
+            if (Dll.GetGuestETimeByCardDataStr(coID, raw, et) == 0)
+            {
+                string e = et.ToString().Trim();
+                if (e.Length >= 10)
+                {
+                    // The card keeps the year in a short form that repeats every 16 years: take the year closest to now.
+                    int y = 2000 + int.Parse(e.Substring(0, 2));
+                    while (y < DateTime.Now.Year - 1) y += 16;
+                    r["validUntil"] = y.ToString("0000") + "-" + e.Substring(2, 2) + "-" + e.Substring(4, 2) + "T" + e.Substring(6, 2) + ":" + e.Substring(8, 2) + ":00+05:30";
+                }
+            }
+        }
+        foreach (Dictionary<string, object> c in cards)
+        {
+            if (Str(c, "encoderCardId") != id) continue;
+            Dictionary<string, object> rec = new Dictionary<string, object>();
+            rec["reference"] = Str(c, "reference");
+            rec["holder"] = Str(c, "holder");
+            rec["area"] = Str(c, "area");
+            rec["status"] = Str(c, "status");
+            rec["room"] = Str(c, "room");
+            r["record"] = rec;
+        }
+        return r;
+    }
+
+    // Wipes the card on the encoder. Only the card physically on the encoder is touched.
+    static Dictionary<string, object> EraseCard()
+    {
+        if (coID == 0) throw new ApiError(409, "LOCK_SOFTWARE_ERROR", "The helper has not learned the hotel number yet.");
+        if (!Open()) throw new ApiError(409, "ENCODER_NOT_CONNECTED", "Card encoder is not connected. Plug it in, and make sure OFORT's lock software is installed and logged in.");
+        string raw = ReadRaw();
+        if (raw == null) { opened = false; throw new ApiError(409, "NO_CARD_ON_ENCODER", "No card on the encoder. Put the card flat on it and try again."); }
+        string id = raw.Substring(24, 8);
+        StringBuilder hex = new StringBuilder(256);
+        int st = Dll.CardErase(USB, coID, hex);
+        Dll.Buzzer(USB, 20);
+        if (st != 0) throw new ApiError(502, "LOCK_SOFTWARE_ERROR", "The encoder could not erase the card (code " + st + ").");
+        Thread.Sleep(1000);
+        string raw2 = ReadRaw();
+        if (raw2 == null || KindOf(raw2) != 'F')
+            throw new ApiError(502, "CARD_VERIFY_FAILED", "The card still does not read as blank. Try erasing it again.");
+        // The card itself is now blank, so our own record of it is closed.
+        foreach (Dictionary<string, object> c in cards)
+            if (Str(c, "encoderCardId") == id && Str(c, "status") == "active")
+            {
+                c["status"] = "cancelled";
+                c["cancelledAt"] = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
+                c["cancelReason"] = "Card erased";
+            }
+        SaveCards();
+        Dictionary<string, object> r = new Dictionary<string, object>();
+        r["encoderCardId"] = id;
+        r["erased"] = true;
+        return r;
     }
 
     static Dictionary<string, object> CancelRecord(string cardId, string reason)

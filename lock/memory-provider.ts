@@ -3,7 +3,7 @@
 import { LockError } from "./types.ts";
 import type {
   Card, CancelResult, IssueCardRequest, LockProvider, LockStatus, LostCardRequest, LostCardResult,
-  ReplaceCardRequest, ReplaceResult,
+  ReplaceCardRequest, ReplaceResult, CardInfo, EraseResult,
 } from "./types.ts";
 
 export class MemoryLockProvider implements LockProvider {
@@ -15,6 +15,8 @@ export class MemoryLockProvider implements LockProvider {
   private slot = 0;
   private recent: number[] = [];
   private n = 0;
+  /** The card lying on the demo encoder: the last one written, until it is erased. */
+  private onEncoder: Card | null = null;
   private now: () => number;
   constructor(now: () => number = () => Date.now()) { this.now = now; }
 
@@ -56,7 +58,7 @@ export class MemoryLockProvider implements LockProvider {
       cardSlot: slot, holder: r.holder, validFrom: r.validFrom, validUntil: r.validUntil, issuedBy: r.issuedBy,
       issuedAt: new Date(this.now()).toISOString(), status: "active", encoderCardId: this.cardId(), verified: true,
     };
-    this.cards.unshift(card); this.byRef.set(r.reference, card);
+    this.cards.unshift(card); this.byRef.set(r.reference, card); this.onEncoder = card;
     return card;
   }
 
@@ -78,6 +80,28 @@ export class MemoryLockProvider implements LockProvider {
     if (!Number.isInteger(r.dai) || r.dai < 0 || r.dai > 255) throw new LockError("INVALID_REQUEST", "dai must be a whole number from 0 to 255");
     this.need(); this.throttle();
     return { reference: r.reference, encoderCardId: this.cardId(), lostCardIds: r.lostCardIds, lockEnforcement: "unconfirmed" };
+  }
+
+  async readCard(): Promise<CardInfo> {
+    this.need();
+    const c = this.onEncoder;
+    if (!c) throw new LockError("NO_CARD_ON_ENCODER", "No card on the encoder.");
+    const kind = c.cardType === "staff" ? (c.area?.toLowerCase().includes("floor") ? "floor" : "building") : c.cardType;
+    const names: Record<string, string> = { guest: "Guest card", master: "Master card", floor: "Floor card", building: "Building card", checkout: "Check-out card" };
+    return {
+      encoderCardId: c.encoderCardId ?? "", kind: kind as CardInfo["kind"], kindName: names[kind] ?? "Card",
+      lockNo: c.cardType === "guest" ? c.lockNo : undefined, validUntil: c.cardType === "guest" ? c.validUntil : undefined,
+      record: { reference: c.reference, holder: c.holder, area: c.area, status: c.status, room: c.room },
+    };
+  }
+
+  async eraseCard(): Promise<EraseResult> {
+    this.need();
+    const c = this.onEncoder;
+    if (!c) throw new LockError("NO_CARD_ON_ENCODER", "No card on the encoder.");
+    if (c.status === "active") { c.status = "cancelled"; c.cancelledAt = new Date(this.now()).toISOString(); c.cancelReason = "Card erased"; }
+    this.onEncoder = null;
+    return { encoderCardId: c.encoderCardId ?? "", erased: true };
   }
 
   async listCards(opts?: { since?: string }): Promise<Card[]> {

@@ -120,5 +120,14 @@ http.createServer(async (req, res) => {
     const newCard = issue(b);
     return send(res, 200, { newCard, cancelled: cancel(b.oldCardId, b.reason) });
   }
+  if (req.method === "POST" && (url.pathname === "/v1/cards/read" || url.pathname === "/v1/cards/erase")) {
+    if (!state.encoderConnected) return fail(res, 409, "ENCODER_NOT_CONNECTED", "Card encoder is not connected");
+    const c = state.cards.find((x) => x.status === "active");
+    if (!c) return fail(res, 409, "NO_CARD_ON_ENCODER", "No card on the encoder");
+    if (url.pathname === "/v1/cards/erase") { cancel(c.cardId, "Card erased"); return send(res, 200, { encoderCardId: c.encoderCardId, erased: true }); }
+    const kind = c.cardType === "staff" ? "floor" : c.cardType;
+    return send(res, 200, { encoderCardId: c.encoderCardId, kind, kindName: kind + " card", lockNo: c.lockNo, validUntil: c.validUntil,
+      record: { reference: c.reference, holder: c.holder, area: c.area, status: c.status, room: c.room } });
+  }
   fail(res, 404, "INVALID_REQUEST", "Unknown route");
 }).listen(PORT, "127.0.0.1", () => console.log(`mock helper on http://127.0.0.1:${PORT} (token: ${TOKEN})`));

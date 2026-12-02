@@ -1,7 +1,7 @@
 import { LockError } from "./types.ts";
 import type {
   Card, CancelResult, IssueCardRequest, LockProvider, LockStatus, LostCardRequest, LostCardResult,
-  ReplaceCardRequest, ReplaceResult,
+  ReplaceCardRequest, ReplaceResult, CardInfo, EraseResult,
 } from "./types.ts";
 
 /** Talks to the front-desk helper on http://127.0.0.1:<port> (see docs/helper-contract.md). */
@@ -37,6 +37,8 @@ export class HttpLockProvider implements LockProvider {
     return this.call<CancelResult>("POST", "/v1/cards/cancel", { cardId, reason });
   }
   replaceCard(req: ReplaceCardRequest) { return this.call<ReplaceResult>("POST", "/v1/cards/replace", req); }
+  readCard() { return this.call<CardInfo>("POST", "/v1/cards/read", {}); }
+  eraseCard() { return this.call<EraseResult>("POST", "/v1/cards/erase", {}); }
   writeLostCard(req: LostCardRequest) { return this.call<LostCardResult>("POST", "/v1/cards/lost", req); }
   listCards(opts?: { since?: string }) {
     const q = opts?.since ? `?since=${encodeURIComponent(opts.since)}` : "";

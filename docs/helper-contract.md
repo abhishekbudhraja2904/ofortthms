@@ -40,3 +40,7 @@ The client adds `HELPER_UNREACHABLE` when nothing answers.
 
 ## Check-out card (added 2 Dec 2026, UNVERIFIED at a door)
 `cardType: "checkout"` (needs only `reference` and `issuedBy`) writes a Check-out (terminate) card with the DLL's CheckOutCard (6 details read from the DLL: slot, dai, a time, output). The time is now; the guess is that guest cards made before it stop opening a door where this card is swiped. Verified only as "reads back as a terminate card".
+
+## Card desk (added 2 Dec 2026)
+`POST /v1/cards/read` (body `{}`) reads the card on the encoder and changes nothing. It returns `encoderCardId`, `kind` (blank, guest, master, floor, building, emergency, checkout, lost, setting, other), `kindName`, for guest cards `lockNo` and `validUntil`, and `record` when the helper made the card. Errors: `ENCODER_NOT_CONNECTED`, `NO_CARD_ON_ENCODER`.
+`POST /v1/cards/erase` (body `{}`) wipes the card on the encoder with the DLL's CardErase, reads it back and only succeeds if it reads as blank, then closes the helper's own record of that card. Never touches any card that is not on the encoder.
