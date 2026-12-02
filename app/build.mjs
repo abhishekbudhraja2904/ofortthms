@@ -23,6 +23,7 @@ await esbuild.build({
 });
 await esbuild.build({ entryPoints: { app: "src/styles.css" }, bundle: true, outdir: out, logLevel: "error" });
 cpSync("public/index.html", `${out}/index.html`);
+for (const f of ["logo-navy.svg", "logo-dark.svg"]) cpSync(`public/${f}`, `${out}/${f}`);
 // The service worker keeps the app on the PC so it opens without internet. A new build number makes it refresh the saved files.
 if (mode === "prod") writeFileSync(`${out}/sw.js`, readFileSync("public/sw.js", "utf8").replace("__BUILD__", Date.now().toString(36)));
 console.log("built", out);

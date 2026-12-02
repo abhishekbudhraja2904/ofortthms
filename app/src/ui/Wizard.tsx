@@ -49,7 +49,7 @@ export function Wizard({ api, onDone }: { api: DataApi; onDone: () => void }) {
   return (
     <div className="wz">
       <aside>
-        <div className="logo">OFORTT<small>HMS</small></div>
+        <div className="brand"><img src="logo-dark.svg" alt="" /><div><b>OFORTT</b><small>HMS</small></div></div>
         <p className="sm" style={{ marginTop: 10, color: "#9DB2D8" }}>Let's set up your hotel. About 5 minutes.</p>
         <ol>
           {STEP_TITLES.map((t, i) => (
