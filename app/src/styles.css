@@ -57,7 +57,9 @@ td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle;font-s
 /* app */
 .app{display:flex;min-height:100vh}
 .side{width:260px;background:var(--navy);color:#fff;padding:26px 16px;display:flex;flex-direction:column;flex:none;position:sticky;top:0;height:100vh}
-.nav{margin-top:28px;display:flex;flex-direction:column;gap:6px}
+.nav{margin-top:28px;display:flex;flex-direction:column;gap:6px;flex:1 1 auto;min-height:0;overflow-y:auto}
+.side .encbox{flex:none}
+@media (max-height:820px){.nav{margin-top:14px;gap:2px}.nav button{padding:8px 12px}}
 .nav button{display:flex;gap:12px;align-items:center;background:none;border:0;color:#D5E0F5;padding:11px 12px;border-radius:10px;font-weight:500;font-size:16px;text-align:left}
 .nav button.on{background:var(--blue);color:#fff}
 .nav button:hover:not(.on){background:var(--navy2)}
