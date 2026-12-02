@@ -187,3 +187,12 @@ Setting up the helper in a new folder (C:\OFORT HMS) on the encoder PC, then reg
 - **"Card did not read back correctly"** from the HMS while KeyCardTest.exe was open: only one program may use the encoder at a time. Close the test tool before using the HMS.
 - **Hotel number** was learned (test tool option 2) from an existing guest card that no longer opened any door: the hotel number stays on a card even when it is superseded or expired. A brand-new hotel with no card yet needs OFORT's software once (system card, then one guest card) before the number can be learned.
 - Open question: whether the kit can write a system card, so the HMS could register new locks with no OFORT software at all. Ask OFORT.
+
+## Lock-number matching tests (2 Dec 2026, one lock, after a system card shown 3 times with a final extra beep)
+Cards written with the test tool (all read back VERIFIED unless noted), shown at the same lock:
+- 01010201 opens, 01010202 opens, 01010301 opens
+- 01019999 does NOT open (verified on the card as written)
+- 02020301 does NOT open
+- 55555555 was NOT carried: the card read back 07555555 (first two digits seem to keep only 4 bits, 55 -> 07). Does not open. Lock numbers with a first pair above 15 are altered by the encoder.
+Conclusions so far: the lock does check the lock number, but not by exact match; three different numbers opened one lock. Rule unknown (building/floor part checked? room part range? last two digits ignored?). Do NOT claim room-level separation until OFORT explains the matching rule or real room numbers show the pattern. Bulk entry should later validate first pair <= 15 once the format is confirmed.
+Questions for OFORT: how is the 8-digit lock number on a guest card matched at the lock, which digits are checked, and what does the system card do to the lock.
