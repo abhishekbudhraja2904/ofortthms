@@ -150,7 +150,8 @@ export function KeysPanel({ api, lock, stayId, staff, onChanged }: { api: DataAp
       {!lock && <p className="banner" style={{ marginTop: 10 }}>The key-card helper is not set up on this computer. <HelperSetup /></p>}
       <div style={{ margin: "14px 0" }}>
         {stay.cards.length === 0 && <p className="mute">No keys made yet.</p>}
-        {stay.cards.map((c) => <KeyRow key={c.id} c={c} picked={lostPick === c.id} onPick={c.status === "active" ? () => setLostPick(lostPick === c.id ? "" : c.id) : undefined} />)}
+        {stay.cards.map((c) => <KeyRow key={c.id} c={c} picked={lostPick === c.id} onPick={c.status === "active" ? () => setLostPick(lostPick === c.id ? "" : c.id) : undefined}
+          onReturned={c.status === "active" ? () => { act(async () => { await api.voidCard(c.id, "Key handed back"); setNote("Key marked as handed back in our records."); }); } : undefined} busy={busy} />)}
       </div>
       {note && <p className="note" style={{ marginBottom: 12 }} role="status">{note}</p>}
       <div className="err" role="alert">{error}</div>
@@ -164,8 +165,9 @@ export function KeysPanel({ api, lock, stayId, staff, onChanged }: { api: DataAp
   );
 }
 
-function KeyRow({ c, picked, onPick }: { c: CardRow; picked: boolean; onPick?: () => void }) {
-  const label = c.status === "active" ? "Active" : c.status === "expired" ? "Ended" : "Replaced";
+function KeyRow({ c, picked, onPick, onReturned, busy }: { c: CardRow; picked: boolean; onPick?: () => void; onReturned?: () => void; busy?: boolean }) {
+  const gone = /^(Card erased|Key handed back)/.test(c.cancel_reason ?? "");
+  const label = c.status === "active" ? "Active" : c.status === "expired" ? "Ended" : gone ? "Handed back" : "Replaced";
   return (
     <div className="arr" style={picked ? { outline: "2px solid #C62828" } : undefined}>
       <div>
@@ -173,7 +175,10 @@ function KeyRow({ c, picked, onPick }: { c: CardRow; picked: boolean; onPick?: (
         <div className="sm mute">Slot {c.card_slot ?? "–"} · code {c.dai} · {when(c.valid_from)} to {when(c.valid_until)}</div>
         {c.cancel_reason && <div className="sm mute">{c.cancel_reason}</div>}
       </div>
-      {onPick && <button className="btn sec sm" aria-pressed={picked} onClick={onPick}>{picked ? "Selected" : "Lost?"}</button>}
+      <div style={{ display: "flex", gap: 8 }}>
+        {onReturned && <button className="btn sec sm" disabled={busy} title="The guest gave the key back, or the card was erased" onClick={onReturned}>Handed back</button>}
+        {onPick && <button className="btn sec sm" aria-pressed={picked} onClick={onPick}>{picked ? "Selected" : "Lost?"}</button>}
+      </div>
     </div>
   );
 }
