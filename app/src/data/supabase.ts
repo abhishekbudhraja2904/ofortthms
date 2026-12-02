@@ -141,15 +141,21 @@ export function createSupabaseApi(sb: any): DataApi {
     },
 
     async getFolio(stayId: string): Promise<FolioInfo> {
-      const st = await run<any>(sb.from("stays").select("id,status,expected_out_at,rooms(number),reservations(check_in,check_out,guests(name))").eq("id", stayId).single());
-      let sum = await run<any>(sb.from("folio_summary").select("*").eq("stay_id", stayId).single());
+      // The two first reads do not depend on each other, so they go out together; so do the three after them.
+      const [st, sum0] = await Promise.all([
+        run<any>(sb.from("stays").select("id,status,expected_out_at,rooms(number),reservations(check_in,check_out,guests(name))").eq("id", stayId).single()),
+        run<any>(sb.from("folio_summary").select("*").eq("stay_id", stayId).single()),
+      ]);
+      let sum = sum0;
       if (st.status === "in_house" && sum.status === "open") {
         await run(sb.rpc("post_room_charges", { p_stay: stayId }));
         sum = await run<any>(sb.from("folio_summary").select("*").eq("stay_id", stayId).single());
       }
-      const ch = await run<any[]>(sb.from("folio_charges").select("id,category,description,amount,gst_rate,charge_date,voided_at,void_reason").eq("folio_id", sum.folio_id).order("created_at"));
-      const pay = await run<any[]>(sb.from("payments").select("id,kind,mode,amount,reference,received_at").eq("folio_id", sum.folio_id).order("received_at"));
-      const invs = await run<any[]>(sb.from("invoices").select("invoice_no,issued_at,customer_name,customer_gstin,lines,taxable,cgst,sgst,total").eq("folio_id", sum.folio_id));
+      const [ch, pay, invs] = await Promise.all([
+        run<any[]>(sb.from("folio_charges").select("id,category,description,amount,gst_rate,charge_date,voided_at,void_reason").eq("folio_id", sum.folio_id).order("created_at")),
+        run<any[]>(sb.from("payments").select("id,kind,mode,amount,reference,received_at").eq("folio_id", sum.folio_id).order("received_at")),
+        run<any[]>(sb.from("invoices").select("invoice_no,issued_at,customer_name,customer_gstin,lines,taxable,cgst,sgst,total").eq("folio_id", sum.folio_id)),
+      ]);
       const charges: ChargeRow[] = ch.map((c) => ({
         id: c.id, category: c.category, description: c.description, amount: num(c.amount), gst_rate: num(c.gst_rate),
         tax: Math.round(num(c.amount) * num(c.gst_rate)) / 100, charge_date: c.charge_date, voided: !!c.voided_at, void_reason: c.void_reason,
