@@ -178,3 +178,12 @@ Nothing was disassembled or run. Verified against the sample code.
 - Extra key with the same dai: reported as working ("I guess"); not carefully confirmed.
 - The original OFORT-made card (lock 03010606) was blocked by our test cards (newer card wins). It was restored by making a new card for that room on the same physical card in OFORT's software. LESSON: never test HMS keys on a door where an important card must keep working.
 - Helper start at Windows sign-in: helper/InstallAutoStart.bat (hidden, via the Startup folder) and RemoveAutoStart.bat. Not yet tested.
+
+## Fresh-PC setup lessons (2 Dec 2026)
+Setting up the helper in a new folder (C:\OFORT HMS) on the encoder PC, then registering a brand-new lock, worked. Things that went wrong on the way:
+- **"DLL not found" in a new folder** although proRFL.dll, d12.dll, d12c.dll and AESDIT.dll were present: the lock maker's own folder holds other files the DLLs depend on. Copying every file from that folder (skip existing) fixed it. Work out which extra files are needed before giving this kit to another hotel.
+- **Port 8765 already in use**: an older helper from the earlier folder was still running. End KeyCardHelper.exe in Task Manager first.
+- **401 from the helper**: the browser kept an old pairing code (localStorage "ofortt.helperToken"). Clear it (console: `localStorage.removeItem("ofortt.helperToken"); location.reload()`) and paste the code from SetupHelper.bat again. The setup button is hidden while an old code is stored.
+- **"Card did not read back correctly"** from the HMS while KeyCardTest.exe was open: only one program may use the encoder at a time. Close the test tool before using the HMS.
+- **Hotel number** was learned (test tool option 2) from an existing guest card that no longer opened any door: the hotel number stays on a card even when it is superseded or expired. A brand-new hotel with no card yet needs OFORT's software once (system card, then one guest card) before the number can be learned.
+- Open question: whether the kit can write a system card, so the HMS could register new locks with no OFORT software at all. Ask OFORT.
