@@ -35,6 +35,8 @@ static class Dll
     public static extern int BuildingCard(byte fUSB, int coID, byte cardNo, byte dai, byte llock, byte pdoors, int x7, string a8, string a9, string a10, string a11, StringBuilder cardHex);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)]
     public static extern int MasterCard(byte fUSB, int coID, byte cardNo, byte dai, byte llock, byte pdoors, int x7, string a8, string a9, string a10, StringBuilder cardHex);
+    // EXPERIMENTAL, undocumented: 6 details read from the DLL. Guessed: card slot, dai, the time from which older guest cards stop, output card text.
+    [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int CheckOutCard(byte fUSB, int coID, byte cardNo, byte dai, string a5, StringBuilder cardHex);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int GetCardTypeByCardDataStr(string cardHex, StringBuilder cardType);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int GetGuestLockNoByCardDataStr(int coID, string cardHex, StringBuilder lockNo);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int GetGuestETimeByCardDataStr(int coID, string cardHex, StringBuilder eTime);
@@ -420,8 +422,9 @@ static class Helper
         if (existing != null) return existing;   // a retry never writes a second card
 
         string cardType = Str(b, "cardType");
+        if (cardType == "checkout") return IssueCheckOut(b, reference);
         if (cardType == "staff" || cardType == "master") return IssueStaff(b, reference, cardType);
-        if (cardType != "guest") throw new ApiError(400, "INVALID_REQUEST", "cardType must be guest, staff or master");
+        if (cardType != "guest") throw new ApiError(400, "INVALID_REQUEST", "cardType must be guest, staff, master or checkout");
         string room = Str(b, "room"), lockNo = Str(b, "lockNo"), holder = Str(b, "holder"), issuedBy = Str(b, "issuedBy");
         string vFrom = Str(b, "validFrom"), vUntil = Str(b, "validUntil");
         if (string.IsNullOrEmpty(room)) throw new ApiError(400, "INVALID_REQUEST", "guest cards need a room");
@@ -500,6 +503,47 @@ static class Helper
         int h;
         if (hhmm.Length < 2 || !int.TryParse(hhmm.Substring(0, 2), out h) || h < 0 || h > 23) throw new ApiError(400, "INVALID_REQUEST", "hours must look like 08:00");
         return h.ToString("00");
+    }
+
+    static Dictionary<string, object> IssueCheckOut(Dictionary<string, object> b, string reference)
+    {
+        string issuedBy = Str(b, "issuedBy");
+        if (string.IsNullOrEmpty(issuedBy)) throw new ApiError(400, "INVALID_REQUEST", "issuedBy is required");
+        DateTime now = DateTime.Now;
+        recentWrites.RemoveAll(delegate(DateTime t) { return (now - t).TotalSeconds > 60; });
+        if (recentWrites.Count >= 16) throw new ApiError(429, "RATE_LIMITED", "The encoder takes at most 16 cards a minute");
+        if (!Open()) throw new ApiError(409, "ENCODER_NOT_CONNECTED", "Card encoder is not connected. Plug it in, and make sure OFORT's lock software is installed and logged in.");
+        string raw = ReadRaw();
+        if (raw == null) { opened = false; throw new ApiError(409, "NO_CARD_ON_ENCODER", "No card on the encoder. Put a blank card on it and try again."); }
+        char have = KindOf(raw);
+        if (have != 'F' && have != '7')
+            throw new ApiError(400, "INVALID_REQUEST", "The card on the encoder is not a blank card (kind '" + have + "'). Put a blank card on it. Nothing was written.");
+        int slot = nextSlot++ % 16;
+        string when = Ist(DateTimeOffset.Now.ToString("o", CultureInfo.InvariantCulture));
+        StringBuilder hex = new StringBuilder(256);
+        int st = Dll.CheckOutCard(USB, coID, (byte)slot, 1, when, hex);
+        recentWrites.Add(DateTime.Now);
+        Dll.Buzzer(USB, 20);
+        if (st != 0) throw new ApiError(502, "LOCK_SOFTWARE_ERROR", "The encoder refused (code " + st + "). Nothing was recorded; try a different card.");
+        Thread.Sleep(1000);
+        string raw2 = ReadRaw();
+        if (raw2 == null || KindOf(raw2) != '7')
+            throw new ApiError(502, "CARD_VERIFY_FAILED", "The card did not read back as a check-out card. Do not use it; try a fresh card.");
+        Dictionary<string, object> card = new Dictionary<string, object>();
+        card["cardId"] = Guid.NewGuid().ToString();
+        card["reference"] = reference;
+        card["cardType"] = "checkout";
+        card["area"] = "Check-out card";
+        card["cardSlot"] = slot;
+        card["holder"] = Str(b, "holder") ?? "Check-out card";
+        card["issuedBy"] = issuedBy;
+        card["issuedAt"] = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
+        card["encoderCardId"] = raw2.Substring(24, 8);
+        card["verified"] = true;
+        card["status"] = "active";
+        cards.Add(card);
+        SaveCards();
+        return card;
     }
 
     static Dictionary<string, object> IssueStaff(Dictionary<string, object> b, string reference, string cardType)

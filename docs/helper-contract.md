@@ -37,3 +37,6 @@ The client adds `HELPER_UNREACHABLE` when nothing answers.
 
 ## Staff cards (added 2 Dec 2026, UNVERIFIED at a door)
 `POST /v1/cards/issue` also takes `cardType: "master"`, or `cardType: "staff"` with `staffKind: "floor" | "building"`, `building` (0-15), `floor` (0-98, floor cards), optional `hoursFrom`/`hoursTo` (`HH:MM`, default all day), `deadbolt`, `publicDoors`, `dai` (default 1). The helper writes the card with the DLL's FloorCard, BuildingCard or MasterCard and reads it back; `verified: true` means only that the card reads back as the right KIND. The lock maker has not documented these calls: the number of details was read from the DLL, and what each one means is a best guess. What the card opens, and when, must be checked once at a door.
+
+## Check-out card (added 2 Dec 2026, UNVERIFIED at a door)
+`cardType: "checkout"` (needs only `reference` and `issuedBy`) writes a Check-out (terminate) card with the DLL's CheckOutCard (6 details read from the DLL: slot, dai, a time, output). The time is now; the guess is that guest cards made before it stop opening a door where this card is swiped. Verified only as "reads back as a terminate card".

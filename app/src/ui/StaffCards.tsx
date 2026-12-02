@@ -39,6 +39,15 @@ export function StaffCardsPage({ api, lock, staff }: { api: DataApi; lock?: Lock
   const [making, setMaking] = useState<StaffCard | null>(null);
   const [building, setBuilding] = useState("");
   const [made, setMade] = useState<string | null>(null);
+  const makeCheckOut = () => act.run(async () => {
+    if (!lock) return;
+    const now = new Date();
+    const card = await lock.issueCard({
+      reference: `checkout-${Date.now()}`, cardType: "checkout", holder: "Check-out card", validFrom: now.toISOString(),
+      validUntil: new Date(now.getTime() + 86400000).toISOString(), issuedBy: staff ?? "Front desk",
+    });
+    setMade(`A check-out card is made (card ${card.encoderCardId ?? ""}). Swipe it at a room's door: guest cards made before now stop opening that door. It does not work at other doors.`);
+  });
   const canMake = (c: StaffCard) => c.status === "active" && ["master", "floor", "building", "housekeeping"].includes(c.card_type);
   const make = () => act.run(async () => {
     if (!making || !lock) return;
@@ -114,9 +123,13 @@ export function StaffCardsPage({ api, lock, staff }: { api: DataApi; lock?: Lock
     <>
       <div className="top">
         <div><h1>Staff cards</h1><p className="mute">A record of who holds each master, housekeeping or other card.</p></div>
-        <button className="btn" disabled={offline} onClick={() => { setEdit({ id: null, draft: blank() }); act.setError(""); }}>Add a card</button>
+        <div style={{ display: "flex", gap: 8 }}>
+          <button className="btn sec" disabled={offline || !lock || act.busy} title={lock ? "Put a blank card on the encoder first" : "The key-card helper is not connected"} onClick={makeCheckOut}>Make check-out card</button>
+          <button className="btn" disabled={offline} onClick={() => { setEdit({ id: null, draft: blank() }); act.setError(""); }}>Add a card</button>
+        </div>
       </div>
       <div className="banner">Master, floor and building cards can be made here with Make card. This page cannot block a card at the doors. Only the owner and managers can see this page.</div>
+      {act.error && !edit && !making && <div className="banner bad" role="alert">{act.error}</div>}
       {offline && <div className="banner">The register needs the internet. It will work again once the connection is back.</div>}
       {loadError && <div className="banner" role="alert">{loadError} <button className="btn sm sec" onClick={load}>Try again</button></div>}
       {lostMasters.length > 0 && (

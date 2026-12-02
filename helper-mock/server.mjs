@@ -31,7 +31,7 @@ const readBody = (req) => new Promise((ok) => {
 
 function validateIssue(b) {
   if (!b || !b.reference || !b.holder || !b.issuedBy || !b.validFrom || !b.validUntil) return "reference, holder, issuedBy, validFrom, validUntil are required";
-  if (!["guest", "staff", "master"].includes(b.cardType)) return "cardType must be guest, staff or master";
+  if (!["guest", "staff", "master", "checkout"].includes(b.cardType)) return "cardType must be guest, staff, master or checkout";
   if (b.cardType === "guest") {
     if (!b.room) return "guest cards need a room";
     if (!/^\d{8}$/.test(b.lockNo ?? "")) return "guest cards need the room's 8-digit lockNo";

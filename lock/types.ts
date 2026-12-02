@@ -2,7 +2,7 @@
 // Implementations: MockLockProvider (development), HttpLockProvider (talks to the
 // front-desk helper, which in turn calls the lock maker's official API).
 
-export type CardType = "guest" | "staff" | "master";
+export type CardType = "guest" | "staff" | "master" | "checkout";
 export type CardStatus = "active" | "cancelled" | "expired";
 
 export interface IssueCardRequest {
