@@ -7,7 +7,7 @@ import { fmtDay, Modal, useAction, useIsOffline, useToast } from "./kit.tsx";
 
 const TYPES: Array<{ value: StaffCardType; label: string }> = [
   { value: "master", label: "Master card" },
-  { value: "housekeeping", label: "Housekeeping card" },
+  { value: "housekeeping", label: "Housekeeping card (a floor card)" },
   { value: "floor", label: "Floor card" },
   { value: "building", label: "Building card" },
   { value: "group", label: "Group card" },
@@ -46,7 +46,7 @@ export function StaffCardsPage({ api }: { api: DataApi }) {
     if (!edit) return;
     const d = edit.draft;
     if (!d.holder.trim()) throw new Error("Type who holds this card.");
-    if (d.card_type === "floor" && d.floor.trim() === "") throw new Error("A floor card needs a floor number.");
+    if ((d.card_type === "floor" || d.card_type === "housekeeping") && d.floor.trim() === "") throw new Error(d.card_type === "floor" ? "A floor card needs a floor number." : "A housekeeping card is a floor card, so it needs a floor number.");
     if (!!d.hours_from !== !!d.hours_to) throw new Error("Give both the start and the end of the operating hours, or neither.");
     if (d.floor.trim() !== "" && Number.isNaN(Number(d.floor))) throw new Error("The floor must be a number.");
     if (edit.id) await api.updateStaffCard(edit.id, toInput(d)); else await api.addStaffCard(toInput(d));
@@ -124,7 +124,7 @@ export function StaffCardsPage({ api }: { api: DataApi }) {
             <div className="field"><label className="f" htmlFor="sc-label">Label (optional)</label><input id="sc-label" value={d.label} onChange={(e) => up({ label: e.target.value })} placeholder="Night supervisor" /></div>
           </div>
           <div className="row">
-            <div className="field"><label className="f" htmlFor="sc-floor">Floor{d.card_type === "floor" ? "" : " (if limited to one)"}</label><input id="sc-floor" inputMode="numeric" value={d.floor} onChange={(e) => up({ floor: e.target.value })} /></div>
+            <div className="field"><label className="f" htmlFor="sc-floor">Floor{d.card_type === "floor" || d.card_type === "housekeeping" ? "" : " (if limited to one)"}</label><input id="sc-floor" inputMode="numeric" value={d.floor} onChange={(e) => up({ floor: e.target.value })} /></div>
             <div className="field"><label className="f" htmlFor="sc-until">Valid until (optional)</label><input id="sc-until" type="date" value={d.valid_until} onChange={(e) => up({ valid_until: e.target.value })} /></div>
           </div>
           <div className="row">

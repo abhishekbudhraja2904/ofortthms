@@ -204,3 +204,4 @@ Questions for OFORT: how is the 8-digit lock number on a guest card matched at t
 - Beep codes: 1 ok; 2 setting card ok; 3 deadbolt locked inside; 6 room number mismatch; 7 time mismatch; 8 guest card overridden or ended by a check-out card; 9 reported lost; 10 system card not authorized; 11 building or floor mismatch; 12 overridden by a newer card; 15 or 30 card not recognised.
 - System card not authorized (10 beeps): open the door with the mechanical key, pull the key out when the lock beeps 3 times, swipe the system card again; 2 beeps = success.
 - Still unknown: the DLL calls for floor, building, master, emergency, area, check-out, system and room-number cards.
+- Confirmed by the owner's side (2 Dec 2026): a housekeeping card is a Floor card (building + floor, with allowed hours). The HMS now asks for a floor on housekeeping cards.
