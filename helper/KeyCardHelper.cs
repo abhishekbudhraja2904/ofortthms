@@ -547,7 +547,8 @@ static class Helper
             throw new ApiError(400, "INVALID_REQUEST", "The card on the encoder is not a blank card (kind '" + have + "'). Put a blank card on it. Nothing was written.");
 
         int slot = slotIn.HasValue ? slotIn.Value : (nextSlot++ % 16);
-        string begin = Ist(DateTimeOffset.Now.ToString("o", CultureInfo.InvariantCulture));
+        // Start one day early: a lock clock a few minutes behind would otherwise refuse a brand-new staff card.
+        string begin = Ist(DateTimeOffset.Now.AddDays(-1).ToString("o", CultureInfo.InvariantCulture));
         string end = Ist(vUntil).Substring(0, 6) + "2359";
         string place = kind == "floor" ? building.ToString("00") + floor.ToString("00") : building.ToString("00");
         StringBuilder hex = new StringBuilder(256);
