@@ -2,9 +2,10 @@
 // Only a login listed as a platform admin gets any data here; everyone else is refused by the database.
 import React, { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
-import type { PlatformHotel, SubscriptionState } from "../domain/types.ts";
+import type { PlatformHotel, SubPaymentSummary, SubscriptionState } from "../domain/types.ts";
 import { todayIn } from "../domain/availability.ts";
 import { PasswordInput, useAction, useToast, fmtDay } from "./kit.tsx";
+import { money } from "./Billing.tsx";
 
 export const STATE_WORD: Record<SubscriptionState, { label: string; cls: string }> = {
   ok: { label: "Paid", cls: "st-ready" },
@@ -55,6 +56,12 @@ export function PlatformPage({ api }: { api: DataApi }) {
     toast(`Login created for ${nw.name.trim()}`); setInvite({ ...nw }); setNw({ name: "", email: "", password: "", phone: "" }); setAdding(false);
   });
 
+  const [sum, setSum] = useState<SubPaymentSummary | null>(null);
+  const [showPays, setShowPays] = useState(false);
+  const [payFor, setPayFor] = useState<string | null>(null);
+  const [pay, setPay] = useState({ amount: "", months: "12", paid_on: "", note: "" });
+  const loadSummary = useCallback(async () => { try { setSum(await api.adminPaymentSummary()); } catch { /* the list shows the error */ } }, [api]);
+  useEffect(() => { loadSummary(); }, [loadSummary]);
   const load = useCallback(async () => {
     try { setRows(await api.adminListHotels()); setLoadError(""); } catch (e) { setLoadError((e as Error).message); }
   }, [api]);
@@ -73,11 +80,19 @@ export function PlatformPage({ api }: { api: DataApi }) {
       valid_until: x.valid_until || null, warn_days: wd, grace_days: gd, message: x.message.trim() || null };
   };
   const save = (h: PlatformHotel) => act.run(async () => { await api.adminSaveSubscription(h.hotel_id, patchOf(d!)); toast("Saved"); await load(); });
-  const paid = (h: PlatformHotel, months: number) => act.run(async () => {
-    const from = h.valid_until && h.valid_until > todayIn() ? h.valid_until : todayIn();
-    const to = addMonths(from, months);
-    await api.adminSaveSubscription(h.hotel_id, { valid_until: to, message: null, status: "active" });
-    toast(`${h.name} is paid until ${fmtDay(to)}`); setOpen(null); await load();
+  const startPay = (h: PlatformHotel) => {
+    if (payFor === h.hotel_id) { setPayFor(null); return; }
+    setPayFor(h.hotel_id); setPay({ amount: h.monthly == null ? "" : String(h.monthly), months: "12", paid_on: todayIn(), note: "" }); act.setError("");
+  };
+  const recordPay = (h: PlatformHotel) => act.run(async () => {
+    const amount = Number(pay.amount);
+    if (pay.amount.trim() === "" || !(amount >= 0)) throw new Error("Enter the amount you received.");
+    const to = await api.adminRecordPayment(h.hotel_id, { amount, months: Number(pay.months), paid_on: pay.paid_on || null, note: pay.note.trim() || null });
+    toast(`${h.name} is paid until ${fmtDay(to)}`); setPayFor(null); await load(); await loadSummary();
+  });
+  const removePay = (id: string, hotel: string) => act.run(async () => {
+    if (!window.confirm(`Remove this payment from ${hotel} from the record? The hotel's paid-until date does not change.`)) return;
+    await api.adminDeletePayment(id); await loadSummary();
   });
   const stop = (h: PlatformHotel) => act.run(async () => {
     if (!window.confirm(`Put ${h.name} on hold now? They can still look at everything, but new bookings, check-ins, keys and bills are switched off until you switch them back on.`)) return;
@@ -108,6 +123,31 @@ export function PlatformPage({ api }: { api: DataApi }) {
           </div>
         );
       })()}
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div className="arr" style={{ alignItems: "flex-start" }}>
+          <div>
+            <b>Money earned</b>
+            <div style={{ display: "flex", gap: 28, flexWrap: "wrap", marginTop: 8 }}>
+              <div><div className="sm mute">All time</div><div style={{ fontSize: 22, fontWeight: 700 }}>{money(sum?.total ?? 0)}</div></div>
+              <div><div className="sm mute">This financial year{sum ? ` (${sum.fy_label})` : ""}</div><div style={{ fontSize: 22, fontWeight: 700 }}>{money(sum?.fy_total ?? 0)}</div></div>
+              <div><div className="sm mute">This month</div><div style={{ fontSize: 22, fontWeight: 700 }}>{money(sum?.month_total ?? 0)}</div></div>
+            </div>
+            <div className="sm mute" style={{ marginTop: 6 }}>{sum ? `${sum.payments} ${sum.payments === 1 ? "payment" : "payments"} from ${sum.paying_hotels} ${sum.paying_hotels === 1 ? "hotel" : "hotels"}` : ""}</div>
+          </div>
+          <button className="btn sm sec" onClick={() => setShowPays(!showPays)}>{showPays ? "Hide payments" : "Recent payments"}</button>
+        </div>
+        {showPays && (
+          <div style={{ marginTop: 12 }}>
+            {sum && sum.recent.length === 0 && <p className="sm mute">No payments recorded yet.</p>}
+            {(sum?.recent ?? []).map((x) => (
+              <div key={x.id} className="arr" style={{ borderTop: "1px solid var(--line)", padding: "8px 0" }}>
+                <div><b>{money(x.amount)}</b> <span className="sm mute">· {x.hotel} · {fmtDay(x.paid_on)} · {x.months === 12 ? "1 year" : x.months === 1 ? "1 month" : `${x.months} months`}{x.note ? ` · ${x.note}` : ""}</span></div>
+                <button className="btn sm sec" disabled={act.busy} onClick={() => removePay(x.id, x.hotel)}>Remove</button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
       <div className="card" style={{ marginBottom: 16 }}>
         {!adding && <div className="arr"><div><b>New hotel</b><div className="sm mute">Create the owner's login. They sign in, choose their own password, and set up their hotel. It appears in the list below once they finish.</div></div><button className="btn" onClick={() => setAdding(true)}>Add hotel</button></div>}
         {adding && (
@@ -149,14 +189,32 @@ export function PlatformPage({ api }: { api: DataApi }) {
                   </div>
                 </div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  <button className="btn sm" disabled={act.busy} onClick={() => paid(h, 12)}>Paid +1 year</button>
-                  <button className="btn sm sec" disabled={act.busy} onClick={() => paid(h, 1)}>+1 month</button>
+                  <button className="btn sm" disabled={act.busy} onClick={() => startPay(h)}>{payFor === h.hotel_id ? "Cancel" : "Record payment"}</button>
                   <button className="btn sm sec" onClick={() => edit(h)}>{open === h.hotel_id ? "Close" : "Details"}</button>
                   {h.status === "suspended" || h.status === "cancelled"
                     ? <button className="btn sm sec" disabled={act.busy} onClick={() => resume(h)}>Switch on</button>
                     : <button className="btn sm sec" disabled={act.busy} onClick={() => stop(h)}>Put on hold</button>}
                 </div>
               </div>
+              {payFor === h.hotel_id && (
+                <div style={{ maxWidth: 640, marginTop: 12 }}>
+                  <div className="row">
+                    <div className="field"><label className="f" htmlFor={"pp-amt-" + h.hotel_id}>Amount received (₹)</label><input id={"pp-amt-" + h.hotel_id} inputMode="decimal" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /></div>
+                    <div className="field"><label className="f" htmlFor={"pp-mo-" + h.hotel_id}>Pays for</label>
+                      <select id={"pp-mo-" + h.hotel_id} value={pay.months} onChange={(e) => setPay({ ...pay, months: e.target.value })}>
+                        <option value="12">1 year</option><option value="6">6 months</option><option value="3">3 months</option><option value="1">1 month</option><option value="24">2 years</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="row">
+                    <div className="field"><label className="f" htmlFor={"pp-on-" + h.hotel_id}>Received on</label><input id={"pp-on-" + h.hotel_id} type="date" value={pay.paid_on} onChange={(e) => setPay({ ...pay, paid_on: e.target.value })} /></div>
+                    <div className="field"><label className="f" htmlFor={"pp-note-" + h.hotel_id}>Note (optional)</label><input id={"pp-note-" + h.hotel_id} value={pay.note} onChange={(e) => setPay({ ...pay, note: e.target.value })} placeholder="UPI, bank transfer, cheque no." /></div>
+                  </div>
+                  <p className="sm mute" style={{ marginBottom: 12 }}>The paid-until date moves forward by that time (from the end of the current period, or from today if it has already passed), and any reminder disappears.</p>
+                  {act.error && <div className="banner" role="alert">{act.error}</div>}
+                  <button className="btn" disabled={act.busy} onClick={() => recordPay(h)}>Record payment</button>
+                </div>
+              )}
               {open === h.hotel_id && d && (
                 <div style={{ maxWidth: 640, marginTop: 12 }}>
                   <div className="row">

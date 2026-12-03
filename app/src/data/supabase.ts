@@ -10,7 +10,7 @@ import type { ReportData } from "../domain/report.ts";
 import type {
   BoardRoom, CardRow, CheckInInput, ChargeRow, Day, FolioInfo, FreeRoom, InvoiceRow, NewCard, NewCharge, NewPayment, PaymentRow, StayInfo, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, HkTask, HkStaff, CreditNote, NewCreditNote, InvoiceListRow, NewRooms, DayClose, ExportData, NewDayClose,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
- StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch, NewOwnerLogin,
+ StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
 } from "../domain/types.ts";
 
 /** What to tell someone whose sign-in failed. Says the real cause where we can tell it. */
@@ -38,6 +38,7 @@ function fail(error: any): never {
   if (/id_type is required|id_number is required/i.test(msg)) throw new DataError("INVALID", msg);
   if (/only the owner/i.test(msg)) throw new DataError("NOT_ALLOWED", msg);
   if (/platform owner only/i.test(msg)) throw new DataError("NOT_ALLOWED", "Only the platform owner can do that.");
+  if (/zero or more|months must be/i.test(msg)) throw new DataError("INVALID", msg);
   if (/unknown status|hotel not found/i.test(msg)) throw new DataError("INVALID", msg);
   if (/NO_LOGIN/.test(msg)) throw new DataError("INVALID", "No login exists for that email yet.");
   if (/another hotel/i.test(msg)) throw new DataError("INVALID", "That login already belongs to another hotel.");
@@ -137,6 +138,16 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
       // With "Confirm email" on, Supabase answers success for an email that already exists but gives it no identities.
       if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) throw new DataError("INVALID", "That email already has a login.");
     },
+    async adminRecordPayment(hotelId, input) {
+      if (!(input.amount >= 0)) throw new DataError("INVALID", "Enter the amount received.");
+      return String(await run<string>(sb.rpc("admin_record_payment", { p_hotel: hotelId, p_amount: input.amount, p_months: input.months, p_paid_on: input.paid_on ?? null, p_note: input.note ?? null })));
+    },
+    async adminPaymentSummary() {
+      const r = await run<any>(sb.rpc("admin_payment_summary"));
+      return { total: Number(r.total), fy_label: r.fy_label, fy_total: Number(r.fy_total), month_total: Number(r.month_total), payments: Number(r.payments), paying_hotels: Number(r.paying_hotels),
+        recent: (r.recent ?? []).map((x: any) => ({ ...x, amount: Number(x.amount) })) };
+    },
+    async adminDeletePayment(id) { await run(sb.rpc("admin_delete_payment", { p_id: id })); },
     async adminSaveSubscription(hotelId, patch) { await run(sb.rpc("admin_save_subscription", { p_hotel: hotelId, p: patch })); },
     async resetPassword(userId, newPassword) {
       if (newPassword.length < 8) throw new DataError("INVALID", "The password must be at least 8 characters.");

@@ -15,7 +15,7 @@ import type {
   BoardRoom, CheckInInput, Day, FolioInfo, FreeRoom, Hotel, HkTask, HkStaff, CreditNote, NewCreditNote, InvoiceListRow, NewCard, NewCharge, NewPayment, NewReservation, NewRooms,
   ReservationFilter, ReservationRow, RoomType, StayInfo, DayClose, ExportData, NewDayClose,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
-  StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch, NewOwnerLogin,
+  StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
 } from "../domain/types.ts";
 import { DataError, isNetworkError } from "./api.ts";
 import type { DataApi } from "./api.ts";
@@ -547,6 +547,9 @@ export class OfflineApi implements DataApi, OfflineControl {
   isPlatformAdmin(): Promise<boolean> { return this.needsInternet("isPlatformAdmin", "The platform check", []); }
   adminListHotels(): Promise<PlatformHotel[]> { return this.needsInternet("adminListHotels", "The list of hotels", []); }
   adminCreateOwnerLogin(input: NewOwnerLogin): Promise<void> { return this.needsInternet("adminCreateOwnerLogin", "Adding a hotel", [input]); }
+  adminRecordPayment(hotelId: string, input: NewSubPayment): Promise<Day> { return this.needsInternet("adminRecordPayment", "Recording a payment", [hotelId, input]); }
+  adminPaymentSummary(): Promise<SubPaymentSummary> { return this.needsInternet("adminPaymentSummary", "The money earned", []); }
+  adminDeletePayment(id: string): Promise<void> { return this.needsInternet("adminDeletePayment", "Removing a payment", [id]); }
   adminSaveSubscription(hotelId: string, patch: SubscriptionPatch): Promise<void> { return this.needsInternet("adminSaveSubscription", "Changing a subscription", [hotelId, patch]); }
   resetPassword(userId: string, newPassword: string): Promise<void> { return this.needsInternet("resetPassword", "Resetting a password", [userId, newPassword]); }
   mustChangePassword(): Promise<boolean> { return this.needsInternet("mustChangePassword", "The password check", []); }

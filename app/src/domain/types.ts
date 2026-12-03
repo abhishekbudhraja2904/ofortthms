@@ -401,3 +401,9 @@ export interface PlatformHotel {
 export interface SubscriptionPatch { plan_code?: string; monthly?: number | null; valid_until?: Day | null; warn_days?: number; grace_days?: number; status?: "trial" | "active" | "suspended" | "cancelled"; message?: string | null }
 
 export interface NewOwnerLogin { name: string; email: string; password: string }
+
+export interface NewSubPayment { amount: number; months: number; paid_on?: Day | null; note?: string | null }
+export interface SubPaymentSummary {
+  total: number; fy_label: string; fy_total: number; month_total: number; payments: number; paying_hotels: number;
+  recent: Array<{ id: string; hotel: string; amount: number; months: number; paid_on: Day; note: string | null }>;
+}

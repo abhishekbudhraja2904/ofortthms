@@ -6,7 +6,7 @@ import type {
   BoardRoom, BoardStatus, CardRow, ChargeRow, CheckInInput, Day, FolioInfo, FreeRoom, InvoiceRow, NewCharge, NewPayment, PaymentRow, Hotel, NewCard, NewReservation, StayInfo, ReservationFilter, ReservationRow,
   ReservationSource, ReservationStatus, RoomType, HkTask, HkStaff, HkStatus, CreditNote, NewCreditNote, InvoiceListRow, NewRooms, DayClose, NewDayClose, ExportData,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
- StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch, NewOwnerLogin,
+ StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
 } from "../domain/types.ts";
 import { roomNumber } from "../domain/setup.ts";
 import { buildReport, istDay } from "../domain/report.ts";
@@ -720,6 +720,9 @@ export class MemoryDataApi implements DataApi {
   async isPlatformAdmin(): Promise<boolean> { return false; }
   async adminListHotels(): Promise<PlatformHotel[]> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async adminCreateOwnerLogin(_input: NewOwnerLogin): Promise<void> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
+  async adminRecordPayment(_h: string, _i: NewSubPayment): Promise<Day> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
+  async adminPaymentSummary(): Promise<SubPaymentSummary> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
+  async adminDeletePayment(_id: string): Promise<void> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async adminSaveSubscription(_hotelId: string, _patch: SubscriptionPatch): Promise<void> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
 
   async resetPassword(userId: string, newPassword: string): Promise<void> {
