@@ -388,3 +388,14 @@ export interface IdSettings {
   /** Guests whose ID is past the retention date and waits to be cleared. */
   expired: number;
 }
+
+export type SubscriptionState = "ok" | "due_soon" | "overdue" | "read_only";
+/** What a hotel is told about its own subscription. */
+export interface SubscriptionInfo { state: SubscriptionState; days_left: number | null; valid_until: Day | null; message: string | null; grace_days: number; stopped?: boolean }
+/** One row of the platform owner's list of hotels. */
+export interface PlatformHotel {
+  hotel_id: string; name: string; city: string | null; owner_name: string | null; owner_email: string | null; rooms: number;
+  plan_code: string | null; monthly: number | null; valid_until: Day | null; warn_days: number | null; grace_days: number | null;
+  status: string | null; message: string | null; state: SubscriptionState; days_left: number | null;
+}
+export interface SubscriptionPatch { plan_code?: string; monthly?: number | null; valid_until?: Day | null; warn_days?: number; grace_days?: number; status?: "trial" | "active" | "suspended" | "cancelled"; message?: string | null }

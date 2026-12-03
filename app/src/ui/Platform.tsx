@@ -1,0 +1,114 @@
+// The platform owner's page: every hotel, what it pays, when it is paid until, and the switch to stop it.
+// Only a login listed as a platform admin gets any data here; everyone else is refused by the database.
+import React, { useCallback, useEffect, useState } from "react";
+import type { DataApi } from "../data/api.ts";
+import type { PlatformHotel, SubscriptionState } from "../domain/types.ts";
+import { todayIn } from "../domain/availability.ts";
+import { useAction, useToast, fmtDay } from "./kit.tsx";
+
+export const STATE_WORD: Record<SubscriptionState, { label: string; cls: string }> = {
+  ok: { label: "Paid", cls: "st-ready" },
+  due_soon: { label: "Due soon", cls: "st-cleaning" },
+  overdue: { label: "Overdue", cls: "st-cleaning" },
+  read_only: { label: "On hold", cls: "st-ooo" },
+};
+
+/** The same day-of-month next month, or the last day of that month when it has no such day. */
+export function addMonths(day: string, n: number): string {
+  const [y, m, d] = day.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last))).toISOString().slice(0, 10);
+}
+
+interface Draft { plan_code: string; monthly: string; valid_until: string; warn_days: string; grace_days: string; message: string }
+const toDraft = (h: PlatformHotel): Draft => ({
+  plan_code: h.plan_code ?? "", monthly: h.monthly == null ? "" : String(h.monthly), valid_until: h.valid_until ?? "",
+  warn_days: String(h.warn_days ?? 7), grace_days: String(h.grace_days ?? 14), message: h.message ?? "",
+});
+
+export function PlatformPage({ api }: { api: DataApi }) {
+  const toast = useToast();
+  const act = useAction();
+  const [rows, setRows] = useState<PlatformHotel[] | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
+  const [d, setD] = useState<Draft | null>(null);
+
+  const load = useCallback(async () => {
+    try { setRows(await api.adminListHotels()); setLoadError(""); } catch (e) { setLoadError((e as Error).message); }
+  }, [api]);
+  useEffect(() => { load(); }, [load]);
+
+  const edit = (h: PlatformHotel) => { if (open === h.hotel_id) { setOpen(null); return; } setOpen(h.hotel_id); setD(toDraft(h)); act.setError(""); };
+  const patchOf = (x: Draft) => {
+    const wd = Number(x.warn_days), gd = Number(x.grace_days);
+    if (!Number.isInteger(wd) || wd < 0 || wd > 90) throw new Error("Reminder days must be a whole number from 0 to 90.");
+    if (!Number.isInteger(gd) || gd < 0 || gd > 180) throw new Error("Grace days must be a whole number from 0 to 180.");
+    if (x.monthly.trim() !== "" && !(Number(x.monthly) >= 0)) throw new Error("The monthly amount must be a number.");
+    return { plan_code: x.plan_code.trim() || undefined, monthly: x.monthly.trim() === "" ? null : Number(x.monthly),
+      valid_until: x.valid_until || null, warn_days: wd, grace_days: gd, message: x.message.trim() || null };
+  };
+  const save = (h: PlatformHotel) => act.run(async () => { await api.adminSaveSubscription(h.hotel_id, patchOf(d!)); toast("Saved"); await load(); });
+  const paid = (h: PlatformHotel, months: number) => act.run(async () => {
+    const from = h.valid_until && h.valid_until > todayIn() ? h.valid_until : todayIn();
+    const to = addMonths(from, months);
+    await api.adminSaveSubscription(h.hotel_id, { valid_until: to, message: null, status: "active" });
+    toast(`${h.name} is paid until ${fmtDay(to)}`); setOpen(null); await load();
+  });
+  const stop = (h: PlatformHotel) => act.run(async () => {
+    if (!window.confirm(`Put ${h.name} on hold now? They can still look at everything, but new bookings, check-ins, keys and bills are switched off until you switch them back on.`)) return;
+    await api.adminSaveSubscription(h.hotel_id, { status: "suspended" }); toast("On hold"); await load();
+  });
+  const resume = (h: PlatformHotel) => act.run(async () => { await api.adminSaveSubscription(h.hotel_id, { status: "active" }); toast("Switched on"); await load(); });
+
+  return (
+    <>
+      <div className="top"><div><h1>All hotels</h1><p className="mute">Record payments, show a reminder on a hotel's screen, or put a hotel on hold. A reminder disappears as soon as you record the payment.</p></div></div>
+      {loadError && <div className="banner" role="alert">{loadError} <button className="btn sm sec" onClick={load}>Try again</button></div>}
+      {act.error && open === null && <div className="banner" role="alert">{act.error}</div>}
+      <div className="card">
+        {rows && rows.length === 0 && <p className="mute">No hotels yet.</p>}
+        {(rows ?? []).map((h) => {
+          const w = STATE_WORD[h.state];
+          return (
+            <div key={h.hotel_id} style={{ borderTop: "1px solid var(--line)", padding: "12px 0" }}>
+              <div className="arr">
+                <div>
+                  <b>{h.name}</b> <span className="chip st-inhouse" style={{ marginLeft: 6 }}>{h.rooms} rooms</span> <span className={"chip " + w.cls} style={{ marginLeft: 6 }}>{w.label}</span>
+                  <div className="sm mute">
+                    {[h.city, h.owner_name && `Owner ${h.owner_name}`, h.owner_email].filter(Boolean).join(" · ") || "No owner yet"}
+                    {" · "}{h.status === "suspended" || h.status === "cancelled" ? "On hold" : h.valid_until ? `Paid until ${fmtDay(h.valid_until)}${h.days_left != null ? (h.days_left >= 0 ? ` (${h.days_left} days left)` : ` (${-h.days_left} days late)`) : ""}` : "No due date set"}
+                    {h.monthly != null ? ` · ₹${h.monthly.toLocaleString("en-IN")} a month` : ""}
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  <button className="btn sm" disabled={act.busy} onClick={() => paid(h, 1)}>Paid +1 month</button>
+                  <button className="btn sm sec" onClick={() => edit(h)}>{open === h.hotel_id ? "Close" : "Details"}</button>
+                  {h.status === "suspended" || h.status === "cancelled"
+                    ? <button className="btn sm sec" disabled={act.busy} onClick={() => resume(h)}>Switch on</button>
+                    : <button className="btn sm sec" disabled={act.busy} onClick={() => stop(h)}>Put on hold</button>}
+                </div>
+              </div>
+              {open === h.hotel_id && d && (
+                <div style={{ maxWidth: 640, marginTop: 12 }}>
+                  <div className="row">
+                    <div className="field"><label className="f" htmlFor={"pl-until-" + h.hotel_id}>Paid until (last covered day)</label><input id={"pl-until-" + h.hotel_id} type="date" value={d.valid_until} onChange={(e) => setD({ ...d, valid_until: e.target.value })} /></div>
+                    <div className="field"><label className="f" htmlFor={"pl-mon-" + h.hotel_id}>Monthly amount (₹, a note for you)</label><input id={"pl-mon-" + h.hotel_id} inputMode="decimal" value={d.monthly} onChange={(e) => setD({ ...d, monthly: e.target.value })} /></div>
+                  </div>
+                  <div className="row">
+                    <div className="field"><label className="f" htmlFor={"pl-warn-" + h.hotel_id}>Start reminding (days before)</label><input id={"pl-warn-" + h.hotel_id} inputMode="numeric" value={d.warn_days} onChange={(e) => setD({ ...d, warn_days: e.target.value })} /></div>
+                    <div className="field"><label className="f" htmlFor={"pl-grace-" + h.hotel_id}>Put on hold (days after due date)</label><input id={"pl-grace-" + h.hotel_id} inputMode="numeric" value={d.grace_days} onChange={(e) => setD({ ...d, grace_days: e.target.value })} /></div>
+                  </div>
+                  <div className="field"><label className="f" htmlFor={"pl-plan-" + h.hotel_id}>Plan name (a note for you)</label><input id={"pl-plan-" + h.hotel_id} value={d.plan_code} onChange={(e) => setD({ ...d, plan_code: e.target.value })} /></div>
+                  <div className="field"><label className="f" htmlFor={"pl-msg-" + h.hotel_id}>Message on their screen (optional, shown in addition to the automatic reminder)</label><input id={"pl-msg-" + h.hotel_id} value={d.message} onChange={(e) => setD({ ...d, message: e.target.value })} placeholder="For example: Payment of ₹4,999 is due on 10 Jan. UPI to ..." /></div>
+                  {act.error && <div className="banner" role="alert">{act.error}</div>}
+                  <button className="btn" disabled={act.busy} onClick={() => save(h)}>Save</button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}

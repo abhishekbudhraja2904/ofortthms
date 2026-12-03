@@ -10,7 +10,7 @@ import type { ReportData } from "../domain/report.ts";
 import type {
   BoardRoom, CardRow, CheckInInput, ChargeRow, Day, FolioInfo, FreeRoom, InvoiceRow, NewCard, NewCharge, NewPayment, PaymentRow, StayInfo, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, HkTask, HkStaff, CreditNote, NewCreditNote, InvoiceListRow, NewRooms, DayClose, ExportData, NewDayClose,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
- StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit,
+ StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch,
 } from "../domain/types.ts";
 
 /** What to tell someone whose sign-in failed. Says the real cause where we can tell it. */
@@ -37,6 +37,8 @@ function fail(error: any): never {
   }
   if (/id_type is required|id_number is required/i.test(msg)) throw new DataError("INVALID", msg);
   if (/only the owner/i.test(msg)) throw new DataError("NOT_ALLOWED", msg);
+  if (/platform owner only/i.test(msg)) throw new DataError("NOT_ALLOWED", "Only the platform owner can do that.");
+  if (/unknown status|hotel not found/i.test(msg)) throw new DataError("INVALID", msg);
   if (/NO_LOGIN/.test(msg)) throw new DataError("INVALID", "No login exists for that email yet.");
   if (/another hotel/i.test(msg)) throw new DataError("INVALID", "That login already belongs to another hotel.");
   if (/at least one active owner/i.test(msg)) throw new DataError("INVALID", "The hotel must keep at least one active owner.");
@@ -110,6 +112,16 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     async updateStaff(userId, patch) {
       await run(sb.rpc("update_hotel_member", { p_user: userId, p_name: patch.name, p_role: patch.role, p_active: patch.active }));
     },
+    async getSubscription() {
+      const r = await run<any>(sb.rpc("my_subscription"));
+      return r ? { state: r.state, days_left: r.days_left ?? null, valid_until: r.valid_until ?? null, message: r.message ?? null, grace_days: Number(r.grace_days ?? 14), stopped: !!r.stopped } : null;
+    },
+    async isPlatformAdmin() { return !!(await run<boolean>(sb.rpc("am_platform_admin"))); },
+    async adminListHotels() {
+      const rows = await run<any[]>(sb.rpc("admin_list_hotels"));
+      return rows.map((r) => ({ ...r, rooms: Number(r.rooms), monthly: r.monthly === null ? null : Number(r.monthly) }));
+    },
+    async adminSaveSubscription(hotelId, patch) { await run(sb.rpc("admin_save_subscription", { p_hotel: hotelId, p: patch })); },
     async listGuests(query) {
       let q = sb.from("guests").select("id,name,phone,id_type,id_number,created_at").order("created_at", { ascending: false }).limit(200);
       const t = (query ?? "").trim().replace(/[%,()]/g, " ").trim();

@@ -5,7 +5,7 @@ import type { ReportData } from "../domain/report.ts";
 import type {
   BoardRoom, CheckInInput, Day, DayClose, ExportData, FolioInfo, NewDayClose, FreeRoom, NewCharge, NewPayment, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, NewCard, StayInfo, HkTask, HkStaff, NewRooms, CreditNote, NewCreditNote, InvoiceListRow,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
- StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit,
+ StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch,
 } from "../domain/types.ts";
 
 export type DataErrorCode = "ROOM_TAKEN" | "INVALID" | "NOT_ALLOWED" | "NOT_FOUND" | "OFFLINE" | "UNKNOWN";
@@ -145,6 +145,14 @@ export interface DataApi {
   addStaff(input: NewStaff): Promise<void>;
   /** Owner only. Always keeps at least one active owner. */
   updateStaff(userId: string, patch: { name: string; role: StaffRole; active: boolean }): Promise<void>;
+  /** Where the hotel stands on its subscription (for the reminder banner). Null if unknown. */
+  getSubscription(): Promise<SubscriptionInfo | null>;
+  /** True only for the platform owner's login. */
+  isPlatformAdmin(): Promise<boolean>;
+  /** Platform owner only: every hotel with its subscription. */
+  adminListHotels(): Promise<PlatformHotel[]>;
+  /** Platform owner only. Only the fields present change. */
+  adminSaveSubscription(hotelId: string, patch: SubscriptionPatch): Promise<void>;
   /** Everyone who has stayed or booked, newest first; searched by name or phone. */
   listGuests(query?: string): Promise<GuestSummary[]>;
   getGuestHistory(guestId: string): Promise<GuestVisit[]>;

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import type { AuthApi, DataApi } from "../data/api.ts";
-import type { Hotel, StaffRole } from "../domain/types.ts";
+import type { Hotel, StaffRole, SubscriptionInfo } from "../domain/types.ts";
 import type { LockProvider } from "../../../lock/types.ts";
 import { FrontDesk } from "./FrontDesk.tsx";
 import { BillingPage, InvoicesPage } from "./Billing.tsx";
@@ -15,12 +15,13 @@ import { Reservations } from "./Reservations.tsx";
 import { HotelCtx, OfflineCtx, ToastProvider } from "./kit.tsx";
 import { HotelStaffPage } from "./HotelStaff.tsx";
 import { GuestsPage } from "./Guests.tsx";
+import { PlatformPage } from "./Platform.tsx";
 import { OfflineBar, useOfflineStatus } from "./OfflineBar.tsx";
 import type { OfflineControl } from "../data/offline.ts";
 import { Wizard } from "./Wizard.tsx";
 import { CardDeskPage } from "./CardDesk.tsx";
 
-type Page = "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff";
+type Page = "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "platform";
 
 const NAV: { group: string; items: { page: Page; label: string; icon: string }[] }[] = [
   { group: "Daily", items: [
@@ -44,6 +45,7 @@ const NAV: { group: string; items: { page: Page; label: string; icon: string }[]
     { page: "hotelstaff", label: "Hotel and staff", icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" },
   ] },
 ];
+const PLATFORM_NAV = { group: "Platform", items: [{ page: "platform" as Page, label: "All hotels", icon: "M3 21h18 M5 21V7l7-4 7 4v14 M9 9h2 M13 9h2 M9 13h2 M13 13h2" }] };
 
 /** Which menu pages each job sees. This only tidies the menu; the database enforces the real rules. */
 const ROLE_PAGES: Record<StaffRole, Page[] | "all"> = {
@@ -53,7 +55,22 @@ const ROLE_PAGES: Record<StaffRole, Page[] | "all"> = {
   housekeeping: ["housekeeping"],
   accountant: ["billing", "invoices", "dayclose", "reports"],
 };
-const canSee = (role: StaffRole | null, page: Page) => { if (!role) return true; const p = ROLE_PAGES[role]; return p === "all" || p.includes(page); };
+const canSee = (role: StaffRole | null, page: Page) => { if (page === "platform") return true; if (!role) return true; const p = ROLE_PAGES[role]; return p === "all" || p.includes(page); };
+
+/** Tells a hotel about its subscription. Owner, manager and accountant see the reminder; everyone sees that it is on hold. */
+function SubscriptionBanner({ sub, role }: { sub: SubscriptionInfo | null; role: StaffRole | null }) {
+  if (!sub || sub.state === "ok") return null;
+  const boss = role === null || role === "owner" || role === "manager" || role === "accountant";
+  const note = sub.message ? <> {sub.message}</> : null;
+  if (sub.state === "read_only")
+    return <div className="banner bad" role="alert">This hotel's subscription is on hold. You can look at everything, but new bookings, check-ins, keys and bills are switched off until the payment is received.{note}</div>;
+  if (!boss) return null;
+  const left = sub.days_left ?? 0;
+  const when = sub.state === "due_soon"
+    ? (left === 0 ? "The subscription is due today." : `The subscription is due in ${left} ${left === 1 ? "day" : "days"}.`)
+    : `The subscription is ${-left} ${-left === 1 ? "day" : "days"} overdue. If it is not paid, the system will be put on hold ${Math.max(0, sub.grace_days + left)} ${Math.max(0, sub.grace_days + left) === 1 ? "day" : "days"} from now.`;
+  return <div className="banner" role="status">{when}{note}</div>;
+}
 
 export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: AuthApi; lock?: LockProvider; offline?: OfflineControl; demo?: { down: boolean; toggle: () => void } }) {
   const [staff, setStaff] = useState("Front desk");
@@ -67,6 +84,8 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
   useEffect(() => { auth?.currentUser().then((u) => u?.email && setStaff(u.email)); }, [auth]);
   const [hotel, setHotel] = useState<Hotel | null | undefined>(undefined);
   const [role, setRole] = useState<StaffRole | null>(() => { try { return (localStorage.getItem("ofortt.role") as StaffRole | null) || null; } catch { return null; } });
+  const [sub, setSub] = useState<SubscriptionInfo | null>(null);
+  const [admin, setAdmin] = useState<boolean | undefined>(undefined);
   const [page, setPage] = useState<Page>("desk");
   const [resArg, setResArg] = useState<string | undefined>();
   const [error, setError] = useState("");
@@ -86,6 +105,10 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
   useEffect(() => {
     api.getMyRole().then((r) => { setRole(r); try { if (r) localStorage.setItem("ofortt.role", r); } catch { /* storage blocked */ } }).catch(() => { /* keep the last known job */ });
   }, [api]);
+  useEffect(() => {
+    api.getSubscription().then(setSub).catch(() => { /* offline: keep the last known state */ });
+    api.isPlatformAdmin().then(setAdmin).catch(() => setAdmin(false));
+  }, [api]);
   // A person whose job cannot see the current page lands on their first allowed page.
   useEffect(() => {
     if (role && !canSee(role, page)) { const first = NAV.flatMap((g) => g.items).find((i) => canSee(role, i.page)); if (first) setPage(first.page); }
@@ -95,6 +118,17 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
 
   if (error) return <div className="main"><div className="banner" role="alert">{error}</div></div>;
   if (hotel === undefined) return <div className="main"><div className="spin" /></div>;
+  if (hotel === null && admin === undefined) return <div className="main"><div className="spin" /></div>;
+  // The platform owner has no hotel of their own: they get the list of hotels instead of the setup wizard.
+  if (hotel === null && admin)
+    return (
+      <ToastProvider>
+        <main className="main" style={{ maxWidth: 980, margin: "0 auto" }}>
+          <PlatformPage api={api} />
+          {auth && <p><button className="btn sec sm" onClick={signOut}>Sign out</button></p>}
+        </main>
+      </ToastProvider>
+    );
   if (hotel === null) return <ToastProvider><Wizard api={api} onDone={loadHotel} /></ToastProvider>;
 
   return (
@@ -106,7 +140,7 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
           <div className="brand"><img src="logo-dark.svg" alt="" /><div><b>OFORTT</b><small>HMS</small></div></div>
           <div className="hotelbox"><span>Hotel</span>{hotel.name}</div>
           <nav className="nav">
-            {NAV.map((g) => ({ ...g, items: g.items.filter((it) => canSee(role, it.page)) })).filter((g) => g.items.length > 0).map((g) => (
+            {(admin ? [...NAV, PLATFORM_NAV] : NAV).map((g) => ({ ...g, items: g.items.filter((it) => canSee(role, it.page)) })).filter((g) => g.items.length > 0).map((g) => (
               <React.Fragment key={g.group}>
                 <div className="grp">{g.group}</div>
                 {g.items.map((it) => (
@@ -127,6 +161,7 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
         </aside>
         <main className="main" key={net.lastSyncAt ?? "never"}>
           <OfflineBar control={offline} demo={demo} />
+          <SubscriptionBanner sub={sub} role={role} />
           {page === "desk" && <FrontDesk api={api} lock={lock} staff={staff} goReservations={goRes} />}
           {page === "billing" && <BillingPage api={api} />}
           {page === "invoices" && <InvoicesPage api={api} />}
@@ -137,6 +172,7 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
           {page === "guestids" && <GuestIdsPage api={api} />}
           {page === "staffcards" && <StaffCardsPage api={api} lock={lock} staff={staff} />}
           {page === "carddesk" && <CardDeskPage api={api} lock={lock} goBilling={() => setPage("billing")} />}
+          {page === "platform" && <PlatformPage api={api} />}
           {page === "guests" && <GuestsPage api={api} />}
           {page === "hotelstaff" && <HotelStaffPage api={api} canEdit={role === "owner" || role === null} onHotelChanged={loadHotel} />}
           {page === "keys" && <KeysPage api={api} lock={lock} staff={staff} />}

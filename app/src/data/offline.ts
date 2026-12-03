@@ -15,7 +15,7 @@ import type {
   BoardRoom, CheckInInput, Day, FolioInfo, FreeRoom, Hotel, HkTask, HkStaff, CreditNote, NewCreditNote, InvoiceListRow, NewCard, NewCharge, NewPayment, NewReservation, NewRooms,
   ReservationFilter, ReservationRow, RoomType, StayInfo, DayClose, ExportData, NewDayClose,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
-  StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit,
+  StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch,
 } from "../domain/types.ts";
 import { DataError, isNetworkError } from "./api.ts";
 import type { DataApi } from "./api.ts";
@@ -543,6 +543,10 @@ export class OfflineApi implements DataApi, OfflineControl {
   listStaff(): Promise<StaffMember[]> { return this.needsInternet("listStaff", "The staff list", []); }
   addStaff(input: NewStaff): Promise<void> { return this.needsInternet("addStaff", "Adding staff", [input]); }
   updateStaff(userId: string, patch: { name: string; role: StaffRole; active: boolean }): Promise<void> { return this.needsInternet("updateStaff", "Changing staff", [userId, patch]); }
+  getSubscription(): Promise<SubscriptionInfo | null> { return this.needsInternet("getSubscription", "The subscription status", []); }
+  isPlatformAdmin(): Promise<boolean> { return this.needsInternet("isPlatformAdmin", "The platform check", []); }
+  adminListHotels(): Promise<PlatformHotel[]> { return this.needsInternet("adminListHotels", "The list of hotels", []); }
+  adminSaveSubscription(hotelId: string, patch: SubscriptionPatch): Promise<void> { return this.needsInternet("adminSaveSubscription", "Changing a subscription", [hotelId, patch]); }
   listGuests(query?: string): Promise<GuestSummary[]> { return this.read("listGuests", [query]); }
   getGuestHistory(guestId: string): Promise<GuestVisit[]> { return this.read("getGuestHistory", [guestId]); }
   setIdRetentionDays(days: number): Promise<void> { return this.needsInternet("setIdRetentionDays", "Changing how long IDs are kept", [days]); }
