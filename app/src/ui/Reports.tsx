@@ -112,7 +112,7 @@ export function ReportsPage({ api }: { api: DataApi }) {
             <div className="card">
               <h3 style={{ marginTop: 0 }}>Occupancy now</h3>
               <div className="donut"><Ring pct={data.now.occupancy_pct} label="occupied" sub={`${data.now.in_house} of ${data.now.total_rooms - data.now.out_of_order} rooms`} />
-                <ul className="legend"><li><i style={{ background: "var(--c1)" }} />Arriving today<b>{data.now.arrivals_today}</b></li><li><i style={{ background: "var(--c4)" }} />Leaving today<b>{data.now.leaving_today}</b></li><li><i style={{ background: "var(--c2)" }} />Ready to sell<b>{data.now.ready}</b></li></ul></div>
+                <ul className="legend"><li><i style={{ background: "var(--c1)" }} />In house<b>{data.now.in_house}</b></li><li><i style={{ background: "var(--line)" }} />Empty, can be sold<b>{Math.max(0, data.now.total_rooms - data.now.out_of_order - data.now.in_house)}</b></li><li><i style={{ background: "var(--c5)" }} />Out of order<b>{data.now.out_of_order}</b></li></ul></div>
             </div>
             <div className="card">
               <h3 style={{ marginTop: 0 }}>Where the rooms are</h3>
