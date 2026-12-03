@@ -134,7 +134,8 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
   }, [api]);
   useEffect(() => {
     api.getSubscription().then(setSub).catch(() => { /* offline: keep the last known state */ });
-    api.mustChangePassword().then(setMustChange).catch(() => { /* offline: ask again next time */ });
+    // Only owners are forced to choose their own password. (A login with no hotel yet is a new owner about to set one up.)
+    Promise.all([api.mustChangePassword(), api.getMyRole()]).then(([m, r]) => setMustChange(m && (r === null || r === "owner"))).catch(() => { /* offline: ask again next time */ });
     api.isPlatformAdmin().then(setAdmin).catch(() => setAdmin(false));
   }, [api]);
   // A person whose job cannot see the current page lands on their first allowed page.
