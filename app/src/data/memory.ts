@@ -678,7 +678,7 @@ export class MemoryDataApi implements DataApi {
 
   async listHousekeepers(): Promise<HkStaff[]> {
     this.needHotel();
-    return JSON.parse(JSON.stringify(this.staff.filter((s) => s.role !== "accountant" && s.active !== false)));
+    return JSON.parse(JSON.stringify(this.staff.filter((s) => s.role === "housekeeping" && s.active !== false)));
   }
 
   // Staff, hotel details and guest list (Level 1). The demo signs in as the owner.

@@ -38,11 +38,11 @@ await t("a task can be given to a staff member and taken back", async () => {
   assert.equal(row.assigned_to, null);
 });
 
-await t("the staff list has the owner and added people, no accountants", async () => {
+await t("the cleaning list has only housekeeping staff", async () => {
   const { api } = await withTask();
   api.addStaffMember("Asha", "accountant"); api.addStaffMember("Ravi");
   const names = (await api.listHousekeepers()).map((p) => p.name).sort();
-  assert.deepEqual(names, ["Owner", "Ravi"]);
+  assert.deepEqual(names, ["Ravi"]);
 });
 
 await t("refused: unknown person, accountant, finished task", async () => {
