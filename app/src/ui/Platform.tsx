@@ -100,6 +100,17 @@ export function PlatformPage({ api }: { api: DataApi }) {
   });
   const resume = (h: PlatformHotel) => act.run(async () => { await api.adminSaveSubscription(h.hotel_id, { status: "active" }); toast("Switched on"); await load(); });
 
+  // Alerts, worked out from the list: due today, overdue or on hold for non-payment, and in the last 30 days of the paid period.
+  const withDate = (rows ?? []).filter((h) => h.valid_until && h.days_left != null && h.status !== "cancelled");
+  const dueToday = withDate.filter((h) => h.days_left === 0);
+  const late = withDate.filter((h) => (h.days_left as number) < 0).sort((a, b) => (a.days_left as number) - (b.days_left as number));
+  const lastMonth = withDate.filter((h) => (h.days_left as number) >= 1 && (h.days_left as number) <= 30).sort((a, b) => (a.days_left as number) - (b.days_left as number));
+  const alertRow = (h: PlatformHotel, text: string) => (
+    <div key={h.hotel_id} className="arr" style={{ padding: "6px 0" }}>
+      <div><b>{h.name}</b> <span className="sm mute">· {text}{h.monthly != null ? ` · ₹${h.monthly.toLocaleString("en-IN")}` : ""}{h.owner_name ? ` · ${h.owner_name}` : ""}</span></div>
+      <button className="btn sm sec" onClick={() => { setQ(h.name); startPay(h); }}>Record payment</button>
+    </div>
+  );
   const needle = q.trim().toLowerCase();
   const shown = (rows ?? []).filter((h) => !needle || [h.name, h.city, h.owner_name, h.owner_email].some((x) => (x ?? "").toLowerCase().includes(needle)));
   return (
@@ -147,6 +158,13 @@ export function PlatformPage({ api }: { api: DataApi }) {
             ))}
           </div>
         )}
+      </div>
+      <div className="card" style={{ marginBottom: 16 }}>
+        <b>Alerts</b>
+        {rows && dueToday.length + late.length + lastMonth.length === 0 && <p className="sm mute" style={{ margin: "6px 0 0" }}>Nothing needs attention today.</p>}
+        {dueToday.length > 0 && (<><div className="sm" style={{ marginTop: 10, fontWeight: 700, color: "var(--amberText)" }}>Due today ({dueToday.length})</div>{dueToday.map((h) => alertRow(h, "due today"))}</>)}
+        {late.length > 0 && (<><div className="sm" style={{ marginTop: 10, fontWeight: 700, color: "var(--red)" }}>Overdue ({late.length})</div>{late.map((h) => alertRow(h, `${-(h.days_left as number)} ${-(h.days_left as number) === 1 ? "day" : "days"} late${h.state === "read_only" ? ", on hold" : ""}`))}</>)}
+        {lastMonth.length > 0 && (<><div className="sm" style={{ marginTop: 10, fontWeight: 700 }}>In the last month of their plan ({lastMonth.length})</div>{lastMonth.map((h) => alertRow(h, `${h.days_left} ${h.days_left === 1 ? "day" : "days"} left, ends ${fmtDay(h.valid_until as string)}`))}</>)}
       </div>
       <div className="card" style={{ marginBottom: 16 }}>
         {!adding && <div className="arr"><div><b>New hotel</b><div className="sm mute">Create the owner's login. They sign in, choose their own password, and set up their hotel. It appears in the list below once they finish.</div></div><button className="btn" onClick={() => setAdding(true)}>Add hotel</button></div>}
