@@ -35,6 +35,7 @@ export function PlatformPage({ api }: { api: DataApi }) {
   const [open, setOpen] = useState<string | null>(null);
   const [d, setD] = useState<Draft | null>(null);
   const [pw, setPw] = useState("");
+  const [q, setQ] = useState("");
   const addAct = useAction();
   const [nw, setNw] = useState({ name: "", email: "", password: "" });
   const [adding, setAdding] = useState(false);
@@ -73,6 +74,8 @@ export function PlatformPage({ api }: { api: DataApi }) {
   });
   const resume = (h: PlatformHotel) => act.run(async () => { await api.adminSaveSubscription(h.hotel_id, { status: "active" }); toast("Switched on"); await load(); });
 
+  const needle = q.trim().toLowerCase();
+  const shown = (rows ?? []).filter((h) => !needle || [h.name, h.city, h.owner_name, h.owner_email].some((x) => (x ?? "").toLowerCase().includes(needle)));
   return (
     <>
       <div className="top"><div><h1>All hotels</h1><p className="mute">Record payments, show a reminder on a hotel's screen, or put a hotel on hold. A reminder disappears as soon as you record the payment.</p></div></div>
@@ -96,8 +99,13 @@ export function PlatformPage({ api }: { api: DataApi }) {
       {loadError && <div className="banner" role="alert">{loadError} <button className="btn sm sec" onClick={load}>Try again</button></div>}
       {act.error && open === null && <div className="banner" role="alert">{act.error}</div>}
       <div className="card">
+        <div className="field" style={{ maxWidth: 360 }}>
+          <label className="f" htmlFor="pl-q">Search hotels</label>
+          <input id="pl-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Hotel, city, owner or email" autoComplete="off" />
+        </div>
         {rows && rows.length === 0 && <p className="mute">No hotels yet.</p>}
-        {(rows ?? []).map((h) => {
+        {rows && rows.length > 0 && shown.length === 0 && <p className="mute">No hotel matches that.</p>}
+        {shown.map((h) => {
           const w = STATE_WORD[h.state];
           return (
             <div key={h.hotel_id} style={{ borderTop: "1px solid var(--line)", padding: "12px 0" }}>
