@@ -284,3 +284,8 @@ table.mx.tl th:first-child{background:#F1F5FB}
 [data-theme=dark] table.mx.tl th:first-child{background:#192C55}
 :root{--amberText:#8A5A00}
 html[data-theme=dark]{--amberText:#F5C86A}
+/* No scroll bars in the side menu: it still scrolls with the wheel or finger */
+.nav{scrollbar-width:none;-ms-overflow-style:none}
+.nav::-webkit-scrollbar{display:none;width:0;height:0}
+@media (min-width:901px){.nav{overflow-x:hidden}}
+.side{overflow:hidden}
