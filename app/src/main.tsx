@@ -8,7 +8,7 @@ import { OfflineApi, browserKV } from "./data/offline.ts";
 import { fetchSnapshot } from "./data/snapshot.ts";
 import { HttpLockProvider } from "../../lock/http-provider.ts";
 import { App } from "./ui/App.tsx";
-import { useAction } from "./ui/kit.tsx";
+import { useAction, PasswordInput } from "./ui/kit.tsx";
 
 const sb = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!);
 // A second, throwaway client (it never saves a sign-in) used only to create a new staff login.
@@ -51,7 +51,7 @@ function SignIn({ onDone }: { onDone: () => void }) {
       <form className="card" onSubmit={go}>
         <div className="logo" style={{ color: "#0A1F44", marginBottom: 16 }}>OFORTT<small>HMS</small></div>
         <div className="field"><label className="f" htmlFor="em">Email</label><input id="em" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" /></div>
-        <div className="field"><label className="f" htmlFor="pw">Password</label><input id="pw" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" /></div>
+        <div className="field"><label className="f" htmlFor="pw">Password</label><PasswordInput id="pw" value={pw} onChange={setPw} autoComplete="current-password" /></div>
         <div className="err" role="alert">{error}</div>
         <button className="btn" style={{ width: "100%" }} disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
       </form>

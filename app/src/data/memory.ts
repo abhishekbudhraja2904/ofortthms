@@ -721,6 +721,14 @@ export class MemoryDataApi implements DataApi {
   async adminListHotels(): Promise<PlatformHotel[]> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async adminSaveSubscription(_hotelId: string, _patch: SubscriptionPatch): Promise<void> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
 
+  async resetPassword(userId: string, newPassword: string): Promise<void> {
+    if (newPassword.length < 8) throw new DataError("INVALID", "the password must be at least 8 characters");
+    if (!this.staff.some((s) => s.id === userId)) throw new DataError("NOT_FOUND", "person not found");
+  }
+  async changeMyPassword(newPassword: string): Promise<void> {
+    if (newPassword.length < 8) throw new DataError("INVALID", "the password must be at least 8 characters");
+  }
+
   async listGuests(query?: string): Promise<GuestSummary[]> {
     this.needHotel();
     const q = (query ?? "").trim().toLowerCase();

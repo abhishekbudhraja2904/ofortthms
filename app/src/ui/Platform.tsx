@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { PlatformHotel, SubscriptionState } from "../domain/types.ts";
 import { todayIn } from "../domain/availability.ts";
-import { useAction, useToast, fmtDay } from "./kit.tsx";
+import { PasswordInput, useAction, useToast, fmtDay } from "./kit.tsx";
 
 export const STATE_WORD: Record<SubscriptionState, { label: string; cls: string }> = {
   ok: { label: "Paid", cls: "st-ready" },
@@ -34,13 +34,17 @@ export function PlatformPage({ api }: { api: DataApi }) {
   const [loadError, setLoadError] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [d, setD] = useState<Draft | null>(null);
+  const [pw, setPw] = useState("");
 
   const load = useCallback(async () => {
     try { setRows(await api.adminListHotels()); setLoadError(""); } catch (e) { setLoadError((e as Error).message); }
   }, [api]);
   useEffect(() => { load(); }, [load]);
 
-  const edit = (h: PlatformHotel) => { if (open === h.hotel_id) { setOpen(null); return; } setOpen(h.hotel_id); setD(toDraft(h)); act.setError(""); };
+  const edit = (h: PlatformHotel) => { if (open === h.hotel_id) { setOpen(null); return; } setOpen(h.hotel_id); setD(toDraft(h)); setPw(""); act.setError(""); };
+  const resetOwner = (h: PlatformHotel) => act.run(async () => {
+    await api.resetPassword(h.owner_user_id!, pw); toast(`${h.owner_name ?? "The owner"}'s password is changed`); setPw("");
+  });
   const patchOf = (x: Draft) => {
     const wd = Number(x.warn_days), gd = Number(x.grace_days);
     if (!Number.isInteger(wd) || wd < 0 || wd > 90) throw new Error("Reminder days must be a whole number from 0 to 90.");
@@ -105,6 +109,14 @@ export function PlatformPage({ api }: { api: DataApi }) {
                   <div className="field"><label className="f" htmlFor={"pl-msg-" + h.hotel_id}>Message on their screen (optional, shown in addition to the automatic reminder)</label><input id={"pl-msg-" + h.hotel_id} value={d.message} onChange={(e) => setD({ ...d, message: e.target.value })} placeholder="For example: Payment of ₹4,999 is due on 10 Jan. UPI to ..." /></div>
                   {act.error && <div className="banner" role="alert">{act.error}</div>}
                   <button className="btn" disabled={act.busy} onClick={() => save(h)}>Save</button>
+                  {h.owner_user_id && (
+                    <div style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--line)" }}>
+                      <label className="f" htmlFor={"pl-pw-" + h.hotel_id}>Reset the owner's password ({h.owner_email ?? h.owner_name})</label>
+                      <PasswordInput id={"pl-pw-" + h.hotel_id} value={pw} onChange={setPw} placeholder="New password, at least 8 characters" />
+                      <p className="sm mute" style={{ margin: "8px 0" }}>The owner is signed out everywhere. Tell them the new password yourself.</p>
+                      <button className="btn sm sec" disabled={act.busy || pw.length < 8} onClick={() => resetOwner(h)}>Set new password</button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

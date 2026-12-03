@@ -153,6 +153,10 @@ export interface DataApi {
   adminListHotels(): Promise<PlatformHotel[]>;
   /** Platform owner only. Only the fields present change. */
   adminSaveSubscription(hotelId: string, patch: SubscriptionPatch): Promise<void>;
+  /** Owner (for their own staff) or platform owner. Signs the person out everywhere. */
+  resetPassword(userId: string, newPassword: string): Promise<void>;
+  /** The signed-in person changes their own password. */
+  changeMyPassword(newPassword: string): Promise<void>;
   /** Everyone who has stayed or booked, newest first; searched by name or phone. */
   listGuests(query?: string): Promise<GuestSummary[]>;
   getGuestHistory(guestId: string): Promise<GuestVisit[]>;

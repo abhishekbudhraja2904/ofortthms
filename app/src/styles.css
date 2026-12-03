@@ -295,3 +295,11 @@ html[data-theme=dark]{--amberText:#F5C86A}
 [data-theme=dark] .nav button.on{box-shadow:0 0 14px rgba(134,190,94,.5)}
 @media (min-width:901px){.nav{padding-bottom:16px}}
 @media (max-width:900px){.nav{margin-left:0;margin-right:0;padding:8px 24px 8px 8px}}
+
+/* password box with a Show / Hide button */
+.pw{position:relative}
+.pw input{padding-right:64px}
+.pwbtn{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:var(--blue,#1A5FD0);font-weight:600;font-size:13px;padding:6px 8px;border-radius:8px;cursor:pointer}
+.pwbtn:hover{background:rgba(26,95,208,.1)}
+[data-theme=dark] .pwbtn{color:#8FB4FF}
+[data-theme=dark] .pwbtn:hover{background:rgba(143,180,255,.14)}

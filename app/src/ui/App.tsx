@@ -12,7 +12,7 @@ import { GuestIdsPage } from "./GuestIds.tsx";
 import { RoomsPage } from "./RoomsPage.tsx";
 import { KeysPage } from "./Keys.tsx";
 import { Reservations } from "./Reservations.tsx";
-import { HotelCtx, OfflineCtx, ToastProvider } from "./kit.tsx";
+import { HotelCtx, Modal, OfflineCtx, PasswordInput, ToastProvider, useAction, useToast } from "./kit.tsx";
 import { HotelStaffPage } from "./HotelStaff.tsx";
 import { GuestsPage } from "./Guests.tsx";
 import { PlatformPage } from "./Platform.tsx";
@@ -72,6 +72,26 @@ function SubscriptionBanner({ sub, role }: { sub: SubscriptionInfo | null; role:
   return <div className="banner" role="status">{when}{note}</div>;
 }
 
+/** The signed-in person changes their own password. */
+function ChangePassword({ api, onClose }: { api: DataApi; onClose: () => void }) {
+  const toast = useToast();
+  const act = useAction();
+  const [a, setA] = useState("");
+  const [b, setB] = useState("");
+  const save = () => act.run(async () => {
+    if (a !== b) throw new Error("The two passwords are not the same.");
+    await api.changeMyPassword(a); toast("Your password is changed"); onClose();
+  });
+  return (
+    <Modal title="Change my password" onClose={onClose}>
+      <div className="field"><label className="f" htmlFor="cp-a">New password</label><PasswordInput id="cp-a" value={a} onChange={setA} autoComplete="new-password" placeholder="At least 8 characters" /></div>
+      <div className="field"><label className="f" htmlFor="cp-b">Type it again</label><PasswordInput id="cp-b" value={b} onChange={setB} autoComplete="new-password" /></div>
+      {act.error && <div className="banner" role="alert">{act.error}</div>}
+      <button className="btn" disabled={act.busy || a.length === 0} onClick={save}>Change password</button>
+    </Modal>
+  );
+}
+
 export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: AuthApi; lock?: LockProvider; offline?: OfflineControl; demo?: { down: boolean; toggle: () => void } }) {
   const [staff, setStaff] = useState("Front desk");
   const [theme, setTheme] = useState<"light" | "dark">(() => (document.documentElement.dataset.theme === "dark" ? "dark" : "light"));
@@ -85,6 +105,7 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
   const [hotel, setHotel] = useState<Hotel | null | undefined>(undefined);
   const [role, setRole] = useState<StaffRole | null>(() => { try { return (localStorage.getItem("ofortt.role") as StaffRole | null) || null; } catch { return null; } });
   const [sub, setSub] = useState<SubscriptionInfo | null>(null);
+  const [pwOpen, setPwOpen] = useState(false);
   const [admin, setAdmin] = useState<boolean | undefined>(undefined);
   const [page, setPage] = useState<Page>("desk");
   const [resArg, setResArg] = useState<string | undefined>();
@@ -156,6 +177,7 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d={theme === "dark" ? "M12 3v2 M12 19v2 M3 12h2 M19 12h2 M5.6 5.6l1.4 1.4 M17 17l1.4 1.4 M5.6 18.4L7 17 M17 7l1.4-1.4 M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z" : "M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"} /></svg>
               {theme === "dark" ? "Light theme" : "Dark theme"}
             </button>
+            {auth && <button className="btn sec sm" onClick={() => setPwOpen(true)}>Change password</button>}
             {auth && <button className="btn sec sm" onClick={signOut}>Sign out</button>}
           </div>
         </aside>
@@ -179,6 +201,7 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
           {page === "reservations" && <Reservations key={resArg ?? "all"} api={api} initial={resArg} />}
         </main>
       </div>
+      {pwOpen && <ChangePassword api={api} onClose={() => setPwOpen(false)} />}
       </HotelCtx.Provider>
       </OfflineCtx.Provider>
     </ToastProvider>

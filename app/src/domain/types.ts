@@ -394,7 +394,7 @@ export type SubscriptionState = "ok" | "due_soon" | "overdue" | "read_only";
 export interface SubscriptionInfo { state: SubscriptionState; days_left: number | null; valid_until: Day | null; message: string | null; grace_days: number; stopped?: boolean }
 /** One row of the platform owner's list of hotels. */
 export interface PlatformHotel {
-  hotel_id: string; name: string; city: string | null; owner_name: string | null; owner_email: string | null; rooms: number;
+  hotel_id: string; name: string; city: string | null; owner_user_id: string | null; owner_name: string | null; owner_email: string | null; rooms: number;
   plan_code: string | null; monthly: number | null; valid_until: Day | null; warn_days: number | null; grace_days: number | null;
   status: string | null; message: string | null; state: SubscriptionState; days_left: number | null;
 }

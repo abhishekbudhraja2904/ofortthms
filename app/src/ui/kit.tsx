@@ -70,3 +70,14 @@ export function useAction() {
 
 export const fmtDay = (d: string) =>
   new Date(d + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+
+/** A password box with a Show / Hide button, so the person can check what they typed. */
+export function PasswordInput({ id, value, onChange, autoComplete, placeholder }: { id: string; value: string; onChange: (v: string) => void; autoComplete?: string; placeholder?: string }) {
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="pw">
+      <input id={id} type={shown ? "text" : "password"} value={value} onChange={(e) => onChange(e.target.value)} autoComplete={autoComplete ?? "off"} placeholder={placeholder} />
+      <button type="button" className="pwbtn" onClick={() => setShown(!shown)} aria-pressed={shown} aria-label={shown ? "Hide password" : "Show password"}>{shown ? "Hide" : "Show"}</button>
+    </div>
+  );
+}

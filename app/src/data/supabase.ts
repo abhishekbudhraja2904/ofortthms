@@ -122,6 +122,18 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
       return rows.map((r) => ({ ...r, rooms: Number(r.rooms), monthly: r.monthly === null ? null : Number(r.monthly) }));
     },
     async adminSaveSubscription(hotelId, patch) { await run(sb.rpc("admin_save_subscription", { p_hotel: hotelId, p: patch })); },
+    async resetPassword(userId, newPassword) {
+      if (newPassword.length < 8) throw new DataError("INVALID", "The password must be at least 8 characters.");
+      await run(sb.rpc("admin_reset_password", { p_user: userId, p_password: newPassword }));
+    },
+    async changeMyPassword(newPassword) {
+      if (newPassword.length < 8) throw new DataError("INVALID", "The password must be at least 8 characters.");
+      const { error } = await sb.auth.updateUser({ password: newPassword });
+      if (error) {
+        if (isNetworkError(error)) throw new DataError("OFFLINE", "No internet connection.");
+        throw new DataError("INVALID", /same/i.test(String(error.message)) ? "Choose a password different from the current one." : "Could not change the password: " + error.message);
+      }
+    },
     async listGuests(query) {
       let q = sb.from("guests").select("id,name,phone,id_type,id_number,created_at").order("created_at", { ascending: false }).limit(200);
       const t = (query ?? "").trim().replace(/[%,()]/g, " ").trim();

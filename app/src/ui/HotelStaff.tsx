@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { Hotel, StaffMember, StaffRole } from "../domain/types.ts";
-import { useAction, useIsOffline, useToast } from "./kit.tsx";
+import { PasswordInput, useAction, useIsOffline, useToast } from "./kit.tsx";
 
 export const ROLES: Array<{ value: StaffRole; label: string; what: string }> = [
   { value: "owner", label: "Owner", what: "Everything, including hotel details and staff." },
@@ -26,6 +26,8 @@ export function HotelStaffPage({ api, canEdit, onHotelChanged }: { api: DataApi;
   const [n, setN] = useState({ name: "", email: "", password: "", role: "front_desk" as StaffRole });
   const [editing, setEditing] = useState<string | null>(null);
   const [ed, setEd] = useState({ name: "", role: "front_desk" as StaffRole });
+  const [resetFor, setResetFor] = useState<string | null>(null);
+  const [newPw, setNewPw] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -44,6 +46,10 @@ export function HotelStaffPage({ api, canEdit, onHotelChanged }: { api: DataApi;
   });
   const startEdit = (m: StaffMember) => { setEditing(m.user_id); setEd({ name: m.name, role: m.role }); row.setError(""); };
   const saveEdit = (m: StaffMember) => row.run(async () => { await api.updateStaff(m.user_id, { name: ed.name, role: ed.role, active: m.active }); setEditing(null); toast("Saved"); await load(); });
+  const doReset = (m: StaffMember) => row.run(async () => {
+    await api.resetPassword(m.user_id, newPw);
+    toast(`${m.name}'s password is changed. They are signed out and must use the new one.`); setResetFor(null); setNewPw("");
+  });
   const toggle = (m: StaffMember) => row.run(async () => {
     if (m.active && !window.confirm(`Switch off ${m.name}? They will not be able to use the system until you switch them back on.`)) return;
     await api.updateStaff(m.user_id, { name: m.name, role: m.role, active: !m.active }); toast(m.active ? "Switched off" : "Switched on"); await load();
@@ -86,10 +92,19 @@ export function HotelStaffPage({ api, canEdit, onHotelChanged }: { api: DataApi;
               {canEdit && (
                 <div style={{ display: "flex", gap: 6 }}>
                   <button className="btn sm sec" disabled={offline} onClick={() => (editing === m.user_id ? setEditing(null) : startEdit(m))}>Change</button>
+                  <button className="btn sm sec" disabled={offline} onClick={() => { setResetFor(resetFor === m.user_id ? null : m.user_id); setNewPw(""); row.setError(""); }}>Reset password</button>
                   <button className="btn sm sec" disabled={offline || row.busy} onClick={() => toggle(m)}>{m.active ? "Switch off" : "Switch on"}</button>
                 </div>
               )}
             </div>
+            {resetFor === m.user_id && (
+              <div style={{ maxWidth: 420, marginTop: 10 }}>
+                <label className="f" htmlFor={"rp-" + m.user_id}>New password for {m.name}</label>
+                <PasswordInput id={"rp-" + m.user_id} value={newPw} onChange={setNewPw} placeholder="At least 8 characters" />
+                <p className="sm mute" style={{ margin: "8px 0" }}>They will be signed out everywhere. Tell them the new password yourself.</p>
+                <button className="btn sm" disabled={row.busy} onClick={() => doReset(m)}>Set new password</button>
+              </div>
+            )}
             {editing === m.user_id && (
               <div style={{ maxWidth: 520, marginTop: 10 }}>
                 <div className="row">
@@ -117,7 +132,7 @@ export function HotelStaffPage({ api, canEdit, onHotelChanged }: { api: DataApi;
           </div>
           <div className="row">
             <div className="field"><label className="f" htmlFor="ns-email">Email</label><input id="ns-email" type="email" autoComplete="off" value={n.email} onChange={(e) => setN({ ...n, email: e.target.value })} /></div>
-            <div className="field"><label className="f" htmlFor="ns-pw">Temporary password</label><input id="ns-pw" type="text" autoComplete="off" value={n.password} onChange={(e) => setN({ ...n, password: e.target.value })} placeholder="At least 8 characters" /></div>
+            <div className="field"><label className="f" htmlFor="ns-pw">Temporary password</label><PasswordInput id="ns-pw" value={n.password} onChange={(v) => setN({ ...n, password: v })} placeholder="At least 8 characters" /></div>
           </div>
           <p className="sm mute">{ROLES.find((r) => r.value === n.role)?.what}</p>
           {add.error && <div className="banner" role="alert">{add.error}</div>}
