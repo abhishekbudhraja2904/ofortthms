@@ -5,7 +5,7 @@ import type { ReportData } from "../domain/report.ts";
 import type {
   BoardRoom, CheckInInput, Day, DayClose, ExportData, FolioInfo, NewDayClose, FreeRoom, NewCharge, NewPayment, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, NewCard, StayInfo, HkTask, HkStaff, NewRooms, CreditNote, NewCreditNote, InvoiceListRow,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
- StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch,
+ StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch, NewOwnerLogin,
 } from "../domain/types.ts";
 
 export type DataErrorCode = "ROOM_TAKEN" | "INVALID" | "NOT_ALLOWED" | "NOT_FOUND" | "OFFLINE" | "UNKNOWN";
@@ -151,6 +151,8 @@ export interface DataApi {
   isPlatformAdmin(): Promise<boolean>;
   /** Platform owner only: every hotel with its subscription. */
   adminListHotels(): Promise<PlatformHotel[]>;
+  /** Platform owner only. Makes a login for a new hotel's owner. The hotel itself appears once they finish setup. */
+  adminCreateOwnerLogin(input: NewOwnerLogin): Promise<void>;
   /** Platform owner only. Only the fields present change. */
   adminSaveSubscription(hotelId: string, patch: SubscriptionPatch): Promise<void>;
   /** Owner (for their own staff) or platform owner. Signs the person out everywhere. */

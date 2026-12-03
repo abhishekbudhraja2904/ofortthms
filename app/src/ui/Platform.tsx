@@ -35,6 +35,13 @@ export function PlatformPage({ api }: { api: DataApi }) {
   const [open, setOpen] = useState<string | null>(null);
   const [d, setD] = useState<Draft | null>(null);
   const [pw, setPw] = useState("");
+  const addAct = useAction();
+  const [nw, setNw] = useState({ name: "", email: "", password: "" });
+  const [adding, setAdding] = useState(false);
+  const addOwner = () => addAct.run(async () => {
+    await api.adminCreateOwnerLogin(nw);
+    toast(`Login created for ${nw.name.trim()}. Send them the link, email and password.`); setNw({ name: "", email: "", password: "" }); setAdding(false);
+  });
 
   const load = useCallback(async () => {
     try { setRows(await api.adminListHotels()); setLoadError(""); } catch (e) { setLoadError((e as Error).message); }
@@ -69,6 +76,23 @@ export function PlatformPage({ api }: { api: DataApi }) {
   return (
     <>
       <div className="top"><div><h1>All hotels</h1><p className="mute">Record payments, show a reminder on a hotel's screen, or put a hotel on hold. A reminder disappears as soon as you record the payment.</p></div></div>
+      <div className="card" style={{ marginBottom: 16 }}>
+        {!adding && <div className="arr"><div><b>New hotel</b><div className="sm mute">Create the owner's login. They sign in, choose their own password, and set up their hotel. It appears in the list below once they finish.</div></div><button className="btn" onClick={() => setAdding(true)}>Add hotel</button></div>}
+        {adding && (
+          <div style={{ maxWidth: 640 }}>
+            <h3 style={{ marginTop: 0 }}>Add a hotel</h3>
+            <div className="field"><label className="f" htmlFor="nh-name">Owner's name</label><input id="nh-name" value={nw.name} onChange={(e) => setNw({ ...nw, name: e.target.value })} /></div>
+            <div className="row">
+              <div className="field"><label className="f" htmlFor="nh-email">Owner's email</label><input id="nh-email" type="email" autoComplete="off" value={nw.email} onChange={(e) => setNw({ ...nw, email: e.target.value })} /></div>
+              <div className="field"><label className="f" htmlFor="nh-pw">Temporary password</label><PasswordInput id="nh-pw" value={nw.password} onChange={(v) => setNw({ ...nw, password: v })} placeholder="At least 8 characters" /></div>
+            </div>
+            <p className="sm mute">Give them the email and this password yourself, with the link to the HMS. They will be asked to choose their own at first sign-in.</p>
+            {addAct.error && <div className="banner" role="alert">{addAct.error}</div>}
+            <button className="btn" disabled={addAct.busy} onClick={addOwner}>{addAct.busy ? "Creating…" : "Create login"}</button>
+            <button className="btn sec" style={{ marginLeft: 8 }} onClick={() => { setAdding(false); addAct.setError(""); }}>Cancel</button>
+          </div>
+        )}
+      </div>
       {loadError && <div className="banner" role="alert">{loadError} <button className="btn sm sec" onClick={load}>Try again</button></div>}
       {act.error && open === null && <div className="banner" role="alert">{act.error}</div>}
       <div className="card">

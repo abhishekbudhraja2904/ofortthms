@@ -10,7 +10,7 @@ import type { ReportData } from "../domain/report.ts";
 import type {
   BoardRoom, CardRow, CheckInInput, ChargeRow, Day, FolioInfo, FreeRoom, InvoiceRow, NewCard, NewCharge, NewPayment, PaymentRow, StayInfo, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, HkTask, HkStaff, CreditNote, NewCreditNote, InvoiceListRow, NewRooms, DayClose, ExportData, NewDayClose,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
- StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch,
+ StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch, NewOwnerLogin,
 } from "../domain/types.ts";
 
 /** What to tell someone whose sign-in failed. Says the real cause where we can tell it. */
@@ -120,6 +120,22 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     async adminListHotels() {
       const rows = await run<any[]>(sb.rpc("admin_list_hotels"));
       return rows.map((r) => ({ ...r, rooms: Number(r.rooms), monthly: r.monthly === null ? null : Number(r.monthly) }));
+    },
+    async adminCreateOwnerLogin(input) {
+      const email = input.email.trim().toLowerCase();
+      if (!/^\S+@\S+\.\S+$/.test(email)) throw new DataError("INVALID", "Enter a proper email address.");
+      if (input.password.length < 8) throw new DataError("INVALID", "The password must be at least 8 characters.");
+      if (!input.name.trim()) throw new DataError("INVALID", "Enter the owner's name.");
+      if (!(await run<boolean>(sb.rpc("am_platform_admin")))) throw new DataError("NOT_ALLOWED", "Only the platform owner can do that.");
+      if (!makeLoginClient) throw new DataError("INVALID", "Creating logins is not available here.");
+      const { data, error } = await makeLoginClient().auth.signUp({ email, password: input.password, options: { data: { must_change_password: true, display_name: input.name.trim() } } });
+      if (error) {
+        if (isNetworkError(error)) throw new DataError("OFFLINE", "No internet connection.");
+        if (/already|registered|exists/i.test(String(error.message))) throw new DataError("INVALID", "That email already has a login.");
+        throw new DataError("INVALID", "Could not create the login: " + error.message);
+      }
+      // With "Confirm email" on, Supabase answers success for an email that already exists but gives it no identities.
+      if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) throw new DataError("INVALID", "That email already has a login.");
     },
     async adminSaveSubscription(hotelId, patch) { await run(sb.rpc("admin_save_subscription", { p_hotel: hotelId, p: patch })); },
     async resetPassword(userId, newPassword) {

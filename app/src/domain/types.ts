@@ -399,3 +399,5 @@ export interface PlatformHotel {
   status: string | null; message: string | null; state: SubscriptionState; days_left: number | null;
 }
 export interface SubscriptionPatch { plan_code?: string; monthly?: number | null; valid_until?: Day | null; warn_days?: number; grace_days?: number; status?: "trial" | "active" | "suspended" | "cancelled"; message?: string | null }
+
+export interface NewOwnerLogin { name: string; email: string; password: string }
