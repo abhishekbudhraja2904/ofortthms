@@ -29,7 +29,7 @@ export function HotelStaffPage({ api, canEdit, onHotelChanged }: { api: DataApi;
 
   const load = useCallback(async () => {
     try {
-      const [h, s] = await Promise.all([api.getHotel(), api.listStaff().catch(() => [] as StaffMember[])]);
+      const [h, s] = await Promise.all([api.getHotel(), api.listStaff()]);
       if (h) { setHotel(h); setF({ name: h.name, city: h.city ?? "", address: h.address ?? "", phone: h.phone ?? "", gstin: h.gstin ?? "", checkin_time: h.checkin_time, checkout_time: h.checkout_time }); }
       setStaff(s); setLoadError("");
     } catch (e) { setLoadError((e as Error).message); }
@@ -77,7 +77,7 @@ export function HotelStaffPage({ api, canEdit, onHotelChanged }: { api: DataApi;
 
       <div className="card" style={{ marginTop: 16 }}>
         <h3 style={{ marginTop: 0 }}>Staff</h3>
-        {staff.length === 0 && <p className="mute">No staff list available.</p>}
+        {staff.length === 0 && !loadError && <p className="mute">No staff yet.</p>}
         {row.error && <div className="banner" role="alert">{row.error}</div>}
         {staff.map((m) => (
           <div key={m.user_id} style={{ borderTop: "1px solid var(--line)", padding: "10px 0", opacity: m.active ? 1 : 0.6 }}>
