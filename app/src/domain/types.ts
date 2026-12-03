@@ -8,8 +8,25 @@ export interface Hotel {
   id: string;
   name: string;
   city: string | null;
+  address?: string | null;
+  phone?: string | null;
+  gstin?: string | null;
   checkin_time: string; // "14:00"
   checkout_time: string;
+}
+
+export type StaffRole = "owner" | "manager" | "front_desk" | "housekeeping" | "accountant";
+
+/** What the owner may change about the hotel. Empty text clears a field. */
+export interface HotelPatch { name: string; city: string; address: string; phone: string; gstin: string; checkin_time: string; checkout_time: string }
+
+export interface StaffMember { user_id: string; name: string; email: string | null; role: StaffRole; active: boolean }
+export interface NewStaff { name: string; email: string; password: string; role: StaffRole }
+
+export interface GuestSummary { id: string; name: string; phone: string | null; stays: number; last_visit: Day | null; id_on_file: boolean }
+export interface GuestVisit {
+  reservation_id: string; check_in: Day; check_out: Day; status: ReservationStatus;
+  room_number: string | null; type_name: string; invoice_no: string | null; total: number | null;
 }
 
 export interface RoomType {
@@ -267,7 +284,7 @@ export interface HkTask {
   done_by_name: string | null;
 }
 /** A staff member who can be given cleaning work. */
-export interface HkStaff { id: string; name: string; role: string }
+export interface HkStaff { id: string; name: string; role: string; email?: string | null; active?: boolean }
 export interface NewRooms { floor: number; count: number; typeId: string }
 
 // ───── Stage 1.8: day close and export ─────

@@ -11,7 +11,9 @@ import { App } from "./ui/App.tsx";
 import { useAction } from "./ui/kit.tsx";
 
 const sb = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!);
-const server = createSupabaseApi(sb);
+// A second, throwaway client (it never saves a sign-in) used only to create a new staff login.
+const makeLoginClient = () => createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+const server = createSupabaseApi(sb, makeLoginClient);
 const auth = createSupabaseAuth(sb, localStorage);
 
 // Offline mode (Stage 1.7): the app talks to this wrapper. It passes calls to Supabase while the internet is

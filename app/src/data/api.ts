@@ -5,6 +5,7 @@ import type { ReportData } from "../domain/report.ts";
 import type {
   BoardRoom, CheckInInput, Day, DayClose, ExportData, FolioInfo, NewDayClose, FreeRoom, NewCharge, NewPayment, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, NewCard, StayInfo, HkTask, HkStaff, NewRooms, CreditNote, NewCreditNote, InvoiceListRow,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
+ StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit,
 } from "../domain/types.ts";
 
 export type DataErrorCode = "ROOM_TAKEN" | "INVALID" | "NOT_ALLOWED" | "NOT_FOUND" | "OFFLINE" | "UNKNOWN";
@@ -23,6 +24,17 @@ export function isNetworkError(error: any): boolean {
   if (error instanceof DataError) return error.code === "OFFLINE";
   const msg = String(error?.message ?? error ?? "");
   return (error?.name === "TypeError" && /fetch|network|load/i.test(msg)) || /failed to fetch|networkerror|load failed|network request failed|fetch failed/i.test(msg);
+}
+
+/** Checks the hotel details form and turns it into the database row. Shared by every data layer. */
+export function checkHotelPatch(p: HotelPatch) {
+  const name = p.name.trim();
+  if (!name) throw new DataError("INVALID", "The hotel needs a name.");
+  const gstin = p.gstin.trim().toUpperCase();
+  if (gstin && !/^[0-9A-Z]{15}$/.test(gstin)) throw new DataError("INVALID", "A GSTIN has exactly 15 letters and digits.");
+  for (const t of [p.checkin_time, p.checkout_time]) if (!/^\d{2}:\d{2}$/.test(t)) throw new DataError("INVALID", "Enter check-in and check-out times like 14:00.");
+  const nul = (v: string) => (v.trim() ? v.trim() : null);
+  return { name, city: nul(p.city), address: nul(p.address), phone: nul(p.phone), gstin: gstin || null, checkin_time: p.checkin_time, checkout_time: p.checkout_time };
 }
 
 export interface DataApi {
@@ -124,6 +136,18 @@ export interface DataApi {
   getIdSettings(): Promise<IdSettings>;
   /** Owner only. */
   setIdRetentionDays(days: number): Promise<void>;
+  /** The signed-in person's job at this hotel (cosmetic menus; the database enforces the real rules). */
+  getMyRole(): Promise<StaffRole | null>;
+  /** Owner only. */
+  updateHotel(patch: HotelPatch): Promise<void>;
+  listStaff(): Promise<StaffMember[]>;
+  /** Owner only. Makes the login and gives it a job here. */
+  addStaff(input: NewStaff): Promise<void>;
+  /** Owner only. Always keeps at least one active owner. */
+  updateStaff(userId: string, patch: { name: string; role: StaffRole; active: boolean }): Promise<void>;
+  /** Everyone who has stayed or booked, newest first; searched by name or phone. */
+  listGuests(query?: string): Promise<GuestSummary[]>;
+  getGuestHistory(guestId: string): Promise<GuestVisit[]>;
   /** Owner or manager. Clears IDs past their retention date. Returns how many guests. */
   purgeExpiredIds(): Promise<number>;
 }

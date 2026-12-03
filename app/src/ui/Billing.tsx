@@ -1,9 +1,9 @@
 // Stage 1.4: the bill, payments, GST invoice, check-out, and changing the check-out date.
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { BoardRoom, ChargeCategory, CreditNote, FolioInfo, InvoiceRow, InvoiceListRow, PaymentMode } from "../domain/types.ts";
 import { todayIn } from "../domain/availability.ts";
-import { Modal, fmtDay, useAction, useIsOffline, useToast } from "./kit.tsx";
+import { HotelCtx, Modal, fmtDay, useAction, useIsOffline, useToast } from "./kit.tsx";
 
 export const money = (n: number) => "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
@@ -12,9 +12,24 @@ const CATEGORIES: Array<Exclude<ChargeCategory, "room">> = ["food", "laundry", "
 const MODES: PaymentMode[] = ["cash", "upi", "card", "other"];
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
+/** The hotel's name, address, phone and GSTIN, printed at the top of invoices and credit notes. */
+function HotelHeader() {
+  const h = useContext(HotelCtx);
+  if (!h) return null;
+  const place = [h.address, h.city].filter(Boolean).join(", ");
+  return (
+    <div style={{ marginBottom: 10, paddingBottom: 8, borderBottom: "1px solid #E1E8F3" }}>
+      <div style={{ fontWeight: 700, fontSize: 16 }}>{h.name}</div>
+      {place && <div className="sm">{place}</div>}
+      {(h.phone || h.gstin) && <div className="sm">{[h.phone && "Phone " + h.phone, h.gstin && "GSTIN " + h.gstin].filter(Boolean).join(" · ")}</div>}
+    </div>
+  );
+}
+
 export function InvoiceView({ inv }: { inv: InvoiceRow }) {
   return (
     <div className="print-area" style={{ border: "1px solid #CFDAEC", borderRadius: 12, padding: 16, background: "#fff" }}>
+      <HotelHeader />
       <h3 style={{ margin: 0 }}>{inv.provisional ? "PROVISIONAL BILL " : "Tax invoice "}{inv.invoice_no}</h3>
       {inv.provisional && <p className="sm" style={{ color: "var(--amberText)", fontWeight: 600, margin: "4px 0" }}>This is not a GST tax invoice. The official GST invoice will be issued shortly and shared with you by the hotel.</p>}
       <p className="sm mute">{when(inv.issued_at)} · {inv.customer_name}{inv.customer_gstin ? " · GSTIN " + inv.customer_gstin : ""}</p>
@@ -37,6 +52,7 @@ export function InvoiceView({ inv }: { inv: InvoiceRow }) {
 export function CreditNoteView({ n }: { n: CreditNote }) {
   return (
     <div className="print-area" style={{ border: "1px solid #E8C9C9", borderRadius: 12, padding: 16, background: "#fff", marginTop: 10 }}>
+      <HotelHeader />
       <h3 style={{ margin: 0 }}>Credit note {n.note_no}</h3>
       <p className="sm mute">Against tax invoice {n.invoice_no} · {when(n.issued_at)}</p>
       <p className="sm">Reason: {n.reason}</p>

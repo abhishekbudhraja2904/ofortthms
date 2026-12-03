@@ -15,6 +15,7 @@ import type {
   BoardRoom, CheckInInput, Day, FolioInfo, FreeRoom, Hotel, HkTask, HkStaff, CreditNote, NewCreditNote, InvoiceListRow, NewCard, NewCharge, NewPayment, NewReservation, NewRooms,
   ReservationFilter, ReservationRow, RoomType, StayInfo, DayClose, ExportData, NewDayClose,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
+  StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit,
 } from "../domain/types.ts";
 import { DataError, isNetworkError } from "./api.ts";
 import type { DataApi } from "./api.ts";
@@ -537,6 +538,13 @@ export class OfflineApi implements DataApi, OfflineControl {
   saveGuestId(guestId: string, input: GuestIdInput): Promise<void> { return this.needsInternet("saveGuestId", "Saving a guest's ID", [guestId, input]); }
   listGuestIdStatus(): Promise<GuestIdStatusRow[]> { return this.needsInternet("listGuestIdStatus", "Guest IDs", []); }
   getIdSettings(): Promise<IdSettings> { return this.needsInternet("getIdSettings", "ID settings", []); }
+  getMyRole(): Promise<StaffRole | null> { return this.read("getMyRole", []); }
+  updateHotel(patch: HotelPatch): Promise<void> { return this.needsInternet("updateHotel", "Changing the hotel details", [patch]); }
+  listStaff(): Promise<StaffMember[]> { return this.needsInternet("listStaff", "The staff list", []); }
+  addStaff(input: NewStaff): Promise<void> { return this.needsInternet("addStaff", "Adding staff", [input]); }
+  updateStaff(userId: string, patch: { name: string; role: StaffRole; active: boolean }): Promise<void> { return this.needsInternet("updateStaff", "Changing staff", [userId, patch]); }
+  listGuests(query?: string): Promise<GuestSummary[]> { return this.read("listGuests", [query]); }
+  getGuestHistory(guestId: string): Promise<GuestVisit[]> { return this.read("getGuestHistory", [guestId]); }
   setIdRetentionDays(days: number): Promise<void> { return this.needsInternet("setIdRetentionDays", "Changing how long IDs are kept", [days]); }
   purgeExpiredIds(): Promise<number> { return this.needsInternet("purgeExpiredIds", "Clearing expired IDs", []); }
 }

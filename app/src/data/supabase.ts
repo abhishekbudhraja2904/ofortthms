@@ -2,7 +2,7 @@
 // Takes a supabase-js client (v2) so this file does not need the package itself.
 // NOT TESTED AGAINST A LIVE SUPABASE PROJECT. The database side (0001 to 0004) is tested; see docs/stage-1-2.md.
 import type { AuthApi, DataApi } from "./api.ts";
-import { DataError, isNetworkError } from "./api.ts";
+import { DataError, isNetworkError, checkHotelPatch } from "./api.ts";
 import { roomNumber } from "../domain/setup.ts";
 import { addDays, todayIn } from "../domain/availability.ts";
 import { buildReport, istDay } from "../domain/report.ts";
@@ -10,6 +10,7 @@ import type { ReportData } from "../domain/report.ts";
 import type {
   BoardRoom, CardRow, CheckInInput, ChargeRow, Day, FolioInfo, FreeRoom, InvoiceRow, NewCard, NewCharge, NewPayment, PaymentRow, StayInfo, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, HkTask, HkStaff, CreditNote, NewCreditNote, InvoiceListRow, NewRooms, DayClose, ExportData, NewDayClose,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
+ StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit,
 } from "../domain/types.ts";
 
 /** What to tell someone whose sign-in failed. Says the real cause where we can tell it. */
@@ -36,6 +37,10 @@ function fail(error: any): never {
   }
   if (/id_type is required|id_number is required/i.test(msg)) throw new DataError("INVALID", msg);
   if (/only the owner/i.test(msg)) throw new DataError("NOT_ALLOWED", msg);
+  if (/NO_LOGIN/.test(msg)) throw new DataError("INVALID", "No login exists for that email yet.");
+  if (/another hotel/i.test(msg)) throw new DataError("INVALID", "That login already belongs to another hotel.");
+  if (/at least one active owner/i.test(msg)) throw new DataError("INVALID", "The hotel must keep at least one active owner.");
+  if (/person not found|unknown role/i.test(msg)) throw new DataError("INVALID", msg);
   if (/already closed|is not closed|not been started|has not started|not started|reason is required|counted_cash|business_date/i.test(msg)) throw new DataError("INVALID", msg);
   if (/already invoiced|balance due|settle and invoice/i.test(msg)) throw new DataError("INVALID", msg);
   if (/not found|no longer open|checked out/i.test(msg)) throw new DataError("NOT_FOUND", msg);
@@ -53,13 +58,94 @@ async function run<T>(q: PromiseLike<{ data: T; error: any }>): Promise<T> {
 
 const num = (v: any) => (v === null || v === undefined ? 0 : Number(v));
 
-export function createSupabaseApi(sb: any): DataApi {
+/**
+ * `makeLoginClient` gives a separate, throwaway Supabase client used only to create a new staff login, so the
+ * owner stays signed in as themselves while it runs.
+ */
+export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi {
+  /** This person's own row at their hotel (never someone else's). */
+  async function mine(): Promise<{ hotel_id: string; role: StaffRole } | null> {
+    let uid: string | undefined;
+    try { uid = (await sb.auth.getSession())?.data?.session?.user?.id; } catch { /* handled below */ }
+    if (!uid) return null;
+    const rows = await run<any[]>(sb.from("hotel_members").select("hotel_id,role").eq("user_id", uid).limit(1));
+    return rows.length ? { hotel_id: rows[0].hotel_id, role: rows[0].role } : null;
+  }
   return {
     async getHotel(): Promise<Hotel | null> {
-      const members = await run<any[]>(sb.from("hotel_members").select("hotel_id").limit(1));
-      if (!members.length) return null;
-      const h = await run<any>(sb.from("hotels").select("id,name,city,checkin_time,checkout_time").eq("id", members[0].hotel_id).single());
-      return { id: h.id, name: h.name, city: h.city, checkin_time: String(h.checkin_time).slice(0, 5), checkout_time: String(h.checkout_time).slice(0, 5) };
+      const m = await mine();
+      if (!m) return null;
+      const h = await run<any>(sb.from("hotels").select("id,name,city,address,phone,gstin,checkin_time,checkout_time").eq("id", m.hotel_id).single());
+      return { id: h.id, name: h.name, city: h.city, address: h.address ?? null, phone: h.phone ?? null, gstin: h.gstin ?? null,
+        checkin_time: String(h.checkin_time).slice(0, 5), checkout_time: String(h.checkout_time).slice(0, 5) };
+    },
+    async getMyRole() { return (await mine())?.role ?? null; },
+    async updateHotel(patch) {
+      const m = await mine();
+      if (!m || m.role !== "owner") throw new DataError("NOT_ALLOWED", "Only the owner can change the hotel details.");
+      const row = checkHotelPatch(patch);
+      await run(sb.from("hotels").update(row).eq("id", m.hotel_id));
+    },
+    async listStaff(): Promise<StaffMember[]> {
+      const rows = await run<any[]>(sb.from("hotel_members").select("user_id,display_name,email,role,active"));
+      return rows.map((r) => ({ user_id: r.user_id, name: r.display_name, email: r.email ?? null, role: r.role, active: r.active !== false }))
+        .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
+    },
+    async addStaff(input) {
+      const email = input.email.trim().toLowerCase();
+      if (!/^\S+@\S+\.\S+$/.test(email)) throw new DataError("INVALID", "Enter a proper email address.");
+      if (input.password.length < 8) throw new DataError("INVALID", "The password must be at least 8 characters.");
+      if (!input.name.trim()) throw new DataError("INVALID", "Enter the person's name.");
+      const m = await mine();
+      if (!m || m.role !== "owner") throw new DataError("NOT_ALLOWED", "Only the owner can add staff.");
+      if (!makeLoginClient) throw new DataError("INVALID", "Creating logins is not available here.");
+      const { error } = await makeLoginClient().auth.signUp({ email, password: input.password });
+      // "already registered" is fine: the login exists, we only need to give it a job here.
+      if (error && !/already|registered|exists/i.test(String(error.message))) {
+        if (isNetworkError(error)) throw new DataError("OFFLINE", "No internet connection.");
+        throw new DataError("INVALID", "Could not create the login: " + error.message);
+      }
+      await run(sb.rpc("add_hotel_member", { p_email: email, p_name: input.name.trim(), p_role: input.role }));
+    },
+    async updateStaff(userId, patch) {
+      await run(sb.rpc("update_hotel_member", { p_user: userId, p_name: patch.name, p_role: patch.role, p_active: patch.active }));
+    },
+    async listGuests(query) {
+      let q = sb.from("guests").select("id,name,phone,id_type,id_number,created_at").order("created_at", { ascending: false }).limit(200);
+      const t = (query ?? "").trim().replace(/[%,()]/g, " ").trim();
+      if (t) q = q.or(`name.ilike.%${t}%,phone.ilike.%${t}%`);
+      const guests = await run<any[]>(q);
+      if (!guests.length) return [];
+      const res = await run<any[]>(sb.from("reservations").select("guest_id,check_in,status").in("guest_id", guests.map((g) => g.id)).neq("status", "cancelled"));
+      const by = new Map<string, { n: number; last: Day | null }>();
+      for (const r of res) {
+        const e = by.get(r.guest_id) ?? { n: 0, last: null };
+        if (r.status === "checked_in" || r.status === "checked_out") e.n++;
+        if (!e.last || r.check_in > e.last) e.last = r.check_in;
+        by.set(r.guest_id, e);
+      }
+      return guests.map((g) => ({ id: g.id, name: g.name, phone: g.phone ?? null, stays: by.get(g.id)?.n ?? 0, last_visit: by.get(g.id)?.last ?? null, id_on_file: !!(g.id_type && g.id_number) }))
+        .sort((a, b) => String(b.last_visit ?? "").localeCompare(String(a.last_visit ?? "")) || a.name.localeCompare(b.name));
+    },
+    async getGuestHistory(guestId) {
+      const rows = await run<any[]>(sb.from("reservations").select("id,check_in,check_out,status,room_id,room_types(name),rooms(number)").eq("guest_id", guestId).order("check_in", { ascending: false }));
+      const ids = rows.map((r) => r.id);
+      const bills = new Map<string, { no: string; total: number }>();
+      if (ids.length) {
+        const stays = await run<any[]>(sb.from("stays").select("id,reservation_id").in("reservation_id", ids));
+        if (stays.length) {
+          const folios = await run<any[]>(sb.from("folios").select("id,stay_id").in("stay_id", stays.map((s) => s.id)));
+          if (folios.length) {
+            const invs = await run<any[]>(sb.from("invoices").select("folio_id,invoice_no,total").in("folio_id", folios.map((f) => f.id)));
+            for (const i of invs) {
+              const f = folios.find((x) => x.id === i.folio_id); const st = stays.find((x) => x.id === f?.stay_id);
+              if (st) bills.set(st.reservation_id, { no: i.invoice_no, total: Number(i.total) });
+            }
+          }
+        }
+      }
+      return rows.map((r) => ({ reservation_id: r.id, check_in: r.check_in, check_out: r.check_out, status: r.status,
+        room_number: r.rooms?.number ?? null, type_name: r.room_types?.name ?? "", invoice_no: bills.get(r.id)?.no ?? null, total: bills.get(r.id)?.total ?? null }));
     },
 
     async createHotelFromSetup(payload) {
@@ -229,8 +315,8 @@ export function createSupabaseApi(sb: any): DataApi {
       return await run<string>(sb.rpc("issue_credit_note", { p: input }));
     },
     async listHousekeepers(): Promise<HkStaff[]> {
-      const rows = await run<any[]>(sb.from("hotel_members").select("user_id,display_name,role"));
-      return rows.filter((r) => r.role !== "accountant").map((r) => ({ id: r.user_id, name: r.display_name, role: r.role }))
+      const rows = await run<any[]>(sb.from("hotel_members").select("user_id,display_name,role,active"));
+      return rows.filter((r) => r.role !== "accountant" && r.active !== false).map((r) => ({ id: r.user_id, name: r.display_name, role: r.role }))
         .sort((a, b) => a.name.localeCompare(b.name));
     },
     async hkAssign(taskId, userId) { await run(sb.rpc("hk_assign", { p_task: taskId, p_user: userId })); },
@@ -336,9 +422,9 @@ export function createSupabaseApi(sb: any): DataApi {
         .sort((a, b) => (a.status === "active" ? 0 : 1) - (b.status === "active" ? 0 : 1) || String(a.holder).localeCompare(String(b.holder)));
     },
     async addStaffCard(input) {
-      const m = await run<any[]>(sb.from("hotel_members").select("hotel_id").limit(1));
-      if (!m.length) throw new DataError("NOT_ALLOWED", "You are not allowed to do that.");
-      const row = await run<any>(sb.from("staff_cards").insert({ hotel_id: m[0].hotel_id, ...cardFields(input) }).select("id").single());
+      const m = await mine();
+      if (!m) throw new DataError("NOT_ALLOWED", "You are not allowed to do that.");
+      const row = await run<any>(sb.from("staff_cards").insert({ hotel_id: m.hotel_id, ...cardFields(input) }).select("id").single());
       return row.id as string;
     },
     async updateStaffCard(id, patch) {
@@ -359,17 +445,17 @@ export function createSupabaseApi(sb: any): DataApi {
       return rows.sort((a, b) => Number(a.has_id) - Number(b.has_id) || String(a.room).localeCompare(String(b.room), undefined, { numeric: true }));
     },
     async getIdSettings() {
-      const m = await run<any[]>(sb.from("hotel_members").select("hotel_id").limit(1));
-      if (!m.length) throw new DataError("NOT_ALLOWED", "You are not allowed to do that.");
-      const h = await run<any>(sb.from("hotels").select("id_retention_days").eq("id", m[0].hotel_id).single());
+      const m = await mine();
+      if (!m) throw new DataError("NOT_ALLOWED", "You are not allowed to do that.");
+      const h = await run<any>(sb.from("hotels").select("id_retention_days").eq("id", m.hotel_id).single());
       const expired = await run<number>(sb.rpc("expired_id_count"));
       return { retention_days: Number(h.id_retention_days), expired: Number(expired) };
     },
     async setIdRetentionDays(days) {
       if (!Number.isInteger(days) || days < 1 || days > 3650) throw new DataError("INVALID", "retention must be a whole number of days from 1 to 3650");
-      const m = await run<any[]>(sb.from("hotel_members").select("hotel_id,role").limit(1));
-      if (!m.length || m[0].role !== "owner") throw new DataError("NOT_ALLOWED", "Only the owner can change this.");
-      await run(sb.from("hotels").update({ id_retention_days: days }).eq("id", m[0].hotel_id));
+      const m = await mine();
+      if (!m || m.role !== "owner") throw new DataError("NOT_ALLOWED", "Only the owner can change this.");
+      await run(sb.from("hotels").update({ id_retention_days: days }).eq("id", m.hotel_id));
     },
     async purgeExpiredIds() {
       return Number(await run<number>(sb.rpc("purge_expired_ids")));

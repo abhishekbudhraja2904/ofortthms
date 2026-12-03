@@ -6,11 +6,12 @@ import type {
   BoardRoom, BoardStatus, CardRow, ChargeRow, CheckInInput, Day, FolioInfo, FreeRoom, InvoiceRow, NewCharge, NewPayment, PaymentRow, Hotel, NewCard, NewReservation, StayInfo, ReservationFilter, ReservationRow,
   ReservationSource, ReservationStatus, RoomType, HkTask, HkStaff, HkStatus, CreditNote, NewCreditNote, InvoiceListRow, NewRooms, DayClose, NewDayClose, ExportData,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
+ StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit,
 } from "../domain/types.ts";
 import { roomNumber } from "../domain/setup.ts";
 import { buildReport, istDay } from "../domain/report.ts";
 import type { ReportData } from "../domain/report.ts";
-import { DataError } from "./api.ts";
+import { DataError, checkHotelPatch } from "./api.ts";
 import type { DataApi } from "./api.ts";
 
 export interface RoomRec { id: string; number: string; floor: number; typeId: string; outOfOrder: boolean; dirty: boolean; lockNo: string | null; lastDai: number | null }
@@ -677,7 +678,69 @@ export class MemoryDataApi implements DataApi {
 
   async listHousekeepers(): Promise<HkStaff[]> {
     this.needHotel();
-    return JSON.parse(JSON.stringify(this.staff.filter((s) => s.role !== "accountant")));
+    return JSON.parse(JSON.stringify(this.staff.filter((s) => s.role !== "accountant" && s.active !== false)));
+  }
+
+  // Staff, hotel details and guest list (Level 1). The demo signs in as the owner.
+  async getMyRole(): Promise<StaffRole | null> { return this.hotel ? "owner" : null; }
+
+  async updateHotel(patch: HotelPatch) {
+    this.needHotel();
+    const r = checkHotelPatch(patch);
+    this.hotel = { ...this.hotel!, name: r.name, city: r.city, address: r.address, phone: r.phone, gstin: r.gstin, checkin_time: r.checkin_time, checkout_time: r.checkout_time };
+  }
+
+  async listStaff(): Promise<StaffMember[]> {
+    this.needHotel();
+    return this.staff.map((s) => ({ user_id: s.id, name: s.name, email: s.email ?? null, role: s.role as StaffRole, active: s.active !== false }))
+      .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
+  }
+
+  async addStaff(input: NewStaff) {
+    this.needHotel();
+    const email = input.email.trim().toLowerCase();
+    if (!/^\S+@\S+\.\S+$/.test(email)) throw new DataError("INVALID", "Enter a proper email address.");
+    if (input.password.length < 8) throw new DataError("INVALID", "The password must be at least 8 characters.");
+    if (!input.name.trim()) throw new DataError("INVALID", "Enter the person's name.");
+    if (this.staff.some((s) => s.email === email)) throw new DataError("INVALID", "That login already belongs to this hotel.");
+    this.staff.push({ id: this.id("staff"), name: input.name.trim(), role: input.role, email, active: true });
+  }
+
+  async updateStaff(userId: string, patch: { name: string; role: StaffRole; active: boolean }) {
+    this.needHotel();
+    const s = this.staff.find((x) => x.id === userId);
+    if (!s) throw new DataError("NOT_FOUND", "person not found");
+    if (!patch.name.trim()) throw new DataError("INVALID", "Enter the person's name.");
+    const next = this.staff.map((x) => (x.id === userId ? { ...x, role: patch.role, active: patch.active } : x));
+    if (!next.some((x) => x.role === "owner" && x.active !== false)) throw new DataError("INVALID", "The hotel must keep at least one active owner.");
+    s.name = patch.name.trim(); s.role = patch.role; s.active = patch.active;
+  }
+
+  async listGuests(query?: string): Promise<GuestSummary[]> {
+    this.needHotel();
+    const q = (query ?? "").trim().toLowerCase();
+    return this.guests
+      .filter((g) => !q || g.name.toLowerCase().includes(q) || (g.phone ?? "").includes(q))
+      .map((g) => {
+        const rs = this.res.filter((r) => r.guestId === g.id && r.status !== "cancelled");
+        const last = rs.reduce<Day | null>((m, r) => (!m || r.checkIn > m ? r.checkIn : m), null);
+        return { id: g.id, name: g.name, phone: g.phone, stays: rs.filter((r) => r.status === "checked_in" || r.status === "checked_out").length, last_visit: last, id_on_file: !!(g.idType && g.idNumber) };
+      })
+      .sort((a, b) => String(b.last_visit ?? "").localeCompare(String(a.last_visit ?? "")) || a.name.localeCompare(b.name))
+      .slice(0, 200);
+  }
+
+  async getGuestHistory(guestId: string): Promise<GuestVisit[]> {
+    this.needHotel();
+    return this.res.filter((r) => r.guestId === guestId)
+      .sort((a, b) => b.checkIn.localeCompare(a.checkIn))
+      .map((r) => {
+        const st = this.stays.find((x) => x.resId === r.id);
+        const inv = st ? this.folios.find((f) => f.stayId === st.id)?.invoice ?? null : null;
+        return { reservation_id: r.id, check_in: r.checkIn, check_out: r.checkOut, status: r.status,
+          room_number: this.rooms.find((x) => x.id === (st?.roomId ?? r.roomId))?.number ?? null,
+          type_name: this.types.find((t) => t.id === r.typeId)?.name ?? "", invoice_no: inv && !inv.provisional ? inv.invoice_no : null, total: inv ? inv.total : null };
+      });
   }
 
   /** For tests and demos: a staff member who can be given cleaning work. */

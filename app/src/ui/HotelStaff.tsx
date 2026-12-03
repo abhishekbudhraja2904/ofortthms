@@ -1,0 +1,129 @@
+// Level 1: the hotel's own details (printed on invoices) and the people who can sign in.
+import React, { useCallback, useEffect, useState } from "react";
+import type { DataApi } from "../data/api.ts";
+import type { Hotel, StaffMember, StaffRole } from "../domain/types.ts";
+import { useAction, useIsOffline, useToast } from "./kit.tsx";
+
+export const ROLES: Array<{ value: StaffRole; label: string; what: string }> = [
+  { value: "owner", label: "Owner", what: "Everything, including hotel details and staff." },
+  { value: "manager", label: "Manager", what: "Everything except changing hotel details and staff." },
+  { value: "front_desk", label: "Front desk", what: "Bookings, check-in and check-out, keys, bills and guests." },
+  { value: "housekeeping", label: "Housekeeping", what: "Only the room cleaning list." },
+  { value: "accountant", label: "Accountant", what: "Bills, invoices, day close and reports." },
+];
+export const roleLabel = (r: string) => ROLES.find((x) => x.value === r)?.label ?? r;
+
+export function HotelStaffPage({ api, canEdit, onHotelChanged }: { api: DataApi; canEdit: boolean; onHotelChanged: () => void }) {
+  const offline = useIsOffline();
+  const toast = useToast();
+  const hot = useAction();
+  const add = useAction();
+  const row = useAction();
+  const [hotel, setHotel] = useState<Hotel | null>(null);
+  const [f, setF] = useState({ name: "", city: "", address: "", phone: "", gstin: "", checkin_time: "14:00", checkout_time: "12:00" });
+  const [staff, setStaff] = useState<StaffMember[]>([]);
+  const [loadError, setLoadError] = useState("");
+  const [n, setN] = useState({ name: "", email: "", password: "", role: "front_desk" as StaffRole });
+  const [editing, setEditing] = useState<string | null>(null);
+  const [ed, setEd] = useState({ name: "", role: "front_desk" as StaffRole });
+
+  const load = useCallback(async () => {
+    try {
+      const [h, s] = await Promise.all([api.getHotel(), api.listStaff().catch(() => [] as StaffMember[])]);
+      if (h) { setHotel(h); setF({ name: h.name, city: h.city ?? "", address: h.address ?? "", phone: h.phone ?? "", gstin: h.gstin ?? "", checkin_time: h.checkin_time, checkout_time: h.checkout_time }); }
+      setStaff(s); setLoadError("");
+    } catch (e) { setLoadError((e as Error).message); }
+  }, [api]);
+  useEffect(() => { load(); }, [load]);
+
+  const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
+  const saveHotel = () => hot.run(async () => { await api.updateHotel(f); toast("Hotel details saved"); await load(); onHotelChanged(); });
+  const addStaff = () => add.run(async () => {
+    await api.addStaff(n);
+    toast(`${n.name.trim()} can now sign in`); setN({ name: "", email: "", password: "", role: "front_desk" }); await load();
+  });
+  const startEdit = (m: StaffMember) => { setEditing(m.user_id); setEd({ name: m.name, role: m.role }); row.setError(""); };
+  const saveEdit = (m: StaffMember) => row.run(async () => { await api.updateStaff(m.user_id, { name: ed.name, role: ed.role, active: m.active }); setEditing(null); toast("Saved"); await load(); });
+  const toggle = (m: StaffMember) => row.run(async () => {
+    if (m.active && !window.confirm(`Switch off ${m.name}? They will not be able to use the system until you switch them back on.`)) return;
+    await api.updateStaff(m.user_id, { name: m.name, role: m.role, active: !m.active }); toast(m.active ? "Switched off" : "Switched on"); await load();
+  });
+
+  return (
+    <>
+      <div className="top"><div><h1>Hotel and staff</h1><p className="mute">The hotel's details appear on every invoice. Staff sign in with their own email and password.</p></div></div>
+      {offline && <div className="banner">This page needs the internet.</div>}
+      {loadError && <div className="banner" role="alert">{loadError} <button className="btn sm sec" onClick={load}>Try again</button></div>}
+
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>Hotel details</h3>
+        {!canEdit && <p className="sm mute">Only the owner can change these.</p>}
+        <div className="row">
+          <div className="field"><label className="f" htmlFor="hs-name">Hotel name</label><input id="hs-name" value={f.name} disabled={!canEdit} onChange={(e) => set({ name: e.target.value })} /></div>
+          <div className="field"><label className="f" htmlFor="hs-city">City</label><input id="hs-city" value={f.city} disabled={!canEdit} onChange={(e) => set({ city: e.target.value })} /></div>
+        </div>
+        <div className="field"><label className="f" htmlFor="hs-addr">Address</label><input id="hs-addr" value={f.address} disabled={!canEdit} onChange={(e) => set({ address: e.target.value })} placeholder="Street, area, PIN code" /></div>
+        <div className="row">
+          <div className="field"><label className="f" htmlFor="hs-phone">Phone</label><input id="hs-phone" value={f.phone} disabled={!canEdit} onChange={(e) => set({ phone: e.target.value })} /></div>
+          <div className="field"><label className="f" htmlFor="hs-gst">GSTIN</label><input id="hs-gst" value={f.gstin} disabled={!canEdit} maxLength={15} onChange={(e) => set({ gstin: e.target.value.toUpperCase() })} placeholder="15 letters and digits" /></div>
+        </div>
+        <div className="row">
+          <div className="field"><label className="f" htmlFor="hs-in">Check-in time</label><input id="hs-in" type="time" value={f.checkin_time} disabled={!canEdit} onChange={(e) => set({ checkin_time: e.target.value })} /></div>
+          <div className="field"><label className="f" htmlFor="hs-out">Check-out time</label><input id="hs-out" type="time" value={f.checkout_time} disabled={!canEdit} onChange={(e) => set({ checkout_time: e.target.value })} /></div>
+        </div>
+        {hot.error && <div className="banner" role="alert">{hot.error}</div>}
+        {canEdit && <button className="btn" disabled={hot.busy || offline || !hotel} onClick={saveHotel}>Save hotel details</button>}
+      </div>
+
+      <div className="card" style={{ marginTop: 16 }}>
+        <h3 style={{ marginTop: 0 }}>Staff</h3>
+        {staff.length === 0 && <p className="mute">No staff list available.</p>}
+        {row.error && <div className="banner" role="alert">{row.error}</div>}
+        {staff.map((m) => (
+          <div key={m.user_id} style={{ borderTop: "1px solid var(--line)", padding: "10px 0", opacity: m.active ? 1 : 0.6 }}>
+            <div className="arr">
+              <div><b>{m.name}</b> <span className="sm mute">· {roleLabel(m.role)}{m.email ? ` · ${m.email}` : ""}{m.active ? "" : " · switched off"}</span></div>
+              {canEdit && (
+                <div style={{ display: "flex", gap: 6 }}>
+                  <button className="btn sm sec" disabled={offline} onClick={() => (editing === m.user_id ? setEditing(null) : startEdit(m))}>Change</button>
+                  <button className="btn sm sec" disabled={offline || row.busy} onClick={() => toggle(m)}>{m.active ? "Switch off" : "Switch on"}</button>
+                </div>
+              )}
+            </div>
+            {editing === m.user_id && (
+              <div style={{ maxWidth: 520, marginTop: 10 }}>
+                <div className="row">
+                  <div className="field"><label className="f" htmlFor={"ed-n-" + m.user_id}>Name</label><input id={"ed-n-" + m.user_id} value={ed.name} onChange={(e) => setEd({ ...ed, name: e.target.value })} /></div>
+                  <div className="field"><label className="f" htmlFor={"ed-r-" + m.user_id}>Job</label>
+                    <select id={"ed-r-" + m.user_id} value={ed.role} onChange={(e) => setEd({ ...ed, role: e.target.value as StaffRole })}>{ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}</select>
+                  </div>
+                </div>
+                <button className="btn sm" disabled={row.busy} onClick={() => saveEdit(m)}>Save</button>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {canEdit && (
+        <div className="card" style={{ marginTop: 16 }}>
+          <h3 style={{ marginTop: 0 }}>Add a staff member</h3>
+          <p className="sm mute" style={{ marginBottom: 12 }}>Give them the email and temporary password yourself. Each person should use their own login, never a shared one.</p>
+          <div className="row">
+            <div className="field"><label className="f" htmlFor="ns-name">Name</label><input id="ns-name" value={n.name} onChange={(e) => setN({ ...n, name: e.target.value })} /></div>
+            <div className="field"><label className="f" htmlFor="ns-role">Job</label>
+              <select id="ns-role" value={n.role} onChange={(e) => setN({ ...n, role: e.target.value as StaffRole })}>{ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}</select>
+            </div>
+          </div>
+          <div className="row">
+            <div className="field"><label className="f" htmlFor="ns-email">Email</label><input id="ns-email" type="email" autoComplete="off" value={n.email} onChange={(e) => setN({ ...n, email: e.target.value })} /></div>
+            <div className="field"><label className="f" htmlFor="ns-pw">Temporary password</label><input id="ns-pw" type="text" autoComplete="off" value={n.password} onChange={(e) => setN({ ...n, password: e.target.value })} placeholder="At least 8 characters" /></div>
+          </div>
+          <p className="sm mute">{ROLES.find((r) => r.value === n.role)?.what}</p>
+          {add.error && <div className="banner" role="alert">{add.error}</div>}
+          <button className="btn" disabled={add.busy || offline} onClick={addStaff}>{add.busy ? "Adding…" : "Add staff member"}</button>
+        </div>
+      )}
+    </>
+  );
+}

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import type { AuthApi, DataApi } from "../data/api.ts";
-import type { Hotel } from "../domain/types.ts";
+import type { Hotel, StaffRole } from "../domain/types.ts";
 import type { LockProvider } from "../../../lock/types.ts";
 import { FrontDesk } from "./FrontDesk.tsx";
 import { BillingPage, InvoicesPage } from "./Billing.tsx";
@@ -12,19 +12,22 @@ import { GuestIdsPage } from "./GuestIds.tsx";
 import { RoomsPage } from "./RoomsPage.tsx";
 import { KeysPage } from "./Keys.tsx";
 import { Reservations } from "./Reservations.tsx";
-import { OfflineCtx, ToastProvider } from "./kit.tsx";
+import { HotelCtx, OfflineCtx, ToastProvider } from "./kit.tsx";
+import { HotelStaffPage } from "./HotelStaff.tsx";
+import { GuestsPage } from "./Guests.tsx";
 import { OfflineBar, useOfflineStatus } from "./OfflineBar.tsx";
 import type { OfflineControl } from "../data/offline.ts";
 import { Wizard } from "./Wizard.tsx";
 import { CardDeskPage } from "./CardDesk.tsx";
 
-type Page = "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk";
+type Page = "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff";
 
 const NAV: { group: string; items: { page: Page; label: string; icon: string }[] }[] = [
   { group: "Daily", items: [
     { page: "desk", label: "Front desk", icon: "M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z" },
     { page: "reservations", label: "Reservations", icon: "M3 5h18v16H3z M3 10h18 M8 3v4 M16 3v4" },
     { page: "keys", label: "Check-in and keys", icon: "M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8z m0 0L15.5 7.5m0 0l3 3L22 7l-3-3" },
+    { page: "guests", label: "Guests", icon: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M23 21v-2a4 4 0 0 0-3-3.9 M16 3.1a4 4 0 0 1 0 7.8" },
     { page: "carddesk", label: "Card desk", icon: "M2 5h20v14H2z M2 10h20 M6 15h4" },
     { page: "housekeeping", label: "Housekeeping", icon: "M22 11.1V12a10 10 0 1 1-5.9-9.1 M22 4L12 14l-3-3" },
   ] },
@@ -38,8 +41,19 @@ const NAV: { group: string; items: { page: Page; label: string; icon: string }[]
     { page: "rooms", label: "Rooms and floors", icon: "M3 21h18 M5 21V7l7-4 7 4v14 M9 21v-6h6v6" },
     { page: "guestids", label: "Guest IDs", icon: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" },
     { page: "staffcards", label: "Staff cards", icon: "M2 5h20v14H2z M7 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4z M14 9h5 M14 13h5" },
+    { page: "hotelstaff", label: "Hotel and staff", icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" },
   ] },
 ];
+
+/** Which menu pages each job sees. This only tidies the menu; the database enforces the real rules. */
+const ROLE_PAGES: Record<StaffRole, Page[] | "all"> = {
+  owner: "all",
+  manager: ["desk", "reservations", "keys", "carddesk", "guests", "housekeeping", "billing", "invoices", "dayclose", "reports", "rooms", "guestids", "staffcards", "hotelstaff"],
+  front_desk: ["desk", "reservations", "keys", "carddesk", "guests", "housekeeping", "billing", "invoices", "dayclose", "guestids"],
+  housekeeping: ["housekeeping"],
+  accountant: ["billing", "invoices", "dayclose", "reports"],
+};
+const canSee = (role: StaffRole | null, page: Page) => { if (!role) return true; const p = ROLE_PAGES[role]; return p === "all" || p.includes(page); };
 
 export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: AuthApi; lock?: LockProvider; offline?: OfflineControl; demo?: { down: boolean; toggle: () => void } }) {
   const [staff, setStaff] = useState("Front desk");
@@ -52,6 +66,7 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
   };
   useEffect(() => { auth?.currentUser().then((u) => u?.email && setStaff(u.email)); }, [auth]);
   const [hotel, setHotel] = useState<Hotel | null | undefined>(undefined);
+  const [role, setRole] = useState<StaffRole | null>(() => { try { return (localStorage.getItem("ofortt.role") as StaffRole | null) || null; } catch { return null; } });
   const [page, setPage] = useState<Page>("desk");
   const [resArg, setResArg] = useState<string | undefined>();
   const [error, setError] = useState("");
@@ -68,6 +83,13 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
     api.getHotel().then(setHotel).catch((e) => setError((e as Error).message));
   }, [api]);
   useEffect(loadHotel, [loadHotel]);
+  useEffect(() => {
+    api.getMyRole().then((r) => { setRole(r); try { if (r) localStorage.setItem("ofortt.role", r); } catch { /* storage blocked */ } }).catch(() => { /* keep the last known job */ });
+  }, [api]);
+  // A person whose job cannot see the current page lands on their first allowed page.
+  useEffect(() => {
+    if (role && !canSee(role, page)) { const first = NAV.flatMap((g) => g.items).find((i) => canSee(role, i.page)); if (first) setPage(first.page); }
+  }, [role, page]);
 
   const goRes = (q?: string) => { setResArg(q); setPage("reservations"); };
 
@@ -78,12 +100,13 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
   return (
     <ToastProvider>
       <OfflineCtx.Provider value={net.state !== "online"}>
+      <HotelCtx.Provider value={hotel}>
       <div className="app">
         <aside className="side">
           <div className="brand"><img src="logo-dark.svg" alt="" /><div><b>OFORTT</b><small>HMS</small></div></div>
           <div className="hotelbox"><span>Hotel</span>{hotel.name}</div>
           <nav className="nav">
-            {NAV.map((g) => (
+            {NAV.map((g) => ({ ...g, items: g.items.filter((it) => canSee(role, it.page)) })).filter((g) => g.items.length > 0).map((g) => (
               <React.Fragment key={g.group}>
                 <div className="grp">{g.group}</div>
                 {g.items.map((it) => (
@@ -114,10 +137,13 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
           {page === "guestids" && <GuestIdsPage api={api} />}
           {page === "staffcards" && <StaffCardsPage api={api} lock={lock} staff={staff} />}
           {page === "carddesk" && <CardDeskPage api={api} lock={lock} goBilling={() => setPage("billing")} />}
+          {page === "guests" && <GuestsPage api={api} />}
+          {page === "hotelstaff" && <HotelStaffPage api={api} canEdit={role === "owner" || role === null} onHotelChanged={loadHotel} />}
           {page === "keys" && <KeysPage api={api} lock={lock} staff={staff} />}
           {page === "reservations" && <Reservations key={resArg ?? "all"} api={api} initial={resArg} />}
         </main>
       </div>
+      </HotelCtx.Provider>
       </OfflineCtx.Provider>
     </ToastProvider>
   );
