@@ -289,3 +289,9 @@ html[data-theme=dark]{--amberText:#F5C86A}
 .nav::-webkit-scrollbar{display:none;width:0;height:0}
 @media (min-width:901px){.nav{overflow-x:hidden}}
 .side{overflow:hidden}
+/* Even glow on the selected menu item, with room around the items so the menu does not clip it */
+.nav{padding:8px;margin-left:-8px;margin-right:-8px}
+.nav button.on{box-shadow:0 0 14px rgba(47,120,238,.6)}
+[data-theme=dark] .nav button.on{box-shadow:0 0 14px rgba(134,190,94,.5)}
+@media (min-width:901px){.nav{padding-bottom:16px}}
+@media (max-width:900px){.nav{margin-left:0;margin-right:0;padding:8px 24px 8px 8px}}
