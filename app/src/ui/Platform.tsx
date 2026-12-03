@@ -20,10 +20,11 @@ export function addMonths(day: string, n: number): string {
   return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last))).toISOString().slice(0, 10);
 }
 
+// The amount is stored under the database key `monthly` (a free note for the platform owner); it is shown here as a yearly figure.
 interface Draft { plan_code: string; monthly: string; valid_until: string; warn_days: string; grace_days: string; message: string }
 const toDraft = (h: PlatformHotel): Draft => ({
   plan_code: h.plan_code ?? "", monthly: h.monthly == null ? "" : String(h.monthly), valid_until: h.valid_until ?? "",
-  warn_days: String(h.warn_days ?? 7), grace_days: String(h.grace_days ?? 14), message: h.message ?? "",
+  warn_days: String(h.warn_days ?? 30), grace_days: String(h.grace_days ?? 14), message: h.message ?? "",
 });
 
 export function PlatformPage({ api }: { api: DataApi }) {
@@ -78,11 +79,12 @@ export function PlatformPage({ api }: { api: DataApi }) {
                   <div className="sm mute">
                     {[h.city, h.owner_name && `Owner ${h.owner_name}`, h.owner_email].filter(Boolean).join(" · ") || "No owner yet"}
                     {" · "}{h.status === "suspended" || h.status === "cancelled" ? "On hold" : h.valid_until ? `Paid until ${fmtDay(h.valid_until)}${h.days_left != null ? (h.days_left >= 0 ? ` (${h.days_left} days left)` : ` (${-h.days_left} days late)`) : ""}` : "No due date set"}
-                    {h.monthly != null ? ` · ₹${h.monthly.toLocaleString("en-IN")} a month` : ""}
+                    {h.monthly != null ? ` · ₹${h.monthly.toLocaleString("en-IN")} a year` : ""}
                   </div>
                 </div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  <button className="btn sm" disabled={act.busy} onClick={() => paid(h, 1)}>Paid +1 month</button>
+                  <button className="btn sm" disabled={act.busy} onClick={() => paid(h, 12)}>Paid +1 year</button>
+                  <button className="btn sm sec" disabled={act.busy} onClick={() => paid(h, 1)}>+1 month</button>
                   <button className="btn sm sec" onClick={() => edit(h)}>{open === h.hotel_id ? "Close" : "Details"}</button>
                   {h.status === "suspended" || h.status === "cancelled"
                     ? <button className="btn sm sec" disabled={act.busy} onClick={() => resume(h)}>Switch on</button>
@@ -93,7 +95,7 @@ export function PlatformPage({ api }: { api: DataApi }) {
                 <div style={{ maxWidth: 640, marginTop: 12 }}>
                   <div className="row">
                     <div className="field"><label className="f" htmlFor={"pl-until-" + h.hotel_id}>Paid until (last covered day)</label><input id={"pl-until-" + h.hotel_id} type="date" value={d.valid_until} onChange={(e) => setD({ ...d, valid_until: e.target.value })} /></div>
-                    <div className="field"><label className="f" htmlFor={"pl-mon-" + h.hotel_id}>Monthly amount (₹, a note for you)</label><input id={"pl-mon-" + h.hotel_id} inputMode="decimal" value={d.monthly} onChange={(e) => setD({ ...d, monthly: e.target.value })} /></div>
+                    <div className="field"><label className="f" htmlFor={"pl-mon-" + h.hotel_id}>Yearly amount (₹, a note for you)</label><input id={"pl-mon-" + h.hotel_id} inputMode="decimal" value={d.monthly} onChange={(e) => setD({ ...d, monthly: e.target.value })} /></div>
                   </div>
                   <div className="row">
                     <div className="field"><label className="f" htmlFor={"pl-warn-" + h.hotel_id}>Start reminding (days before)</label><input id={"pl-warn-" + h.hotel_id} inputMode="numeric" value={d.warn_days} onChange={(e) => setD({ ...d, warn_days: e.target.value })} /></div>
