@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { Hotel, StaffMember, StaffRole } from "../domain/types.ts";
-import { PasswordInput, useAction, useIsOffline, useToast } from "./kit.tsx";
+import { Modal, PasswordInput, useAction, useIsOffline, useToast } from "./kit.tsx";
 
 export const ROLES: Array<{ value: StaffRole; label: string; what: string }> = [
   { value: "owner", label: "Owner", what: "Everything, including hotel details and staff." },
@@ -26,6 +26,7 @@ export function HotelStaffPage({ api, canEdit, onHotelChanged }: { api: DataApi;
   const [n, setN] = useState({ name: "", email: "", password: "", role: "front_desk" as StaffRole });
   const [editing, setEditing] = useState<string | null>(null);
   const [ed, setEd] = useState({ name: "", role: "front_desk" as StaffRole });
+  const [addOpen, setAddOpen] = useState(false);
   const [resetFor, setResetFor] = useState<string | null>(null);
   const [newPw, setNewPw] = useState("");
 
@@ -42,7 +43,7 @@ export function HotelStaffPage({ api, canEdit, onHotelChanged }: { api: DataApi;
   const saveHotel = () => hot.run(async () => { await api.updateHotel(f); toast("Hotel details saved"); await load(); onHotelChanged(); });
   const addStaff = () => add.run(async () => {
     await api.addStaff(n);
-    toast(`${n.name.trim()} can now sign in`); setN({ name: "", email: "", password: "", role: "front_desk" }); await load();
+    toast(`${n.name.trim()} can now sign in`); setN({ name: "", email: "", password: "", role: "front_desk" }); setAddOpen(false); await load();
   });
   const startEdit = (m: StaffMember) => { setEditing(m.user_id); setEd({ name: m.name, role: m.role }); row.setError(""); };
   const saveEdit = (m: StaffMember) => row.run(async () => { await api.updateStaff(m.user_id, { name: ed.name, role: ed.role, active: m.active }); setEditing(null); toast("Saved"); await load(); });
@@ -93,7 +94,10 @@ export function HotelStaffPage({ api, canEdit, onHotelChanged }: { api: DataApi;
       </div>
 
       <div className="card" style={{ marginTop: 16 }}>
-        <h3 style={{ marginTop: 0 }}>Staff</h3>
+        <div className="arr" style={{ marginBottom: 6 }}>
+          <h3 style={{ margin: 0 }}>Staff</h3>
+          {canEdit && <button className="btn sm" disabled={offline} onClick={() => { setAddOpen(true); add.setError(""); }}>Add staff</button>}
+        </div>
         {staff.length === 0 && !loadError && <p className="mute">No staff yet.</p>}
         {row.error && <div className="banner" role="alert">{row.error}</div>}
         {staff.map((m) => (
@@ -132,9 +136,8 @@ export function HotelStaffPage({ api, canEdit, onHotelChanged }: { api: DataApi;
         ))}
       </div>
 
-      {canEdit && (
-        <div className="card" style={{ marginTop: 16 }}>
-          <h3 style={{ marginTop: 0 }}>Add a staff member</h3>
+      {canEdit && addOpen && (
+        <Modal title="Add a staff member" onClose={() => setAddOpen(false)}>
           <p className="sm mute" style={{ marginBottom: 12 }}>Give them the email and temporary password yourself. Each person should use their own login, never a shared one.</p>
           <div className="row">
             <div className="field"><label className="f" htmlFor="ns-name">Name</label><input id="ns-name" value={n.name} onChange={(e) => setN({ ...n, name: e.target.value })} /></div>
@@ -146,10 +149,11 @@ export function HotelStaffPage({ api, canEdit, onHotelChanged }: { api: DataApi;
             <div className="field"><label className="f" htmlFor="ns-email">Email</label><input id="ns-email" type="email" autoComplete="off" value={n.email} onChange={(e) => setN({ ...n, email: e.target.value })} /></div>
             <div className="field"><label className="f" htmlFor="ns-pw">Temporary password</label><PasswordInput id="ns-pw" value={n.password} onChange={(v) => setN({ ...n, password: v })} placeholder="At least 8 characters" /></div>
           </div>
-          <p className="sm mute">{ROLES.find((r) => r.value === n.role)?.what}</p>
+          <p className="sm mute" style={{ marginBottom: 14 }}>{ROLES.find((r) => r.value === n.role)?.what}</p>
           {add.error && <div className="banner" role="alert">{add.error}</div>}
           <button className="btn" disabled={add.busy || offline} onClick={addStaff}>{add.busy ? "Adding…" : "Add staff member"}</button>
-        </div>
+          <button className="btn sec" style={{ marginLeft: 8 }} onClick={() => setAddOpen(false)}>Cancel</button>
+        </Modal>
       )}
     </>
   );
