@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { FreeRoom, ReservationRow, ReservationSource, RoomType } from "../domain/types.ts";
 import { PICKABLE, isSite, sourceLabel } from "../domain/sources.ts";
+import { readBookingText, whatWasFound } from "../domain/pasteBooking.ts";
 import { addDays, inr, nightsBetween, todayIn } from "../domain/availability.ts";
 import { Modal, fmtDay, useAction, useToast } from "./kit.tsx";
 
@@ -47,7 +48,7 @@ export function Reservations({ api, initial }: { api: DataApi; initial?: string 
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id} style={{ borderTop: "1px solid #E1E8F3" }}>
-                    <td style={{ padding: 10 }}><b>{r.guest_name}</b><div className="sm mute">{r.guest_phone ?? "no phone"}</div><div className="sm mute">{sourceLabel(r.source)}{r.external_ref ? " · " + r.external_ref : ""}</div></td>
+                    <td style={{ padding: 10 }}><b>{r.guest_name}</b><div className="sm mute">{r.guest_phone ?? "no phone"}</div><div className="sm mute">{sourceLabel(r.source)}{r.external_ref ? " · " + r.external_ref : ""}{r.notes?.startsWith("[Paid by") ? " · paid by site" : ""}</div></td>
                     <td style={{ padding: 10 }}>{fmtDay(r.check_in)} to {fmtDay(r.check_out)}<div className="sm mute">{r.nights} night{r.nights > 1 ? "s" : ""} · {r.type_name}</div></td>
                     <td style={{ padding: 10 }}>{r.room_number ?? <span className="mute">Not assigned</span>}</td>
                     <td style={{ padding: 10 }}>{inr(r.nightly_rate)}</td>
@@ -88,6 +89,10 @@ function NewBooking({ api, onClose, onSaved }: { api: DataApi; onClose: () => vo
   const [source, setSource] = useState<ReservationSource>("phone");
   const [extRef, setExtRef] = useState("");
   const [notes, setNotes] = useState("");
+  const [paidBySite, setPaidBySite] = useState(false);
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasted, setPasted] = useState("");
+  const [pasteMsg, setPasteMsg] = useState<{ found: string[]; check: string[]; empty: boolean } | null>(null);
   const { busy, error, setError, run } = useAction();
   const toast = useToast();
 
@@ -103,6 +108,25 @@ function NewBooking({ api, onClose, onSaved }: { api: DataApi; onClose: () => vo
     return () => { live = false; };
   }, [api, typeId, checkIn, checkOut, datesOk]);
 
+  const fillFromText = () => {
+    const p = readBookingText(pasted, types);
+    const r = whatWasFound(p);
+    const nothing = !p.name && !p.check_in && !p.rate && !p.external_ref && !p.source;
+    setPasteMsg({ ...r, empty: nothing });
+    if (nothing) return;
+    if (p.name) setName(p.name);
+    if (p.phone) setPhone(p.phone);
+    if (p.adults) setAdults(p.adults);
+    if (p.source) setSource(p.source);
+    if (p.external_ref) setExtRef(p.external_ref);
+    if (p.check_in) { setCheckIn(p.check_in); setCheckOut(p.check_out && p.check_out > p.check_in ? p.check_out : addDays(p.check_in, 1)); }
+    if (p.type_id) { setTypeId(p.type_id); }
+    if (p.rate) { setRate(p.rate); setRateTouched(true); }
+    else if (p.type_id) { setRate(types.find((t) => t.id === p.type_id)?.base_rate ?? 0); }
+    if (p.paid_by_site !== undefined) setPaidBySite(p.paid_by_site);
+    setError("");
+  };
+
   const pickType = (id: string) => {
     setTypeId(id);
     if (!rateTouched) setRate(types.find((t) => t.id === id)?.base_rate ?? 0);
@@ -115,7 +139,8 @@ function NewBooking({ api, onClose, onSaved }: { api: DataApi; onClose: () => vo
     if (free && free.length === 0) return setError("No room of this type is free for those nights.");
     const id = await run(() => api.createReservation({
       guest: { name: name.trim(), phone: phone.trim() || undefined }, room_type_id: typeId, room_id: roomId || null,
-      check_in: checkIn, check_out: checkOut, adults, nightly_rate: rate, advance_expected: advance, source, notes,
+      check_in: checkIn, check_out: checkOut, adults, nightly_rate: rate, advance_expected: advance, source,
+      notes: paidBySite ? `[Paid by ${sourceLabel(source)}] ${notes}`.trim() : notes,
       external_ref: isSite(source) ? extRef.trim() || undefined : undefined,
     }));
     if (id) { toast("Booking saved for " + name.trim()); onSaved(); }
@@ -123,6 +148,24 @@ function NewBooking({ api, onClose, onSaved }: { api: DataApi; onClose: () => vo
 
   return (
     <Modal title="New booking" onClose={onClose}>
+      <div style={{ marginBottom: 12 }}>
+        {!pasteOpen
+          ? <button className="btn sec sm" onClick={() => setPasteOpen(true)}>Paste a booking email to fill this in</button>
+          : <div className="card" style={{ padding: 12 }}>
+              <label className="f" htmlFor="nb-paste">Paste the booking email or message here</label>
+              <textarea id="nb-paste" rows={6} style={{ width: "100%" }} value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="Copy the whole confirmation from Booking.com, MakeMyTrip etc. and paste it here" />
+              <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                <button className="btn sm" disabled={!pasted.trim()} onClick={fillFromText}>Fill the form</button>
+                <button className="btn sec sm" onClick={() => { setPasteOpen(false); setPasted(""); setPasteMsg(null); }}>Hide</button>
+              </div>
+              {pasteMsg && (pasteMsg.empty
+                ? <p className="sm err" style={{ margin: "8px 0 0" }}>Could not find booking details in that text. You can still fill the form by hand.</p>
+                : <p className="sm" style={{ margin: "8px 0 0" }}>
+                    {pasteMsg.found.length > 0 && <>Filled in: {pasteMsg.found.join(", ")}. </>}
+                    {pasteMsg.check.length > 0 && <b>Please fill or check: {pasteMsg.check.join(", ")}.</b>}
+                    {" "}Always read the form once before saving.</p>)}
+            </div>}
+      </div>
       <div className="field"><label className="f" htmlFor="nb-name">Guest name</label><input id="nb-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus /></div>
       <div className="row">
         <div className="field"><label className="f" htmlFor="nb-phone">Phone</label><input id="nb-phone" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" /></div>
@@ -150,6 +193,7 @@ function NewBooking({ api, onClose, onSaved }: { api: DataApi; onClose: () => vo
             {PICKABLE.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select></div>
       </div>
       {isSite(source) && <div className="field"><label className="f" htmlFor="nb-ref">{sourceLabel(source)} booking ID <span className="mute" style={{ fontWeight: 400 }}>(optional)</span></label><input id="nb-ref" value={extRef} onChange={(e) => setExtRef(e.target.value)} /></div>}
+      {isSite(source) && <label className="sm" style={{ display: "flex", gap: 8, alignItems: "center", margin: "0 0 10px" }}><input type="checkbox" checked={paidBySite} onChange={(e) => setPaidBySite(e.target.checked)} />{sourceLabel(source)} has already collected the payment from the guest</label>}
       <div className="field"><label className="f" htmlFor="nb-notes">Notes</label><input id="nb-notes" value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
       {datesOk && <p className="sumrow t"><span>{nights} night{nights > 1 ? "s" : ""} before tax</span><span>{inr(nights * rate)}</span></p>}
       <div className="err" role="alert">{error}</div>
