@@ -76,7 +76,7 @@ export function LockBadge({ lock }: { lock?: LockProvider }) {
 
 /** Writes one key with the stay's current dai, checks it read back, then records it. */
 export async function issueKey(api: DataApi, lock: LockProvider, stay: StayInfo, staff: string, reason?: string): Promise<void> {
-  if (!stay.lock_no) throw new Error(`Room ${stay.room_number} has no lock number yet. Enter it in the room's details first.`);
+  if (!stay.lock_no) throw new Error(`Room ${stay.room_number} has no lock number yet. The owner needs to enter it first.`);
   if (Date.parse(stay.expected_out_at) <= Date.now())
     throw new Error("This stay's check-out time has passed, so a new key would not open the door. Change the stay's check-out time first.");
   const n = stay.cards.filter((c) => c.dai === stay.dai).length;

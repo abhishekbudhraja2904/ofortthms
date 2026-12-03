@@ -145,6 +145,9 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
 
   const goRes = (q?: string) => { setResArg(q); setPage("reservations"); };
 
+  // Lock numbers: the owner always; a manager only when the owner has allowed it. Everyone else can only read them.
+  const canSetLocks = role === null || role === "owner" || (role === "manager" && !!hotel?.managers_set_locks);
+
   if (mustChange)
     return <ToastProvider><ChangePassword api={api} required onClose={() => setMustChange(false)} onSignOut={auth ? signOut : undefined} /></ToastProvider>;
   if (error) return <div className="main"><div className="banner" role="alert">{error}</div></div>;
@@ -194,11 +197,11 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
         <main className="main" key={net.lastSyncAt ?? "never"}>
           <OfflineBar control={offline} demo={demo} />
           <SubscriptionBanner sub={sub} role={role} />
-          {page === "desk" && <FrontDesk api={api} lock={lock} staff={staff} goReservations={goRes} />}
+          {page === "desk" && <FrontDesk api={api} lock={lock} staff={staff} goReservations={goRes} canSetLocks={canSetLocks} />}
           {page === "billing" && <BillingPage api={api} />}
           {page === "invoices" && <InvoicesPage api={api} />}
           {page === "housekeeping" && <HousekeepingPage api={api} />}
-          {page === "rooms" && <RoomsPage api={api} />}
+          {page === "rooms" && <RoomsPage api={api} canSetLocks={canSetLocks} />}
           {page === "reports" && <ReportsPage api={api} />}
           {page === "dayclose" && <DayClosePage api={api} />}
           {page === "guestids" && <GuestIdsPage api={api} />}

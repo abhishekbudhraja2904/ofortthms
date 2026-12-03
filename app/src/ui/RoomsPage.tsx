@@ -6,7 +6,7 @@ import { floorLabel } from "../domain/setup.ts";
 import { parseBulkLockNumbers, bulkSaveOrder } from "../domain/lockbulk.ts";
 import { useAction, useToast } from "./kit.tsx";
 
-export function RoomsPage({ api, onChanged }: { api: DataApi; onChanged?: () => void }) {
+export function RoomsPage({ api, onChanged, canSetLocks = true }: { api: DataApi; onChanged?: () => void; canSetLocks?: boolean }) {
   const toast = useToast();
   const { busy, error, setError, run } = useAction();
   const [rooms, setRooms] = useState<BoardRoom[] | null>(null);
@@ -75,7 +75,7 @@ export function RoomsPage({ api, onChanged }: { api: DataApi; onChanged?: () => 
         <button className="btn" disabled={busy || !typeId} onClick={add}>Add rooms</button>
         <p className="sm mute" style={{ marginBottom: 0 }}>New rooms are numbered after the last room on that floor. A new floor number makes a new floor.</p>
       </div>
-      <div className="card" style={{ marginBottom: 18 }}>
+      {canSetLocks && <div className="card" style={{ marginBottom: 18 }}>
         <h3 style={{ marginTop: 0 }}>Lock numbers in bulk <span className="sm mute">· {rooms.filter((r) => r.lock_no).length} of {rooms.length} rooms have one</span></h3>
         {!bulkOpen ? <button className="btn sec" onClick={() => setBulkOpen(true)}>Paste lock numbers</button> : <>
           <p className="sm mute" style={{ marginTop: 0 }}>One room per line: the room number, then its 8-digit lock number, from OFORT's software. For example <code>101 01010101</code>. Nothing is saved until every line is correct.</p>
@@ -87,7 +87,7 @@ export function RoomsPage({ api, onChanged }: { api: DataApi; onChanged?: () => 
           <button className="btn" disabled={busy || !check || !!check.problems.length || !check.ok.length} onClick={saveBulk}>Save all</button>{" "}
           <button className="btn sec" onClick={() => { setBulkOpen(false); setBulk(""); }}>Close</button>
         </>}
-      </div>
+      </div>}
       {floors.map((f) => (
         <div className="card" key={f} style={{ marginBottom: 14 }}>
           <h3 style={{ marginTop: 0 }}>{floorLabel(f)} <span className="sm mute">· {rooms.filter((r) => r.floor === f).length} rooms</span></h3>

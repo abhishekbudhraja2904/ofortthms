@@ -690,6 +690,18 @@ export class MemoryDataApi implements DataApi {
     this.hotel = { ...this.hotel!, name: r.name, city: r.city, address: r.address, phone: r.phone, gstin: r.gstin, checkin_time: r.checkin_time, checkout_time: r.checkout_time };
   }
 
+  async setManagersSetLocks(allow: boolean) { this.needHotel(); this.hotel = { ...this.hotel!, managers_set_locks: allow }; }
+
+  async removeStaff(userId: string) {
+    this.needHotel();
+    const i = this.staff.findIndex((x) => x.id === userId);
+    if (i < 0) throw new DataError("NOT_FOUND", "person not found");
+    if (this.staff[i].role === "owner" && !this.staff.some((x, j) => j !== i && x.role === "owner" && x.active !== false)) throw new DataError("INVALID", "The hotel must keep at least one active owner.");
+    if (i === 0) throw new DataError("INVALID", "You cannot remove yourself.");
+    this.staff.splice(i, 1);
+    for (const t of this.hk) if (t.assignedTo === userId && t.status !== "done") t.assignedTo = null;
+  }
+
   async listStaff(): Promise<StaffMember[]> {
     this.needHotel();
     return this.staff.map((s) => ({ user_id: s.id, name: s.name, email: s.email ?? null, role: s.role as StaffRole, active: s.active !== false }))

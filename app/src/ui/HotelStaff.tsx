@@ -50,6 +50,11 @@ export function HotelStaffPage({ api, canEdit, onHotelChanged }: { api: DataApi;
     await api.resetPassword(m.user_id, newPw);
     toast(`${m.name}'s password is changed. They are signed out and must use the new one.`); setResetFor(null); setNewPw("");
   });
+  const remove = (m: StaffMember) => row.run(async () => {
+    if (!window.confirm(`Remove ${m.name} from the hotel? They will no longer be able to see anything. Their past work stays in the records. You can add them again later.`)) return;
+    await api.removeStaff(m.user_id); toast(`${m.name} removed`); setEditing(null); setResetFor(null); await load();
+  });
+  const setLocks = (allow: boolean) => hot.run(async () => { await api.setManagersSetLocks(allow); toast(allow ? "Managers can now enter lock numbers" : "Only you can enter lock numbers"); await load(); onHotelChanged(); });
   const toggle = (m: StaffMember) => row.run(async () => {
     if (m.active && !window.confirm(`Switch off ${m.name}? They will not be able to use the system until you switch them back on.`)) return;
     await api.updateStaff(m.user_id, { name: m.name, role: m.role, active: !m.active }); toast(m.active ? "Switched off" : "Switched on"); await load();
@@ -79,6 +84,12 @@ export function HotelStaffPage({ api, canEdit, onHotelChanged }: { api: DataApi;
         </div>
         {hot.error && <div className="banner" role="alert">{hot.error}</div>}
         {canEdit && <button className="btn" disabled={hot.busy || offline || !hotel} onClick={saveHotel}>Save hotel details</button>}
+        {canEdit && hotel && (
+          <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 16 }}>
+            <input type="checkbox" style={{ width: "auto" }} disabled={hot.busy || offline} checked={!!hotel.managers_set_locks} onChange={(e) => setLocks(e.target.checked)} />
+            Let managers enter lock numbers (you can always; nobody else can)
+          </label>
+        )}
       </div>
 
       <div className="card" style={{ marginTop: 16 }}>
@@ -94,6 +105,7 @@ export function HotelStaffPage({ api, canEdit, onHotelChanged }: { api: DataApi;
                   <button className="btn sm sec" disabled={offline} onClick={() => (editing === m.user_id ? setEditing(null) : startEdit(m))}>Change</button>
                   <button className="btn sm sec" disabled={offline} onClick={() => { setResetFor(resetFor === m.user_id ? null : m.user_id); setNewPw(""); row.setError(""); }}>Reset password</button>
                   <button className="btn sm sec" disabled={offline || row.busy} onClick={() => toggle(m)}>{m.active ? "Switch off" : "Switch on"}</button>
+                  <button className="btn sm red" disabled={offline || row.busy} onClick={() => remove(m)}>Remove</button>
                 </div>
               )}
             </div>

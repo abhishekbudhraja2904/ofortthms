@@ -10,7 +10,7 @@ import { Chip, Modal, STATUS, fmtDay, useAction, useToast } from "./kit.tsx";
 
 const Pic = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>;
 
-export function FrontDesk({ api, lock, staff, goReservations }: { api: DataApi; lock?: LockProvider; staff: string; goReservations: (q?: string) => void }) {
+export function FrontDesk({ api, lock, staff, goReservations, canSetLocks = true }: { api: DataApi; lock?: LockProvider; staff: string; goReservations: (q?: string) => void; canSetLocks?: boolean }) {
   const [rooms, setRooms] = useState<BoardRoom[] | null>(null);
   const [arrivals, setArrivals] = useState<ReservationRow[]>([]);
   const [open, setOpen] = useState<BoardRoom | null>(null);
@@ -77,7 +77,7 @@ export function FrontDesk({ api, lock, staff, goReservations }: { api: DataApi; 
           ))}
         </div>
       </div>
-      {open && <RoomModal api={api} room={open} onClose={() => setOpen(null)} onChanged={() => { setOpen(null); load(); }} onKeys={() => { setKeysFor(open); setOpen(null); }} onBill={() => { setBillFor(open.stay_id); setOpen(null); }} />}
+      {open && <RoomModal api={api} canSetLocks={canSetLocks} room={open} onClose={() => setOpen(null)} onChanged={() => { setOpen(null); load(); }} onKeys={() => { setKeysFor(open); setOpen(null); }} onBill={() => { setBillFor(open.stay_id); setOpen(null); }} />}
       {billFor && <BillModal api={api} stayId={billFor} onClose={() => { setBillFor(null); load(); }} onChanged={load} />}
       {checkIn && <CheckInModal api={api} lock={lock} arrival={checkIn} staff={staff} onClose={() => { setCheckIn(null); load(); }} onDone={load} />}
       {keysFor && <KeysModal api={api} lock={lock} room={keysFor} staff={staff} onClose={() => { setKeysFor(null); load(); }} onChanged={load} />}
@@ -85,7 +85,7 @@ export function FrontDesk({ api, lock, staff, goReservations }: { api: DataApi; 
   );
 }
 
-function RoomModal({ api, room, onClose, onChanged, onKeys, onBill }: { api: DataApi; room: BoardRoom; onClose: () => void; onChanged: () => void; onKeys: () => void; onBill: () => void }) {
+function RoomModal({ api, canSetLocks, room, onClose, onChanged, onKeys, onBill }: { api: DataApi; canSetLocks: boolean; room: BoardRoom; onClose: () => void; onChanged: () => void; onKeys: () => void; onBill: () => void }) {
   const [lockNo, setLockNo] = useState(room.lock_no ?? "");
   const { busy, error, run } = useAction();
   const toast = useToast();
@@ -104,13 +104,17 @@ function RoomModal({ api, room, onClose, onChanged, onKeys, onBill }: { api: Dat
       <p className="mute">{room.type_name} · Floor {room.floor} · {inr(room.base_rate)} per night</p>
       <p style={{ margin: "12px 0" }}><Chip status={room.status} /></p>
       {room.guest_name && <p>Guest: <b>{room.guest_name}</b></p>}
-      <div className="field" style={{ margin: "14px 0" }}>
-        <label className="f" htmlFor="lockno">Lock number (8 digits, from the lock software)</label>
-        <div style={{ display: "flex", gap: 8 }}>
-          <input id="lockno" inputMode="numeric" maxLength={8} value={lockNo} onChange={(e) => setLockNo(e.target.value.replace(/\D/g, ""))} placeholder="e.g. 01020300" />
-          <button className="btn sec sm" disabled={busy || lockNo === (room.lock_no ?? "") || (lockNo !== "" && lockNo.length !== 8)} onClick={saveLockNo}>Save</button>
+      {canSetLocks ? (
+        <div className="field" style={{ margin: "14px 0" }}>
+          <label className="f" htmlFor="lockno">Lock number (8 digits, from the lock software)</label>
+          <div style={{ display: "flex", gap: 8 }}>
+            <input id="lockno" inputMode="numeric" maxLength={8} value={lockNo} onChange={(e) => setLockNo(e.target.value.replace(/\D/g, ""))} placeholder="e.g. 01020300" />
+            <button className="btn sec sm" disabled={busy || lockNo === (room.lock_no ?? "") || (lockNo !== "" && lockNo.length !== 8)} onClick={saveLockNo}>Save</button>
+          </div>
         </div>
-      </div>
+      ) : (
+        <p className="sm mute" style={{ margin: "14px 0" }}>{room.lock_no ? "Lock number is set." : "No lock number yet. The owner sets lock numbers."}</p>
+      )}
       <div className="err" role="alert">{error}</div>
       <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
         {room.status === "in_house" && room.stay_id && <button className="btn sec" onClick={onBill}>Bill and check-out</button>}

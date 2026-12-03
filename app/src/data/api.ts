@@ -140,7 +140,11 @@ export interface DataApi {
   getMyRole(): Promise<StaffRole | null>;
   /** Owner only. */
   updateHotel(patch: HotelPatch): Promise<void>;
+  /** Owner only. Lets managers enter lock numbers (the owner always can; nobody else can). */
+  setManagersSetLocks(allow: boolean): Promise<void>;
   listStaff(): Promise<StaffMember[]>;
+  /** Owner only. Takes the person out of the hotel (their login stays but sees nothing). */
+  removeStaff(userId: string): Promise<void>;
   /** Owner only. Makes the login and gives it a job here. */
   addStaff(input: NewStaff): Promise<void>;
   /** Owner only. Always keeps at least one active owner. */

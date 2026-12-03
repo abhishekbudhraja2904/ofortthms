@@ -43,6 +43,7 @@ function fail(error: any): never {
   if (/NO_LOGIN/.test(msg)) throw new DataError("INVALID", "No login exists for that email yet.");
   if (/another hotel/i.test(msg)) throw new DataError("INVALID", "That login already belongs to another hotel.");
   if (/at least one active owner/i.test(msg)) throw new DataError("INVALID", "The hotel must keep at least one active owner.");
+  if (/cannot remove yourself/i.test(msg)) throw new DataError("INVALID", "You cannot remove yourself.");
   if (/person not found|unknown role/i.test(msg)) throw new DataError("INVALID", msg);
   if (/already closed|is not closed|not been started|has not started|not started|reason is required|counted_cash|business_date/i.test(msg)) throw new DataError("INVALID", msg);
   if (/already invoiced|balance due|settle and invoice/i.test(msg)) throw new DataError("INVALID", msg);
@@ -78,8 +79,8 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     async getHotel(): Promise<Hotel | null> {
       const m = await mine();
       if (!m) return null;
-      const h = await run<any>(sb.from("hotels").select("id,name,city,address,phone,gstin,checkin_time,checkout_time").eq("id", m.hotel_id).single());
-      return { id: h.id, name: h.name, city: h.city, address: h.address ?? null, phone: h.phone ?? null, gstin: h.gstin ?? null,
+      const h = await run<any>(sb.from("hotels").select("id,name,city,address,phone,gstin,managers_set_locks,checkin_time,checkout_time").eq("id", m.hotel_id).single());
+      return { id: h.id, name: h.name, city: h.city, address: h.address ?? null, phone: h.phone ?? null, gstin: h.gstin ?? null, managers_set_locks: !!h.managers_set_locks,
         checkin_time: String(h.checkin_time).slice(0, 5), checkout_time: String(h.checkout_time).slice(0, 5) };
     },
     async getMyRole() { return (await mine())?.role ?? null; },
@@ -89,6 +90,12 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
       const row = checkHotelPatch(patch);
       await run(sb.from("hotels").update(row).eq("id", m.hotel_id));
     },
+    async setManagersSetLocks(allow) {
+      const m = await mine();
+      if (!m || m.role !== "owner") throw new DataError("NOT_ALLOWED", "Only the owner can change this.");
+      await run(sb.from("hotels").update({ managers_set_locks: allow }).eq("id", m.hotel_id));
+    },
+    async removeStaff(userId) { await run(sb.rpc("remove_hotel_member", { p_user: userId })); },
     async listStaff(): Promise<StaffMember[]> {
       const rows = await run<any[]>(sb.from("hotel_members").select("user_id,display_name,email,role,active"));
       return rows.map((r) => ({ user_id: r.user_id, name: r.display_name, email: r.email ?? null, role: r.role, active: r.active !== false }))

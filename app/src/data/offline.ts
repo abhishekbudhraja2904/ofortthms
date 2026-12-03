@@ -540,6 +540,8 @@ export class OfflineApi implements DataApi, OfflineControl {
   getIdSettings(): Promise<IdSettings> { return this.needsInternet("getIdSettings", "ID settings", []); }
   getMyRole(): Promise<StaffRole | null> { return this.read("getMyRole", []); }
   updateHotel(patch: HotelPatch): Promise<void> { return this.needsInternet("updateHotel", "Changing the hotel details", [patch]); }
+  setManagersSetLocks(allow: boolean): Promise<void> { return this.needsInternet("setManagersSetLocks", "Changing who may enter lock numbers", [allow]); }
+  removeStaff(userId: string): Promise<void> { return this.needsInternet("removeStaff", "Removing staff", [userId]); }
   listStaff(): Promise<StaffMember[]> { return this.needsInternet("listStaff", "The staff list", []); }
   addStaff(input: NewStaff): Promise<void> { return this.needsInternet("addStaff", "Adding staff", [input]); }
   updateStaff(userId: string, patch: { name: string; role: StaffRole; active: boolean }): Promise<void> { return this.needsInternet("updateStaff", "Changing staff", [userId, patch]); }

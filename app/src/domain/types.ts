@@ -11,6 +11,8 @@ export interface Hotel {
   address?: string | null;
   phone?: string | null;
   gstin?: string | null;
+  /** The owner may let managers enter lock numbers. */
+  managers_set_locks?: boolean;
   checkin_time: string; // "14:00"
   checkout_time: string;
 }
