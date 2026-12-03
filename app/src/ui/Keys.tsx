@@ -64,6 +64,8 @@ export function LockBadge({ lock }: { lock?: LockProvider }) {
     lock.status().then(setS, () => setS("down"));
   }, [lock]);
   if (s === null) return null;
+  // A green "connected" is not shown: the helper cannot yet tell a plugged-in encoder from an unplugged one.
+  if (s !== "none" && s !== "down" && s.encoderConnected) return null;
   const [cls, text] =
     s === "none" ? ["st-cleaning", "Key helper not set up"]
     : s === "down" ? ["st-ooo", "Key helper not running"]
