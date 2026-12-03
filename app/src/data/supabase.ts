@@ -101,7 +101,7 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
       const m = await mine();
       if (!m || m.role !== "owner") throw new DataError("NOT_ALLOWED", "Only the owner can add staff.");
       if (!makeLoginClient) throw new DataError("INVALID", "Creating logins is not available here.");
-      const { error } = await makeLoginClient().auth.signUp({ email, password: input.password });
+      const { error } = await makeLoginClient().auth.signUp({ email, password: input.password, options: { data: { must_change_password: true } } });
       // "already registered" is fine: the login exists, we only need to give it a job here.
       if (error && !/already|registered|exists/i.test(String(error.message))) {
         if (isNetworkError(error)) throw new DataError("OFFLINE", "No internet connection.");
@@ -126,9 +126,14 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
       if (newPassword.length < 8) throw new DataError("INVALID", "The password must be at least 8 characters.");
       await run(sb.rpc("admin_reset_password", { p_user: userId, p_password: newPassword }));
     },
+    async mustChangePassword() {
+      let session: any = null;
+      try { session = (await sb.auth.getSession())?.data?.session; } catch { /* no internet */ }
+      return session?.user?.user_metadata?.must_change_password === true;
+    },
     async changeMyPassword(newPassword) {
       if (newPassword.length < 8) throw new DataError("INVALID", "The password must be at least 8 characters.");
-      const { error } = await sb.auth.updateUser({ password: newPassword });
+      const { error } = await sb.auth.updateUser({ password: newPassword, data: { must_change_password: false } });
       if (error) {
         if (isNetworkError(error)) throw new DataError("OFFLINE", "No internet connection.");
         throw new DataError("INVALID", /same/i.test(String(error.message)) ? "Choose a password different from the current one." : "Could not change the password: " + error.message);

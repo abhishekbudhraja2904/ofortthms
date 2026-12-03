@@ -1,6 +1,6 @@
 -- Stand-ins for what Supabase provides, for local testing only. Not a migration.
 create schema auth;
-create table auth.users (id uuid primary key default gen_random_uuid(), email text, encrypted_password text, updated_at timestamptz);
+create table auth.users (id uuid primary key default gen_random_uuid(), email text, encrypted_password text, updated_at timestamptz, raw_user_meta_data jsonb);
 create schema extensions;
 create extension pgcrypto schema extensions;
 create function auth.uid() returns uuid language sql stable as

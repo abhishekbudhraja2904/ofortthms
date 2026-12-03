@@ -12,7 +12,7 @@ $AS "$BIN/pg_ctl -D $DIR -o '-p $PORT -k $SOCK -c listen_addresses=' -l $DIR/log
 trap '$AS "$BIN/pg_ctl -D $DIR -m immediate stop >/dev/null" || true' EXIT
 PSQL="psql -h $SOCK -p $PORT -U postgres -v ON_ERROR_STOP=1 -q"
 $PSQL -d postgres -c "create database hms" >/dev/null
-for f in "$HERE/00_supabase_stub.sql" "$ROOT"/supabase/migrations/*.sql "$HERE/stage1_1.sql" "$HERE/stage1_2.sql" "$HERE/stage1_2b.sql" "$HERE/stage1_3.sql" "$HERE/stage1_4.sql" "$HERE/stage1_7.sql" "$HERE/stage1_8.sql" "$HERE/stage1_9.sql" "$HERE/stage1_10.sql" "$HERE/stage1_11.sql" "$HERE/stage1_12.sql" "$HERE/stage1_13.sql" "$HERE/stage1_14.sql" "$HERE/stage1_15.sql"; do
+for f in "$HERE/00_supabase_stub.sql" "$ROOT"/supabase/migrations/*.sql "$HERE/stage1_1.sql" "$HERE/stage1_2.sql" "$HERE/stage1_2b.sql" "$HERE/stage1_3.sql" "$HERE/stage1_4.sql" "$HERE/stage1_7.sql" "$HERE/stage1_8.sql" "$HERE/stage1_9.sql" "$HERE/stage1_10.sql" "$HERE/stage1_11.sql" "$HERE/stage1_12.sql" "$HERE/stage1_13.sql" "$HERE/stage1_14.sql" "$HERE/stage1_15.sql" "$HERE/stage1_16.sql"; do
   echo "== $(basename "$f")"; $PSQL -d hms -f "$f"
 done
 echo "ALL TESTS PASSED"

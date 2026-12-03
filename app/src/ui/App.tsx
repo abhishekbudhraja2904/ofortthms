@@ -73,7 +73,7 @@ function SubscriptionBanner({ sub, role }: { sub: SubscriptionInfo | null; role:
 }
 
 /** The signed-in person changes their own password. */
-function ChangePassword({ api, onClose }: { api: DataApi; onClose: () => void }) {
+function ChangePassword({ api, onClose, required, onSignOut }: { api: DataApi; onClose: () => void; required?: boolean; onSignOut?: () => void }) {
   const toast = useToast();
   const act = useAction();
   const [a, setA] = useState("");
@@ -82,14 +82,19 @@ function ChangePassword({ api, onClose }: { api: DataApi; onClose: () => void })
     if (a !== b) throw new Error("The two passwords are not the same.");
     await api.changeMyPassword(a); toast("Your password is changed"); onClose();
   });
-  return (
-    <Modal title="Change my password" onClose={onClose}>
+  const form = (
+    <>
+      {required && <p className="mute" style={{ marginTop: 0 }}>The password you signed in with was given to you by someone else. Choose your own now. You will use it from now on.</p>}
       <div className="field"><label className="f" htmlFor="cp-a">New password</label><PasswordInput id="cp-a" value={a} onChange={setA} autoComplete="new-password" placeholder="At least 8 characters" /></div>
       <div className="field"><label className="f" htmlFor="cp-b">Type it again</label><PasswordInput id="cp-b" value={b} onChange={setB} autoComplete="new-password" /></div>
       {act.error && <div className="banner" role="alert">{act.error}</div>}
       <button className="btn" disabled={act.busy || a.length === 0} onClick={save}>Change password</button>
-    </Modal>
+      {required && onSignOut && <button className="btn sec" style={{ marginLeft: 8 }} onClick={onSignOut}>Sign out</button>}
+    </>
   );
+  if (required)
+    return <div className="main" style={{ maxWidth: 460, margin: "10vh auto" }}><div className="card"><h3 style={{ marginTop: 0 }}>Choose your own password</h3>{form}</div></div>;
+  return <Modal title="Change my password" onClose={onClose}>{form}</Modal>;
 }
 
 export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: AuthApi; lock?: LockProvider; offline?: OfflineControl; demo?: { down: boolean; toggle: () => void } }) {
@@ -106,6 +111,7 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
   const [role, setRole] = useState<StaffRole | null>(() => { try { return (localStorage.getItem("ofortt.role") as StaffRole | null) || null; } catch { return null; } });
   const [sub, setSub] = useState<SubscriptionInfo | null>(null);
   const [pwOpen, setPwOpen] = useState(false);
+  const [mustChange, setMustChange] = useState(false);
   const [admin, setAdmin] = useState<boolean | undefined>(undefined);
   const [page, setPage] = useState<Page>("desk");
   const [resArg, setResArg] = useState<string | undefined>();
@@ -128,6 +134,7 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
   }, [api]);
   useEffect(() => {
     api.getSubscription().then(setSub).catch(() => { /* offline: keep the last known state */ });
+    api.mustChangePassword().then(setMustChange).catch(() => { /* offline: ask again next time */ });
     api.isPlatformAdmin().then(setAdmin).catch(() => setAdmin(false));
   }, [api]);
   // A person whose job cannot see the current page lands on their first allowed page.
@@ -137,6 +144,8 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
 
   const goRes = (q?: string) => { setResArg(q); setPage("reservations"); };
 
+  if (mustChange)
+    return <ToastProvider><ChangePassword api={api} required onClose={() => setMustChange(false)} onSignOut={auth ? signOut : undefined} /></ToastProvider>;
   if (error) return <div className="main"><div className="banner" role="alert">{error}</div></div>;
   if (hotel === undefined) return <div className="main"><div className="spin" /></div>;
   if (hotel === null && admin === undefined) return <div className="main"><div className="spin" /></div>;

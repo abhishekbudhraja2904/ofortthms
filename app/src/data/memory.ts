@@ -725,6 +725,7 @@ export class MemoryDataApi implements DataApi {
     if (newPassword.length < 8) throw new DataError("INVALID", "the password must be at least 8 characters");
     if (!this.staff.some((s) => s.id === userId)) throw new DataError("NOT_FOUND", "person not found");
   }
+  async mustChangePassword(): Promise<boolean> { return false; }
   async changeMyPassword(newPassword: string): Promise<void> {
     if (newPassword.length < 8) throw new DataError("INVALID", "the password must be at least 8 characters");
   }

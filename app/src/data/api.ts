@@ -155,6 +155,8 @@ export interface DataApi {
   adminSaveSubscription(hotelId: string, patch: SubscriptionPatch): Promise<void>;
   /** Owner (for their own staff) or platform owner. Signs the person out everywhere. */
   resetPassword(userId: string, newPassword: string): Promise<void>;
+  /** True when the password they signed in with was set by someone else and must be replaced. */
+  mustChangePassword(): Promise<boolean>;
   /** The signed-in person changes their own password. */
   changeMyPassword(newPassword: string): Promise<void>;
   /** Everyone who has stayed or booked, newest first; searched by name or phone. */
