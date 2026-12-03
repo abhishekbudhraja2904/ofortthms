@@ -147,7 +147,7 @@ static class Program
         char k = s.Length > 0 ? s[0] : '?';
         switch (k)
         {
-            case '0': return "Reset card";
+            case '0': return "System card";
             case '1': return "Record card";
             case '2': return "Lock-number setting card";
             case '3': return "Clock setting card";

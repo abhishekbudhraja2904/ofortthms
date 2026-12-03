@@ -661,7 +661,7 @@ static class Helper
             case 'A': return "Emergency card";
             case '7': return "Check-out card";
             case '4': return "Lost card";
-            case '0': return "Reset card";
+            case '0': return "System card";
             case '2': return "Lock-number setting card";
             case '3': return "Clock setting card";
             case '5': return "Group-number setting card";
