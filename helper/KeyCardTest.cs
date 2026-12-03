@@ -58,6 +58,7 @@ static class Program
             Console.WriteLine("  7  EXPERIMENT: write a BUILDING card (spare card, test door only)");
             Console.WriteLine("  8  EXPERIMENT: write a MASTER card (spare card, test door only, erase it afterwards)");
             Console.WriteLine("  9  Show what is written on a card (hotel number is hidden)");
+            Console.WriteLine("  10 Encoder detection test (shows the codes the library gives back)");
             Console.WriteLine("  0  Quit");
             Console.WriteLine("  Hotel number: " + (coID == 0 ? "not learned yet" : "learned"));
             Console.Write("Choose: ");
@@ -73,6 +74,7 @@ static class Program
                 else if (c == "7") WriteStaff("building");
                 else if (c == "8") WriteStaff("master");
                 else if (c == "9") ShowRaw();
+                else if (c == "10") DetectTest();
                 else if (c == "0") break;
             }
             catch (DllNotFoundException)
@@ -196,6 +198,20 @@ static class Program
     }
 
     // ───── menu actions ─────
+    /// Shows the plain result codes of three harmless calls, so we can learn how to tell "encoder plugged in" from "not plugged in".
+    static void DetectTest()
+    {
+        Console.WriteLine("Remove any card from the encoder first.");
+        int a = Dll.initializeUSB(USB);
+        Console.WriteLine("initializeUSB code: " + a);
+        int b = Dll.Buzzer(USB, 0);
+        Console.WriteLine("Buzzer (silent) code: " + b);
+        StringBuilder buf = new StringBuilder(256);
+        int c = Dll.ReadCard(USB, buf);
+        Console.WriteLine("ReadCard (no card) code: " + c + ", length of text: " + buf.Length);
+        Console.WriteLine("Write these three numbers down, and say whether the encoder was plugged in.");
+    }
+
     static void CheckEncoder()
     {
         StringBuilder v = new StringBuilder(128);
