@@ -27,6 +27,16 @@ const toDraft = (h: PlatformHotel): Draft => ({
   warn_days: String(h.warn_days ?? 30), grace_days: String(h.grace_days ?? 14), message: h.message ?? "",
 });
 
+/** The invitation text. It carries the temporary password, so it is only ever copied or opened in the person's own mail or WhatsApp. */
+export function inviteText(i: { name: string; email: string; password: string }, url: string): string {
+  return `Hello ${i.name.trim()},\n\nYour OFORTT HMS login is ready.\n\nLink: ${url}\nEmail: ${i.email.trim()}\nTemporary password: ${i.password}\n\nWhen you first sign in you will be asked to choose your own password.`;
+}
+/** A WhatsApp number as digits with the country code; a 10-digit Indian number gets 91 in front. */
+export function waNumber(raw: string): string {
+  const d = raw.replace(/\D/g, "").replace(/^0+/, "");
+  return d.length === 10 ? "91" + d : d;
+}
+
 export function PlatformPage({ api }: { api: DataApi }) {
   const toast = useToast();
   const act = useAction();
@@ -37,11 +47,12 @@ export function PlatformPage({ api }: { api: DataApi }) {
   const [pw, setPw] = useState("");
   const [q, setQ] = useState("");
   const addAct = useAction();
-  const [nw, setNw] = useState({ name: "", email: "", password: "" });
+  const [nw, setNw] = useState({ name: "", email: "", password: "", phone: "" });
+  const [invite, setInvite] = useState<{ name: string; email: string; password: string; phone: string } | null>(null);
   const [adding, setAdding] = useState(false);
   const addOwner = () => addAct.run(async () => {
     await api.adminCreateOwnerLogin(nw);
-    toast(`Login created for ${nw.name.trim()}. Send them the link, email and password.`); setNw({ name: "", email: "", password: "" }); setAdding(false);
+    toast(`Login created for ${nw.name.trim()}`); setInvite({ ...nw }); setNw({ name: "", email: "", password: "", phone: "" }); setAdding(false);
   });
 
   const load = useCallback(async () => {
@@ -79,6 +90,24 @@ export function PlatformPage({ api }: { api: DataApi }) {
   return (
     <>
       <div className="top"><div><h1>All hotels</h1><p className="mute">Record payments, show a reminder on a hotel's screen, or put a hotel on hold. A reminder disappears as soon as you record the payment.</p></div></div>
+      {invite && (() => {
+        const url = location.origin + location.pathname;
+        const text = inviteText(invite, url);
+        const num = waNumber(invite.phone);
+        return (
+          <div className="card" style={{ marginBottom: 16 }}>
+            <h3 style={{ marginTop: 0 }}>Send the invitation to {invite.name.trim()}</h3>
+            <p className="sm mute">The login is ready. Nothing has been sent yet. Choose how to send it; the message opens in your own WhatsApp or email, ready for you to send.</p>
+            <pre style={{ whiteSpace: "pre-wrap", font: "inherit", background: "var(--soft, rgba(127,127,127,.12))", borderRadius: 12, padding: 12, margin: "0 0 12px" }}>{text}</pre>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <a className="btn" href={`https://wa.me/${num}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">Send on WhatsApp</a>
+              <a className="btn sec" href={`mailto:${encodeURIComponent(invite.email.trim())}?subject=${encodeURIComponent("Your OFORTT HMS login")}&body=${encodeURIComponent(text)}`}>Send by email</a>
+              <button className="btn sec" onClick={() => { navigator.clipboard?.writeText(text).then(() => toast("Message copied"), () => toast("Could not copy. Select the text and copy it.")); }}>Copy message</button>
+              <button className="btn sec" onClick={() => setInvite(null)}>Done</button>
+            </div>
+          </div>
+        );
+      })()}
       <div className="card" style={{ marginBottom: 16 }}>
         {!adding && <div className="arr"><div><b>New hotel</b><div className="sm mute">Create the owner's login. They sign in, choose their own password, and set up their hotel. It appears in the list below once they finish.</div></div><button className="btn" onClick={() => setAdding(true)}>Add hotel</button></div>}
         {adding && (
@@ -89,7 +118,8 @@ export function PlatformPage({ api }: { api: DataApi }) {
               <div className="field"><label className="f" htmlFor="nh-email">Owner's email</label><input id="nh-email" type="email" autoComplete="off" value={nw.email} onChange={(e) => setNw({ ...nw, email: e.target.value })} /></div>
               <div className="field"><label className="f" htmlFor="nh-pw">Temporary password</label><PasswordInput id="nh-pw" value={nw.password} onChange={(v) => setNw({ ...nw, password: v })} placeholder="At least 8 characters" /></div>
             </div>
-            <p className="sm mute">Give them the email and this password yourself, with the link to the HMS. They will be asked to choose their own at first sign-in.</p>
+            <div className="field"><label className="f" htmlFor="nh-phone">Owner's WhatsApp number (optional, only used to send the invitation)</label><input id="nh-phone" inputMode="tel" autoComplete="off" value={nw.phone} onChange={(e) => setNw({ ...nw, phone: e.target.value })} placeholder="10-digit mobile number" /></div>
+            <p className="sm mute" style={{ marginBottom: 14 }}>After the login is made you can send the link, email and this password by WhatsApp or email. They will be asked to choose their own password at first sign-in.</p>
             {addAct.error && <div className="banner" role="alert">{addAct.error}</div>}
             <button className="btn" disabled={addAct.busy} onClick={addOwner}>{addAct.busy ? "Creating…" : "Create login"}</button>
             <button className="btn sec" style={{ marginLeft: 8 }} onClick={() => { setAdding(false); addAct.setError(""); }}>Cancel</button>
