@@ -53,12 +53,14 @@ export interface BoardRoom {
 }
 
 export type ReservationStatus = "booked" | "checked_in" | "checked_out" | "cancelled" | "no_show";
-export type ReservationSource = "walk_in" | "phone" | "online" | "other";
+export type ReservationSource = "walk_in" | "phone" | "online" | "other" | "website" | "travel_agent" | "booking_com" | "makemytrip" | "goibibo" | "agoda" | "expedia" | "airbnb";
 
 export interface ReservationRow {
   id: string;
   status: ReservationStatus;
   source: ReservationSource;
+  /** The booking id the site gave (Booking.com etc.), if the staff typed it in. */
+  external_ref?: string | null;
   check_in: Day;
   check_out: Day;
   nights: number;
@@ -92,6 +94,7 @@ export interface NewReservation {
   nightly_rate: number;
   advance_expected?: number;
   source?: ReservationSource;
+  external_ref?: string;
   notes?: string;
   client_ref?: string;
 }
@@ -103,6 +106,9 @@ export interface ReservationFilter {
   arrivingOn?: Day;
   /** Only bookings that arrive after this day. */
   arrivingAfter?: Day;
+  /** Only bookings that arrive from this day to that day, both included. */
+  arrivingFrom?: Day;
+  arrivingTo?: Day;
   /** Case-insensitive part of the guest name, phone or room number. */
   q?: string;
 }

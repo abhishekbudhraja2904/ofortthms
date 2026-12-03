@@ -54,7 +54,7 @@ export async function fetchSnapshot(sb: any): Promise<MemoryState> {
     .map((r) => {
       if (r.guest_id && !guests.has(r.guest_id)) guests.set(r.guest_id, { id: r.guest_id, name: r.guest_name, phone: r.guest_phone ?? null });
       return {
-        id: r.id, guestId: r.guest_id, typeId: r.room_type_id, roomId: r.room_id ?? null, status: r.status, source: r.source,
+        id: r.id, guestId: r.guest_id, typeId: r.room_type_id, roomId: r.room_id ?? null, status: r.status, source: r.source, externalRef: r.external_ref ?? null,
         checkIn: String(r.check_in).slice(0, 10), checkOut: String(r.check_out).slice(0, 10), adults: num(r.adults) || 1,
         rate: num(r.nightly_rate), advance: num(r.advance_expected), notes: r.notes ?? null, seq: ++seq,
       };

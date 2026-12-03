@@ -9,6 +9,7 @@ import { fmtDay, useIsOffline } from "./kit.tsx";
 import { csvFileName, invoicesCsv, paymentsCsv, salesCsv } from "../domain/csv.ts";
 import { downloadText } from "./download.ts";
 import { CountUp, Columns, Donut, HBars, Ring } from "./charts.tsx";
+import { totalsBySource, type SourceTotal } from "../domain/sources.ts";
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
@@ -62,6 +63,15 @@ export function ReportsPage({ api }: { api: DataApi }) {
     return () => { dead = true; };
   }, [api, from, to]);
 
+  const [sources, setSources] = useState<SourceTotal[] | null>(null);
+  useEffect(() => {
+    let dead = false;
+    api.listReservations({ statuses: ["booked", "checked_in", "checked_out", "cancelled", "no_show"], arrivingFrom: from, arrivingTo: to })
+      .then((rows) => { if (!dead) setSources(totalsBySource(rows)); })
+      .catch(() => { if (!dead) setSources(null); });
+    return () => { dead = true; };
+  }, [api, from, to]);
+
   const load = useCallback(async () => {
     try { setData(await api.getReport(from, to)); setError(""); } catch (e) { setError((e as Error).message); }
   }, [api, from, to]);
@@ -107,6 +117,23 @@ export function ReportsPage({ api }: { api: DataApi }) {
               <Stat label="Out of order" value={data.now.out_of_order} />
             </div>
           </div>
+
+          {sources && sources.length > 0 && (
+            <div className="card">
+              <h3 style={{ marginTop: 0 }}>Where bookings come from</h3>
+              <p className="sm mute" style={{ marginTop: 0 }}>Bookings with arrival dates in this period. Cancelled bookings are left out. Value is nights x rate before tax.</p>
+              <div style={{ overflowX: "auto" }}>
+                <table className="mx tl" style={{ width: "100%", borderCollapse: "collapse" }}>
+                  <thead><tr>{["Booked through", "Bookings", "Nights", "Value", "Share"].map((h) => <th key={h} style={{ textAlign: "left", padding: 8 }}>{h}</th>)}</tr></thead>
+                  <tbody>{sources.map((s) => (
+                    <tr key={s.source} style={{ borderTop: "1px solid #E1E8F3" }}>
+                      <td style={{ padding: 8 }}><b>{s.label}</b></td><td style={{ padding: 8 }}>{s.bookings}</td><td style={{ padding: 8 }}>{s.nights}</td>
+                      <td style={{ padding: 8 }}>{money(s.value)}</td><td style={{ padding: 8 }}>{s.share}%</td>
+                    </tr>))}</tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           <div className="pics">
             <div className="card">

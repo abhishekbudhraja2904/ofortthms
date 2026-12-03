@@ -26,7 +26,7 @@ export interface GuestRec {
 }
 export interface ResRec {
   id: string; guestId: string; typeId: string; roomId: string | null; status: ReservationStatus;
-  source: ReservationSource; checkIn: Day; checkOut: Day; adults: number; rate: number; advance: number;
+  source: ReservationSource; externalRef?: string | null; checkIn: Day; checkOut: Day; adults: number; rate: number; advance: number;
   notes: string | null; seq: number;
 }
 
@@ -204,9 +204,9 @@ export class MemoryDataApi implements DataApi {
   }
 
   private addRes(r: { guestId: string; typeId: string; roomId: string | null; status: ReservationStatus; source: ReservationSource;
-    checkIn: Day; checkOut: Day; rate: number; advance: number; adults?: number; notes?: string | null }): ResRec {
+    checkIn: Day; checkOut: Day; rate: number; advance: number; adults?: number; notes?: string | null; externalRef?: string | null }): ResRec {
     const rec: ResRec = {
-      id: this.id("res"), guestId: r.guestId, typeId: r.typeId, roomId: r.roomId, status: r.status, source: r.source,
+      id: this.id("res"), guestId: r.guestId, typeId: r.typeId, roomId: r.roomId, status: r.status, source: r.source, externalRef: r.externalRef ?? null,
       checkIn: r.checkIn, checkOut: r.checkOut, adults: r.adults ?? 1, rate: r.rate, advance: r.advance,
       notes: r.notes ?? null, seq: ++this.seq,
     };
@@ -252,7 +252,7 @@ export class MemoryDataApi implements DataApi {
     const t = this.types.find((x) => x.id === r.typeId)!;
     const room = r.roomId ? this.rooms.find((x) => x.id === r.roomId)! : null;
     return {
-      id: r.id, status: r.status, source: r.source, check_in: r.checkIn, check_out: r.checkOut,
+      id: r.id, status: r.status, source: r.source, external_ref: r.externalRef ?? null, check_in: r.checkIn, check_out: r.checkOut,
       nights: nightsBetween(r.checkIn, r.checkOut), adults: r.adults, nightly_rate: r.rate, advance_expected: r.advance,
       notes: r.notes, guest_id: g.id, guest_name: g.name, guest_phone: g.phone, room_type_id: t.id, type_name: t.name,
       room_id: room ? room.id : null, room_number: room ? room.number : null,
@@ -267,6 +267,8 @@ export class MemoryDataApi implements DataApi {
       .filter((r) => statuses.includes(r.status))
       .filter((r) => !f.arrivingOn || r.checkIn === f.arrivingOn)
       .filter((r) => !f.arrivingAfter || r.checkIn > f.arrivingAfter)
+      .filter((r) => !f.arrivingFrom || r.checkIn >= f.arrivingFrom)
+      .filter((r) => !f.arrivingTo || r.checkIn <= f.arrivingTo)
       .map((r) => this.toRow(r))
       .filter((r) => !q || r.guest_name.toLowerCase().includes(q) || (r.guest_phone ?? "").includes(q) || (r.room_number ?? "").includes(q))
       .sort((a, b) => a.check_in.localeCompare(b.check_in) || a.guest_name.localeCompare(b.guest_name));
@@ -298,7 +300,7 @@ export class MemoryDataApi implements DataApi {
     const rec = this.addRes({
       guestId: guest.id, typeId: type.id, roomId: p.room_id ?? null, status: "booked", source: p.source ?? "phone",
       checkIn: p.check_in, checkOut: p.check_out, rate: p.nightly_rate, advance: p.advance_expected ?? 0,
-      adults: p.adults, notes: p.notes?.trim() || null,
+      adults: p.adults, notes: p.notes?.trim() || null, externalRef: p.external_ref?.trim() || null,
     });
     return rec.id;
   }

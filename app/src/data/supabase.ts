@@ -233,6 +233,8 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
       let q = sb.from("reservation_list").select("*").in("status", f.statuses ?? ["booked"]);
       if (f.arrivingOn) q = q.eq("check_in", f.arrivingOn);
       if (f.arrivingAfter) q = q.gt("check_in", f.arrivingAfter);
+      if (f.arrivingFrom) q = q.gte("check_in", f.arrivingFrom);
+      if (f.arrivingTo) q = q.lte("check_in", f.arrivingTo);
       if (f.q?.trim()) {
         const s = f.q.trim().replace(/[%,()]/g, " ");
         q = q.or(`guest_name.ilike.%${s}%,guest_phone.ilike.%${s}%,room_number.ilike.%${s}%`);

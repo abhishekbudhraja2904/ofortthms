@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
-import type { FreeRoom, ReservationRow, RoomType } from "../domain/types.ts";
+import type { FreeRoom, ReservationRow, ReservationSource, RoomType } from "../domain/types.ts";
+import { PICKABLE, isSite, sourceLabel } from "../domain/sources.ts";
 import { addDays, inr, nightsBetween, todayIn } from "../domain/availability.ts";
 import { Modal, fmtDay, useAction, useToast } from "./kit.tsx";
 
@@ -46,7 +47,7 @@ export function Reservations({ api, initial }: { api: DataApi; initial?: string 
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id} style={{ borderTop: "1px solid #E1E8F3" }}>
-                    <td style={{ padding: 10 }}><b>{r.guest_name}</b><div className="sm mute">{r.guest_phone ?? "no phone"}</div></td>
+                    <td style={{ padding: 10 }}><b>{r.guest_name}</b><div className="sm mute">{r.guest_phone ?? "no phone"}</div><div className="sm mute">{sourceLabel(r.source)}{r.external_ref ? " · " + r.external_ref : ""}</div></td>
                     <td style={{ padding: 10 }}>{fmtDay(r.check_in)} to {fmtDay(r.check_out)}<div className="sm mute">{r.nights} night{r.nights > 1 ? "s" : ""} · {r.type_name}</div></td>
                     <td style={{ padding: 10 }}>{r.room_number ?? <span className="mute">Not assigned</span>}</td>
                     <td style={{ padding: 10 }}>{inr(r.nightly_rate)}</td>
@@ -84,7 +85,8 @@ function NewBooking({ api, onClose, onSaved }: { api: DataApi; onClose: () => vo
   const [phone, setPhone] = useState("");
   const [adults, setAdults] = useState(1);
   const [advance, setAdvance] = useState(0);
-  const [source, setSource] = useState<"phone" | "walk_in" | "online" | "other">("phone");
+  const [source, setSource] = useState<ReservationSource>("phone");
+  const [extRef, setExtRef] = useState("");
   const [notes, setNotes] = useState("");
   const { busy, error, setError, run } = useAction();
   const toast = useToast();
@@ -114,6 +116,7 @@ function NewBooking({ api, onClose, onSaved }: { api: DataApi; onClose: () => vo
     const id = await run(() => api.createReservation({
       guest: { name: name.trim(), phone: phone.trim() || undefined }, room_type_id: typeId, room_id: roomId || null,
       check_in: checkIn, check_out: checkOut, adults, nightly_rate: rate, advance_expected: advance, source, notes,
+      external_ref: isSite(source) ? extRef.trim() || undefined : undefined,
     }));
     if (id) { toast("Booking saved for " + name.trim()); onSaved(); }
   };
@@ -142,10 +145,11 @@ function NewBooking({ api, onClose, onSaved }: { api: DataApi; onClose: () => vo
       </div>
       <div className="row">
         <div className="field"><label className="f" htmlFor="nb-adv">Advance expected (₹)</label><input id="nb-adv" type="number" min={0} value={advance} onChange={(e) => setAdvance(Math.max(0, Number(e.target.value)))} /></div>
-        <div className="field"><label className="f" htmlFor="nb-src">Booked by</label>
+        <div className="field"><label className="f" htmlFor="nb-src">Booked through</label>
           <select id="nb-src" value={source} onChange={(e) => setSource(e.target.value as typeof source)}>
-            <option value="phone">Phone</option><option value="walk_in">Walk-in</option><option value="online">Online</option><option value="other">Other</option></select></div>
+            {PICKABLE.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select></div>
       </div>
+      {isSite(source) && <div className="field"><label className="f" htmlFor="nb-ref">{sourceLabel(source)} booking ID <span className="mute" style={{ fontWeight: 400 }}>(optional)</span></label><input id="nb-ref" value={extRef} onChange={(e) => setExtRef(e.target.value)} /></div>}
       <div className="field"><label className="f" htmlFor="nb-notes">Notes</label><input id="nb-notes" value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
       {datesOk && <p className="sumrow t"><span>{nights} night{nights > 1 ? "s" : ""} before tax</span><span>{inr(nights * rate)}</span></p>}
       <div className="err" role="alert">{error}</div>
