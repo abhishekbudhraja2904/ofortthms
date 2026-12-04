@@ -171,7 +171,7 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
       <HotelCtx.Provider value={hotel}>
       <div className="app">
         <aside className="side">
-          <div className="brand"><img src="logo-dark.svg" alt="" /><div><b>OFORTT</b><small>HMS</small></div></div>
+          <div className="brand"><img src="logo-dark.svg" alt="OFORTT" /><small>HMS</small></div>
           <div className="hotelbox"><span>Hotel</span>{hotel.name}</div>
           <nav className="nav">
             {(admin ? [...NAV, PLATFORM_NAV] : NAV).map((g) => ({ ...g, items: g.items.filter((it) => canSee(role, it.page)) })).filter((g) => g.items.length > 0).map((g) => (

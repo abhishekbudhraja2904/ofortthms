@@ -140,7 +140,8 @@ tr:hover td{background:#F7FAFE}
 
 /* Design pass: brand logo, grouped menu, dark theme */
 .brand{display:flex;align-items:center;gap:10px}
-.brand img{height:56px;width:auto;display:block}
+.brand{flex-direction:column;align-items:flex-start;gap:6px}
+.brand img{height:132px;width:auto;display:block}
 .brand b{font-family:'Space Grotesk',Inter,sans-serif;letter-spacing:.14em;font-size:20px;line-height:1}
 .brand small{display:block;font-size:11px;color:#9DB2D8;letter-spacing:.1em;margin-top:4px;font-weight:500}
 .hotelbox{margin-top:16px;background:rgba(255,255,255,.07);border-radius:10px;padding:9px 12px;font-size:13px;color:#C4D2EE}
@@ -261,7 +262,7 @@ html[data-theme=dark]{color-scheme:dark;--navy:#0B1426;--navy2:#1C2D52;--blue:#8
   .nav button{padding:7px 12px;font-size:15px}
   .nav .grp{padding:10px 12px 3px}
   .hotelbox{margin-top:10px;padding:7px 12px}
-  .brand img{height:46px}
+  .brand img{height:84px}
 }
 .nav{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
 @media (min-width:901px){.nav{-webkit-mask-image:linear-gradient(#000 calc(100% - 18px),transparent);mask-image:linear-gradient(#000 calc(100% - 18px),transparent);padding-bottom:14px}}
