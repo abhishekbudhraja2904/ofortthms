@@ -67,7 +67,7 @@ export function PlatformPage({ api }: { api: DataApi }) {
   }, [api]);
   useEffect(() => { load(); }, [load]);
 
-  const edit = (h: PlatformHotel) => { if (open === h.hotel_id) { setOpen(null); return; } setOpen(h.hotel_id); setD(toDraft(h)); setPw(""); act.setError(""); };
+  const edit = (h: PlatformHotel) => { if (open === h.hotel_id) { setOpen(null); return; } setPayFor(null); setOpen(h.hotel_id); setD(toDraft(h)); setPw(""); act.setError(""); };
   const resetOwner = (h: PlatformHotel) => act.run(async () => {
     await api.resetPassword(h.owner_user_id!, pw); toast(`${h.owner_name ?? "The owner"}'s password is changed`); setPw("");
   });
@@ -82,7 +82,7 @@ export function PlatformPage({ api }: { api: DataApi }) {
   const save = (h: PlatformHotel) => act.run(async () => { await api.adminSaveSubscription(h.hotel_id, patchOf(d!)); toast("Saved"); await load(); });
   const startPay = (h: PlatformHotel) => {
     if (payFor === h.hotel_id) { setPayFor(null); return; }
-    setPayFor(h.hotel_id); setPay({ amount: h.monthly == null ? "" : String(h.monthly), months: "12", paid_on: todayIn(), note: "" }); act.setError("");
+    setOpen(null); setPayFor(h.hotel_id); setPay({ amount: h.monthly == null ? "" : String(h.monthly), months: "12", paid_on: todayIn(), note: "" }); act.setError("");
   };
   const recordPay = (h: PlatformHotel) => act.run(async () => {
     const amount = Number(pay.amount);
@@ -228,7 +228,7 @@ export function PlatformPage({ api }: { api: DataApi }) {
                     <div className="field"><label className="f" htmlFor={"pp-on-" + h.hotel_id}>Received on</label><input id={"pp-on-" + h.hotel_id} type="date" value={pay.paid_on} onChange={(e) => setPay({ ...pay, paid_on: e.target.value })} /></div>
                     <div className="field"><label className="f" htmlFor={"pp-note-" + h.hotel_id}>Note (optional)</label><input id={"pp-note-" + h.hotel_id} value={pay.note} onChange={(e) => setPay({ ...pay, note: e.target.value })} placeholder="UPI, bank transfer, cheque no." /></div>
                   </div>
-                  <p className="sm mute" style={{ marginBottom: 12 }}>The paid-until date moves forward by that time (from the end of the current period, or from today if it has already passed), and any reminder disappears.</p>
+                  <p className="sm mute" style={{ marginBottom: 12 }}>The paid-until date moves forward by that time, from its current end or from today if it has passed. A message you wrote for them is cleared.</p>
                   {act.error && <div className="banner" role="alert">{act.error}</div>}
                   <button className="btn" disabled={act.busy} onClick={() => recordPay(h)}>Record payment</button>
                 </div>
@@ -237,14 +237,9 @@ export function PlatformPage({ api }: { api: DataApi }) {
                 <div style={{ maxWidth: 640, marginTop: 12 }}>
                   <div className="row">
                     <div className="field"><label className="f" htmlFor={"pl-until-" + h.hotel_id}>Paid until (last covered day)</label><input id={"pl-until-" + h.hotel_id} type="date" value={d.valid_until} onChange={(e) => setD({ ...d, valid_until: e.target.value })} /></div>
-                    <div className="field"><label className="f" htmlFor={"pl-mon-" + h.hotel_id}>Yearly amount (₹, a note for you)</label><input id={"pl-mon-" + h.hotel_id} inputMode="decimal" value={d.monthly} onChange={(e) => setD({ ...d, monthly: e.target.value })} /></div>
+                    <div className="field"><label className="f" htmlFor={"pl-grace-" + h.hotel_id}>Extra days before it stops</label><input id={"pl-grace-" + h.hotel_id} inputMode="numeric" value={d.grace_days} onChange={(e) => setD({ ...d, grace_days: e.target.value })} /></div>
                   </div>
-                  <div className="row">
-                    <div className="field"><label className="f" htmlFor={"pl-warn-" + h.hotel_id}>Start reminding (days before)</label><input id={"pl-warn-" + h.hotel_id} inputMode="numeric" value={d.warn_days} onChange={(e) => setD({ ...d, warn_days: e.target.value })} /></div>
-                    <div className="field"><label className="f" htmlFor={"pl-grace-" + h.hotel_id}>Put on hold (days after due date)</label><input id={"pl-grace-" + h.hotel_id} inputMode="numeric" value={d.grace_days} onChange={(e) => setD({ ...d, grace_days: e.target.value })} /></div>
-                  </div>
-                  <div className="field"><label className="f" htmlFor={"pl-plan-" + h.hotel_id}>Plan name (a note for you)</label><input id={"pl-plan-" + h.hotel_id} value={d.plan_code} onChange={(e) => setD({ ...d, plan_code: e.target.value })} /></div>
-                  <div className="field"><label className="f" htmlFor={"pl-msg-" + h.hotel_id}>Message on their screen (optional, shown in addition to the automatic reminder)</label><input id={"pl-msg-" + h.hotel_id} value={d.message} onChange={(e) => setD({ ...d, message: e.target.value })} placeholder="For example: Payment of ₹4,999 is due on 10 Jan. UPI to ..." /></div>
+                  <div className="field"><label className="f" htmlFor={"pl-msg-" + h.hotel_id}>Message on their screen (optional)</label><input id={"pl-msg-" + h.hotel_id} value={d.message} onChange={(e) => setD({ ...d, message: e.target.value })} placeholder="For example: Your account is on hold. Please call ..." /></div>
                   {act.error && <div className="banner" role="alert">{act.error}</div>}
                   <button className="btn" disabled={act.busy} onClick={() => save(h)}>Save</button>
                   {h.owner_user_id && (
