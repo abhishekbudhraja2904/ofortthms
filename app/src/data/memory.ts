@@ -7,6 +7,7 @@ import type {
   ReservationSource, ReservationStatus, RoomType, HkTask, HkStaff, HkStatus, CreditNote, NewCreditNote, InvoiceListRow, NewRooms, DayClose, NewDayClose, ExportData,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
  StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
+  ApprovalRow, CashExpected, CashHandover, OwnerToday, OwnerFlag,
 } from "../domain/types.ts";
 import { roomNumber } from "../domain/setup.ts";
 import { buildReport, istDay } from "../domain/report.ts";
@@ -692,6 +693,40 @@ export class MemoryDataApi implements DataApi {
     this.hotel = { ...this.hotel!, name: r.name, city: r.city, address: r.address, phone: r.phone, gstin: r.gstin, checkin_time: r.checkin_time, checkout_time: r.checkout_time };
   }
 
+  // ── owner protection (demo: one person, so nothing needs approval) ──
+  private handovers: CashHandover[] = [];
+  async setApprovalsRequired(on: boolean) { this.needHotel(); this.hotel = { ...this.hotel!, approvals_required: on }; }
+  async listApprovals(): Promise<ApprovalRow[]> { return []; }
+  async decideApproval(): Promise<"approved" | "rejected" | "failed"> { throw new DataError("NOT_FOUND", "request not found"); }
+  private cashSince(): string { return this.handovers.length ? this.handovers[0].at : "1970-01-01T00:00:00.000Z"; }
+  private cashTaken(since: string): number {
+    return this.r2(this.folios.flatMap((f) => f.payments).filter((p) => p.mode === "cash" && p.received_at > since)
+      .reduce((a, p) => a + (p.kind === "payment" ? p.amount : -p.amount), 0));
+  }
+  async cashExpected(): Promise<CashExpected> { const s = this.cashSince(); return { since: this.handovers.length ? s : null, expected: this.cashTaken(s) }; }
+  async recordCashHandover(counted: number, note?: string): Promise<CashHandover> {
+    if (!(counted >= 0)) throw new DataError("INVALID", "counted cash must be zero or more");
+    const since = this.cashSince(); const expected = this.cashTaken(since);
+    const h: CashHandover = { id: this.id("handover"), at: new Date().toISOString(), since, expected, counted, difference: this.r2(counted - expected), note: note?.trim() || null, name: "You" };
+    this.handovers.unshift(h); return h;
+  }
+  async listCashHandovers(): Promise<CashHandover[]> { return [...this.handovers]; }
+  async getOwnerToday(day?: Day): Promise<OwnerToday> {
+    const d = day ?? this.today(); const sums = { cash: 0, upi: 0, card: 0, other: 0, refunds: 0 };
+    for (const p of this.folios.flatMap((f) => f.payments)) {
+      if (istDay(p.received_at) !== d) continue;
+      const v = p.kind === "payment" ? p.amount : -p.amount; sums[p.mode as "cash" | "upi" | "card" | "other"] += v;
+      if (p.kind === "refund") sums.refunds += p.amount;
+    }
+    const flags: OwnerFlag[] = [];
+    for (const f of this.folios) {
+      for (const c of f.charges) if (c.voided) flags.push({ kind: "void", at: (c as any).created_at ?? new Date().toISOString(), amount: c.amount, text: `Charge voided: ${c.description} (${c.void_reason ?? "no reason"})`, who: null });
+      for (const p of f.payments) if (p.kind === "refund") flags.push({ kind: "refund", at: p.received_at, amount: p.amount, text: `Refund given by ${p.mode}`, who: null });
+    }
+    for (const h of this.handovers) if (h.difference !== 0) flags.push({ kind: "cash_difference", at: h.at, amount: h.difference, text: `Cash handover ${h.difference < 0 ? "short" : "over"} (expected ${h.expected}, counted ${h.counted})`, who: "You" });
+    flags.sort((a, b) => b.at.localeCompare(a.at));
+    return { day: d, money: sums, pending_approvals: 0, flags };
+  }
   async setManagersSetLocks(allow: boolean) { this.needHotel(); this.hotel = { ...this.hotel!, managers_set_locks: allow }; }
 
   async removeStaff(userId: string) {

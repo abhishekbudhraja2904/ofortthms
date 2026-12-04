@@ -56,6 +56,7 @@ export function HotelStaffPage({ api, canEdit, onHotelChanged }: { api: DataApi;
     await api.removeStaff(m.user_id); toast(`${m.name} removed`); setEditing(null); setResetFor(null); await load();
   });
   const setLocks = (allow: boolean) => hot.run(async () => { await api.setManagersSetLocks(allow); toast(allow ? "Managers can now enter lock numbers" : "Only you can enter lock numbers"); await load(); onHotelChanged(); });
+  const setApprovals = (on: boolean) => hot.run(async () => { await api.setApprovalsRequired(on); toast(on ? "Staff now need your approval" : "Approvals are off"); await load(); onHotelChanged(); });
   const toggle = (m: StaffMember) => row.run(async () => {
     if (m.active && !window.confirm(`Switch off ${m.name}? They will not be able to use the system until you switch them back on.`)) return;
     await api.updateStaff(m.user_id, { name: m.name, role: m.role, active: !m.active }); toast(m.active ? "Switched off" : "Switched on"); await load();
@@ -89,6 +90,12 @@ export function HotelStaffPage({ api, canEdit, onHotelChanged }: { api: DataApi;
           <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 16 }}>
             <input type="checkbox" style={{ width: "auto" }} disabled={hot.busy || offline} checked={!!hotel.managers_set_locks} onChange={(e) => setLocks(e.target.checked)} />
             Let managers enter lock numbers (you can always; nobody else can)
+          </label>
+        )}
+        {canEdit && hotel && (
+          <label style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 12 }}>
+            <input type="checkbox" style={{ width: "auto", marginTop: 4 }} disabled={hot.busy || offline} checked={hotel.approvals_required !== false} onChange={(e) => setApprovals(e.target.checked)} />
+            <span>Staff need my approval to void a charge, give a refund or issue a credit note (you can always do these yourself). Requests appear on your Today page and under Approvals.</span>
           </label>
         )}
       </div>

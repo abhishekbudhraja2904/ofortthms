@@ -16,6 +16,7 @@ import type {
   ReservationFilter, ReservationRow, RoomType, StayInfo, DayClose, ExportData, NewDayClose,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
   StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
+  ApprovalRow, CashExpected, CashHandover, OwnerToday, OwnerFlag,
 } from "../domain/types.ts";
 import { DataError, isNetworkError } from "./api.ts";
 import type { DataApi } from "./api.ts";
@@ -507,8 +508,8 @@ export class OfflineApi implements DataApi, OfflineControl {
   recordCard(card: NewCard): Promise<string> { return this.write("recordCard", [card]); }
   voidCard(cardRowId: string, reason: string): Promise<void> { return this.needsInternet("voidCard", "Closing the record of an erased card", [cardRowId, reason]); }
   addCharge(input: NewCharge): Promise<string> { return this.write("addCharge", [input]); }
-  voidCharge(chargeId: string, reason: string): Promise<void> { return this.write("voidCharge", [chargeId, reason]); }
-  recordPayment(input: NewPayment): Promise<string> { return this.write("recordPayment", [input]); }
+  voidCharge(chargeId: string, reason: string): Promise<void> { return this.needsInternet("voidCharge", "Voiding a charge", [chargeId, reason]); }
+  recordPayment(input: NewPayment): Promise<string> { return input.kind === "refund" ? this.needsInternet("recordPayment", "Giving a refund", [input]) : this.write("recordPayment", [input]); }
   issueInvoice(folioId: string, opts?: { series?: string; customerGstin?: string }): Promise<string> { return this.write("issueInvoice", [folioId, opts]); }
   checkOut(stayId: string): Promise<void> { return this.write("checkOut", [stayId]); }
   changeCheckout(stayId: string, newCheckOut: Day): Promise<void> { return this.write("changeCheckout", [stayId, newCheckOut]); }
@@ -540,6 +541,13 @@ export class OfflineApi implements DataApi, OfflineControl {
   getIdSettings(): Promise<IdSettings> { return this.needsInternet("getIdSettings", "ID settings", []); }
   getMyRole(): Promise<StaffRole | null> { return this.read("getMyRole", []); }
   updateHotel(patch: HotelPatch): Promise<void> { return this.needsInternet("updateHotel", "Changing the hotel details", [patch]); }
+  setApprovalsRequired(on: boolean): Promise<void> { return this.needsInternet("setApprovalsRequired", "Changing the approval rule", [on]); }
+  listApprovals(): Promise<ApprovalRow[]> { return this.needsInternet("listApprovals", "Approval requests", []); }
+  decideApproval(id: string, approve: boolean, note?: string): Promise<"approved" | "rejected" | "failed"> { return this.needsInternet("decideApproval", "Deciding a request", [id, approve, note]); }
+  cashExpected(): Promise<CashExpected> { return this.needsInternet("cashExpected", "The cash count", []); }
+  recordCashHandover(counted: number, note?: string): Promise<CashHandover> { return this.needsInternet("recordCashHandover", "Recording a cash handover", [counted, note]); }
+  listCashHandovers(days?: number): Promise<CashHandover[]> { return this.needsInternet("listCashHandovers", "Cash handovers", [days]); }
+  getOwnerToday(day?: Day): Promise<OwnerToday> { return this.needsInternet("getOwnerToday", "The owner's page", [day]); }
   setManagersSetLocks(allow: boolean): Promise<void> { return this.needsInternet("setManagersSetLocks", "Changing who may enter lock numbers", [allow]); }
   removeStaff(userId: string): Promise<void> { return this.needsInternet("removeStaff", "Removing staff", [userId]); }
   listStaff(): Promise<StaffMember[]> { return this.needsInternet("listStaff", "The staff list", []); }

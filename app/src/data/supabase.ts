@@ -8,7 +8,7 @@ import { addDays, todayIn } from "../domain/availability.ts";
 import { buildReport, istDay } from "../domain/report.ts";
 import type { ReportData } from "../domain/report.ts";
 import type {
-  BoardRoom, CardRow, CheckInInput, ChargeRow, Day, FolioInfo, FreeRoom, InvoiceRow, NewCard, NewCharge, NewPayment, PaymentRow, StayInfo, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, HkTask, HkStaff, CreditNote, NewCreditNote, InvoiceListRow, NewRooms, DayClose, ExportData, NewDayClose,
+  ApprovalRow, CashExpected, CashHandover, BoardRoom, CardRow, CheckInInput, ChargeRow, Day, FolioInfo, FreeRoom, InvoiceRow, NewCard, NewCharge, NewPayment, PaymentRow, StayInfo, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, HkTask, HkStaff, CreditNote, NewCreditNote, InvoiceListRow, NewRooms, DayClose, ExportData, NewDayClose,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
  StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
 } from "../domain/types.ts";
@@ -37,6 +37,8 @@ function fail(error: any): never {
   }
   if (/id_type is required|id_number is required/i.test(msg)) throw new DataError("INVALID", msg);
   if (/only the owner/i.test(msg)) throw new DataError("NOT_ALLOWED", msg);
+  if (/NEEDS_APPROVAL/.test(msg)) throw new DataError("APPROVAL_SENT", "This needs the owner's approval.");
+  if (/already decided|request not found|read-only/i.test(msg)) throw new DataError("INVALID", msg);
   if (/platform owner only/i.test(msg)) throw new DataError("NOT_ALLOWED", "Only the platform owner can do that.");
   if (/zero or more|months must be/i.test(msg)) throw new DataError("INVALID", msg);
   if (/unknown status|hotel not found/i.test(msg)) throw new DataError("INVALID", msg);
@@ -60,6 +62,7 @@ async function run<T>(q: PromiseLike<{ data: T; error: any }>): Promise<T> {
   return res.data;
 }
 
+const rupees = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 const num = (v: any) => (v === null || v === undefined ? 0 : Number(v));
 
 /**
@@ -75,12 +78,17 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     const rows = await run<any[]>(sb.from("hotel_members").select("hotel_id,role").eq("user_id", uid).limit(1));
     return rows.length ? { hotel_id: rows[0].hotel_id, role: rows[0].role } : null;
   }
+  /** A person who may not do this on their own: send it to the owner, then tell them so. */
+  async function askOwner(kind: string, payload: unknown, summary: string): Promise<never> {
+    await run(sb.rpc("request_approval", { p_kind: kind, p_payload: payload, p_summary: summary }));
+    throw new DataError("APPROVAL_SENT", "Sent to the owner for approval. It will be carried out when he approves it.");
+  }
   return {
     async getHotel(): Promise<Hotel | null> {
       const m = await mine();
       if (!m) return null;
-      const h = await run<any>(sb.from("hotels").select("id,name,city,address,phone,gstin,managers_set_locks,checkin_time,checkout_time").eq("id", m.hotel_id).single());
-      return { id: h.id, name: h.name, city: h.city, address: h.address ?? null, phone: h.phone ?? null, gstin: h.gstin ?? null, managers_set_locks: !!h.managers_set_locks,
+      const h = await run<any>(sb.from("hotels").select("id,name,city,address,phone,gstin,managers_set_locks,approvals_required,checkin_time,checkout_time").eq("id", m.hotel_id).single());
+      return { id: h.id, name: h.name, city: h.city, address: h.address ?? null, phone: h.phone ?? null, gstin: h.gstin ?? null, managers_set_locks: !!h.managers_set_locks, approvals_required: h.approvals_required !== false,
         checkin_time: String(h.checkin_time).slice(0, 5), checkout_time: String(h.checkout_time).slice(0, 5) };
     },
     async getMyRole() { return (await mine())?.role ?? null; },
@@ -328,11 +336,21 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     },
 
     async voidCharge(chargeId, reason) {
-      await run(sb.rpc("void_charge", { p_charge: chargeId, p_reason: reason }));
+      try { await run(sb.rpc("void_charge", { p_charge: chargeId, p_reason: reason })); }
+      catch (e) {
+        if (!(e instanceof DataError && e.code === "APPROVAL_SENT")) throw e;
+        const c = await run<any>(sb.from("folio_charges").select("description,amount").eq("id", chargeId).single());
+        await askOwner("void_charge", { charge_id: chargeId, reason }, `Void charge: ${c.description}, ${rupees(num(c.amount))} before tax. Reason: ${reason}`);
+      }
     },
 
     async recordPayment(input: NewPayment) {
-      return run<string>(sb.rpc("record_payment", { p: input }));
+      try { return await run<string>(sb.rpc("record_payment", { p: input })); }
+      catch (e) {
+        if (!(e instanceof DataError && e.code === "APPROVAL_SENT")) throw e;
+        await askOwner("refund", input, `Refund ${rupees(input.amount)} by ${input.mode}${input.reference ? " (" + input.reference + ")" : ""}`);
+        throw e;
+      }
     },
 
     async issueInvoice(folioId, opts) {
@@ -377,7 +395,39 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
         lines: r.lines ?? [], taxable: Number(r.taxable), cgst: Number(r.cgst), sgst: Number(r.sgst), total: Number(r.total) }));
     },
     async issueCreditNote(input: NewCreditNote): Promise<string> {
-      return await run<string>(sb.rpc("issue_credit_note", { p: input }));
+      try { return await run<string>(sb.rpc("issue_credit_note", { p: input })); }
+      catch (e) {
+        if (!(e instanceof DataError && e.code === "APPROVAL_SENT")) throw e;
+        await askOwner("credit_note", input, `Credit note. Reason: ${input.reason}`);
+        throw e;
+      }
+    },
+    async setApprovalsRequired(on) {
+      const m = await mine();
+      if (!m || m.role !== "owner") throw new DataError("NOT_ALLOWED", "Only the owner can change this.");
+      await run(sb.from("hotels").update({ approvals_required: on }).eq("id", m.hotel_id));
+    },
+    async listApprovals(): Promise<ApprovalRow[]> { return await run<ApprovalRow[]>(sb.rpc("list_approvals")); },
+    async decideApproval(id, approve, note) {
+      return await run<"approved" | "rejected" | "failed">(sb.rpc("decide_approval", { p_id: id, p_approve: approve, p_note: note ?? null }));
+    },
+    async cashExpected(): Promise<CashExpected> {
+      const r = await run<any>(sb.rpc("cash_expected"));
+      return { since: r.since ?? null, expected: num(r.expected) };
+    },
+    async recordCashHandover(counted, note) {
+      const r = await run<any>(sb.rpc("record_cash_handover", { p_counted: counted, p_note: note ?? null }));
+      return { id: r.id, at: r.at, since: r.since, expected: num(r.expected), counted: num(r.counted), difference: num(r.difference), note: note ?? null };
+    },
+    async listCashHandovers(days = 14): Promise<CashHandover[]> {
+      const rows = await run<any[]>(sb.rpc("list_cash_handovers", { p_days: days }));
+      return rows.map((r) => ({ ...r, expected: num(r.expected), counted: num(r.counted), difference: num(r.difference) }));
+    },
+    async getOwnerToday(day) {
+      const r = await run<any>(sb.rpc("owner_today", { p_day: day ?? null }));
+      const m = r.money ?? {};
+      return { day: r.day, pending_approvals: Number(r.pending_approvals ?? 0), flags: (r.flags ?? []).map((f: any) => ({ ...f, amount: num(f.amount) })),
+        money: { cash: num(m.cash), upi: num(m.upi), card: num(m.card), other: num(m.other), refunds: num(m.refunds) } };
     },
     async listHousekeepers(): Promise<HkStaff[]> {
       const rows = await run<any[]>(sb.from("hotel_members").select("user_id,display_name,role,active"));

@@ -21,12 +21,14 @@ import type { OfflineControl } from "../data/offline.ts";
 import { Wizard } from "./Wizard.tsx";
 import { CardDeskPage } from "./CardDesk.tsx";
 import { HelpPage } from "./Help.tsx";
+import { TodayPage, ApprovalsPage, CashHandoverPage } from "./Owner.tsx";
 import { MAKER } from "../branding.ts";
 
-type Page = "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "platform";
+type Page = "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "approvals" | "cashhand" | "platform";
 
 const NAV: { group: string; items: { page: Page; label: string; icon: string }[] }[] = [
   { group: "Daily", items: [
+    { page: "today", label: "Today", icon: "M12 3v3 M12 18v3 M3 12h3 M18 12h3 M5.6 5.6l2.1 2.1 M16.3 16.3l2.1 2.1 M5.6 18.4l2.1-2.1 M16.3 7.7l2.1-2.1 M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z" },
     { page: "desk", label: "Front desk", icon: "M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z" },
     { page: "reservations", label: "Reservations", icon: "M3 5h18v16H3z M3 10h18 M8 3v4 M16 3v4" },
     { page: "keys", label: "Check-in and keys", icon: "M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8z m0 0L15.5 7.5m0 0l3 3L22 7l-3-3" },
@@ -37,6 +39,8 @@ const NAV: { group: string; items: { page: Page; label: string; icon: string }[]
   { group: "Money", items: [
     { page: "billing", label: "Billing", icon: "M2 5h20v14H2z M2 10h20" },
     { page: "invoices", label: "Invoices", icon: "M14 2H6v20h12V8z M14 2v6h6 M9 13h6 M9 17h6" },
+    { page: "cashhand", label: "Cash handover", icon: "M12 1v22 M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" },
+    { page: "approvals", label: "Approvals", icon: "M9 12l2 2 4-4 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" },
     { page: "dayclose", label: "Day close", icon: "M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z" },
     { page: "reports", label: "Reports", icon: "M4 20V10 M10 20V4 M16 20v-8 M22 20H2" },
   ] },
@@ -58,7 +62,7 @@ const ROLE_PAGES: Record<StaffRole, Page[] | "all"> = {
   housekeeping: ["housekeeping"],
   accountant: ["billing", "invoices", "dayclose", "reports"],
 };
-const canSee = (role: StaffRole | null, page: Page) => { if (page === "platform" || page === "help") return true; if (!role) return true; const p = ROLE_PAGES[role]; return p === "all" || p.includes(page); };
+const canSee = (role: StaffRole | null, page: Page) => { if (page === "platform" || page === "help") return true; if (page === "today") return !role || role === "owner"; if (page === "cashhand") return !role || role !== "housekeeping"; if (page === "approvals") return !role || role !== "housekeeping"; if (!role) return true; const p = ROLE_PAGES[role]; return p === "all" || p.includes(page); };
 
 /** Tells a hotel about its subscription. Owner, manager and accountant see the reminder; everyone sees that it is on hold. */
 function SubscriptionBanner({ sub, role }: { sub: SubscriptionInfo | null; role: StaffRole | null }) {
@@ -116,7 +120,9 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
   const [pwOpen, setPwOpen] = useState(false);
   const [mustChange, setMustChange] = useState(false);
   const [admin, setAdmin] = useState<boolean | undefined>(undefined);
-  const [page, setPage] = useState<Page>("desk");
+  const [page, setPage] = useState<Page>(() => { try { return localStorage.getItem("ofortt.role") === "owner" ? "today" : "desk"; } catch { return "desk"; } });
+  const [approvalTick, setApprovalTick] = useState(0);
+  const [pendingCount, setPendingCount] = useState(0);
   const [resArg, setResArg] = useState<string | undefined>();
   const [error, setError] = useState("");
   const net = useOfflineStatus(offline);
@@ -141,6 +147,14 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
     Promise.all([api.mustChangePassword(), api.getMyRole()]).then(([m, r]) => setMustChange(m && (r === null || r === "owner"))).catch(() => { /* offline: ask again next time */ });
     api.isPlatformAdmin().then(setAdmin).catch(() => setAdmin(false));
   }, [api]);
+  // The owner's menu shows how many requests are waiting.
+  useEffect(() => {
+    if (role !== "owner") { setPendingCount(0); return; }
+    let dead = false;
+    const check = () => api.listApprovals().then((r) => { if (!dead) setPendingCount(r.filter((x) => x.status === "pending").length); }).catch(() => { /* offline: keep the last count */ });
+    check(); const t = setInterval(check, 60000);
+    return () => { dead = true; clearInterval(t); };
+  }, [api, role, approvalTick]);
   // A person whose job cannot see the current page lands on their first allowed page.
   useEffect(() => {
     if (role && !canSee(role, page)) { const first = NAV.flatMap((g) => g.items).find((i) => canSee(role, i.page)); if (first) setPage(first.page); }
@@ -182,7 +196,7 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
                 <div className="grp">{g.group}</div>
                 {g.items.map((it) => (
                   <button key={it.page} className={page === it.page ? "on" : ""} onClick={() => (it.page === "reservations" ? goRes() : setPage(it.page))}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d={it.icon} /></svg>{it.label}
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d={it.icon} /></svg>{it.label}{it.page === "approvals" && pendingCount > 0 && <span className="navbadge">{pendingCount}</span>}
                   </button>
                 ))}
               </React.Fragment>
@@ -214,6 +228,9 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
           {page === "platform" && <PlatformPage api={api} />}
           {page === "guests" && <GuestsPage api={api} />}
           {page === "help" && <HelpPage />}
+          {page === "today" && <TodayPage api={api} hotelName={hotel?.name ?? ""} goApprovals={() => setPage("approvals")} />}
+          {page === "approvals" && <ApprovalsPage api={api} role={role} onChanged={() => setApprovalTick((n) => n + 1)} />}
+          {page === "cashhand" && <CashHandoverPage api={api} role={role} />}
           {page === "hotelstaff" && <HotelStaffPage api={api} canEdit={role === "owner" || role === null} onHotelChanged={loadHotel} />}
           {page === "keys" && <KeysPage api={api} lock={lock} staff={staff} />}
           {page === "reservations" && <Reservations key={resArg ?? "all"} api={api} initial={resArg} />}

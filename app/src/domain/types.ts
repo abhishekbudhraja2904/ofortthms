@@ -13,6 +13,8 @@ export interface Hotel {
   gstin?: string | null;
   /** The owner may let managers enter lock numbers. */
   managers_set_locks?: boolean;
+  /** When true, only the owner can void a charge, refund or issue a credit note; others must ask. */
+  approvals_required?: boolean;
   checkin_time: string; // "14:00"
   checkout_time: string;
 }
@@ -414,4 +416,23 @@ export interface NewSubPayment { amount: number; months: number; paid_on?: Day |
 export interface SubPaymentSummary {
   total: number; fy_label: string; fy_total: number; month_total: number; payments: number; paying_hotels: number;
   recent: Array<{ id: string; hotel: string; amount: number; months: number; paid_on: Day; note: string | null }>;
+}
+
+// ───── Owner protection ─────
+export type ApprovalKind = "void_charge" | "refund" | "credit_note";
+export type ApprovalStatus = "pending" | "approved" | "rejected" | "failed";
+export interface ApprovalRow {
+  id: string; kind: ApprovalKind; summary: string; status: ApprovalStatus;
+  requested_at: string; decided_at: string | null; decision_note: string | null; result: string | null;
+  requested_by_name: string | null;
+}
+export interface CashExpected { since: string | null; expected: number }
+export interface CashHandover { id: string; at: string; since: string; expected: number; counted: number; difference: number; note: string | null; name?: string | null }
+export type FlagKind = "void" | "refund" | "credit_note" | "cash_difference" | "below_rate";
+export interface OwnerFlag { kind: FlagKind; at: string; amount: number; text: string; who: string | null }
+export interface OwnerToday {
+  day: Day;
+  money: { cash: number; upi: number; card: number; other: number; refunds: number };
+  pending_approvals: number;
+  flags: OwnerFlag[];
 }

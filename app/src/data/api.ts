@@ -3,12 +3,12 @@
 //   SupabaseDataApi (supabase.ts) the real thing, a thin layer over the functions in supabase/migrations
 import type { ReportData } from "../domain/report.ts";
 import type {
-  BoardRoom, CheckInInput, Day, DayClose, ExportData, FolioInfo, NewDayClose, FreeRoom, NewCharge, NewPayment, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, NewCard, StayInfo, HkTask, HkStaff, NewRooms, CreditNote, NewCreditNote, InvoiceListRow,
+  BoardRoom, ApprovalRow, CashExpected, CashHandover, OwnerToday, CheckInInput, Day, DayClose, ExportData, FolioInfo, NewDayClose, FreeRoom, NewCharge, NewPayment, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, NewCard, StayInfo, HkTask, HkStaff, NewRooms, CreditNote, NewCreditNote, InvoiceListRow,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
  StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
 } from "../domain/types.ts";
 
-export type DataErrorCode = "ROOM_TAKEN" | "INVALID" | "NOT_ALLOWED" | "NOT_FOUND" | "OFFLINE" | "UNKNOWN";
+export type DataErrorCode = "ROOM_TAKEN" | "INVALID" | "NOT_ALLOWED" | "NOT_FOUND" | "OFFLINE" | "UNKNOWN" | "APPROVAL_SENT";
 
 export class DataError extends Error {
   code: DataErrorCode;
@@ -142,6 +142,17 @@ export interface DataApi {
   updateHotel(patch: HotelPatch): Promise<void>;
   /** Owner only. Lets managers enter lock numbers (the owner always can; nobody else can). */
   setManagersSetLocks(allow: boolean): Promise<void>;
+  /** Owner only: when on, voids, refunds and credit notes by anyone else go to the owner for approval. */
+  setApprovalsRequired(on: boolean): Promise<void>;
+  /** Owner: everything waiting plus the last 30 days of decisions. Others: their own requests. */
+  listApprovals(): Promise<ApprovalRow[]>;
+  decideApproval(id: string, approve: boolean, note?: string): Promise<"approved" | "rejected" | "failed">;
+  /** Cash this person has taken since their last handover. */
+  cashExpected(): Promise<CashExpected>;
+  recordCashHandover(counted: number, note?: string): Promise<CashHandover>;
+  listCashHandovers(days?: number): Promise<CashHandover[]>;
+  /** Owner only: money collected on a day and what to look at over the past week. */
+  getOwnerToday(day?: Day): Promise<OwnerToday>;
   listStaff(): Promise<StaffMember[]>;
   /** Owner only. Takes the person out of the hotel (their login stays but sees nothing). */
   removeStaff(userId: string): Promise<void>;
