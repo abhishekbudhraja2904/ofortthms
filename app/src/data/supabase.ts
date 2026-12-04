@@ -132,7 +132,7 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     },
     async getSubscription() {
       const r = await run<any>(sb.rpc("my_subscription"));
-      return r ? { state: r.state, days_left: r.days_left ?? null, valid_until: r.valid_until ?? null, message: r.message ?? null, grace_days: Number(r.grace_days ?? 14), stopped: !!r.stopped, trial: !!r.trial } : null;
+      return r ? { state: r.state, days_left: r.days_left ?? null, valid_until: r.valid_until ?? null, message: r.message ?? null, grace_days: Number(r.grace_days ?? 14), stopped: !!r.stopped } : null;
     },
     async isPlatformAdmin() { return !!(await run<boolean>(sb.rpc("am_platform_admin"))); },
     async adminListHotels() {

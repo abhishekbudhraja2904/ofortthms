@@ -74,18 +74,13 @@ const canSee = (role: StaffRole | null, page: Page) => { if (page === "platform"
 /** Tells a hotel about its subscription. Owner, manager and accountant see the reminder; everyone sees that it is on hold. */
 function SubscriptionBanner({ sub, role }: { sub: SubscriptionInfo | null; role: StaffRole | null }) {
   const boss = role === null || role === "owner" || role === "manager" || role === "accountant";
-  if (sub && sub.trial && sub.state !== "read_only" && boss && sub.days_left != null && sub.days_left >= 0)
-    return <div className="banner" role="status">Free trial: {sub.days_left} {sub.days_left === 1 ? "day" : "days"} left{sub.valid_until ? ` (until ${sub.valid_until})` : ""}. After that, new keys and bookings stop unless the subscription is paid.{sub.message ? <> {sub.message}</> : null}</div>;
   if (!sub || sub.state === "ok") return null;
   const note = sub.message ? <> {sub.message}</> : null;
   if (sub.state === "read_only")
     return <div className="banner bad" role="alert">This hotel's subscription is on hold. You can look at everything, but new bookings, check-ins, keys and bills are switched off until the payment is received.{note}</div>;
-  if (!boss) return null;
-  const left = sub.days_left ?? 0;
-  const when = sub.state === "due_soon"
-    ? (left === 0 ? "The subscription is due today." : `The subscription is due in ${left} ${left === 1 ? "day" : "days"}.`)
-    : `The subscription is ${-left} ${-left === 1 ? "day" : "days"} overdue. If it is not paid, the system will be put on hold ${Math.max(0, sub.grace_days + left)} ${Math.max(0, sub.grace_days + left) === 1 ? "day" : "days"} from now.`;
-  return <div className="banner" role="status">{when}{note}</div>;
+  // Before the hold the hotel is told nothing, unless you wrote a note for it in the platform page.
+  if (!boss || !sub.message) return null;
+  return <div className="banner" role="status">{sub.message}</div>;
 }
 
 /** The signed-in person changes their own password. */

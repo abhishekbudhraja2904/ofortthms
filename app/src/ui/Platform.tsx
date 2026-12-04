@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { PlatformHotel, SubPaymentSummary, SubscriptionState } from "../domain/types.ts";
-import { addDays, todayIn } from "../domain/availability.ts";
+import { todayIn } from "../domain/availability.ts";
 import { PasswordInput, useAction, useToast, fmtDay } from "./kit.tsx";
 import { money } from "./Billing.tsx";
 
@@ -97,11 +97,6 @@ export function PlatformPage({ api }: { api: DataApi }) {
   const stop = (h: PlatformHotel) => act.run(async () => {
     if (!window.confirm(`Put ${h.name} on hold now? They can still look at everything, but new bookings, check-ins, keys and bills are switched off until you switch them back on.`)) return;
     await api.adminSaveSubscription(h.hotel_id, { status: "suspended" }); toast("On hold"); await load();
-  });
-  const startTrial = (h: PlatformHotel) => act.run(async () => {
-    const to = addDays(todayIn(), 45);
-    await api.adminSaveSubscription(h.hotel_id, { status: "trial", valid_until: to, warn_days: 30 });
-    toast(`45-day trial started, until ${fmtDay(to)}`); await load();
   });
   const resume = (h: PlatformHotel) => act.run(async () => { await api.adminSaveSubscription(h.hotel_id, { status: "active" }); toast("Switched on"); await load(); });
 
@@ -207,12 +202,11 @@ export function PlatformPage({ api }: { api: DataApi }) {
                   <b>{h.name}</b> <span className="chip st-inhouse" style={{ marginLeft: 6 }}>{h.rooms} rooms</span> <span className={"chip " + w.cls} style={{ marginLeft: 6 }}>{w.label}</span>
                   <div className="sm mute">
                     {[h.city, h.owner_name && `Owner ${h.owner_name}`, h.owner_email].filter(Boolean).join(" · ") || "No owner yet"}
-                    {" · "}{h.status === "suspended" || h.status === "cancelled" ? "On hold" : h.valid_until ? `${h.status === "trial" ? "Trial until" : "Paid until"} ${fmtDay(h.valid_until)}${h.days_left != null ? (h.days_left >= 0 ? ` (${h.days_left} days left)` : ` (${-h.days_left} days late)`) : ""}` : "No due date set"}
+                    {" · "}{h.status === "suspended" || h.status === "cancelled" ? "On hold" : h.valid_until ? `Paid until ${fmtDay(h.valid_until)}${h.days_left != null ? (h.days_left >= 0 ? ` (${h.days_left} days left)` : ` (${-h.days_left} days late)`) : ""}` : "No due date set"}
                     {h.monthly != null ? ` · ₹${h.monthly.toLocaleString("en-IN")} a year` : ""}
                   </div>
                 </div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  {!h.valid_until && <button className="btn sm" disabled={act.busy} onClick={() => startTrial(h)}>Start 45-day trial</button>}
                   <button className="btn sm" disabled={act.busy} onClick={() => startPay(h)}>{payFor === h.hotel_id ? "Cancel" : "Record payment"}</button>
                   <button className="btn sm sec" onClick={() => edit(h)}>{open === h.hotel_id ? "Close" : "Details"}</button>
                   {h.status === "suspended" || h.status === "cancelled"
@@ -234,7 +228,7 @@ export function PlatformPage({ api }: { api: DataApi }) {
                     <div className="field"><label className="f" htmlFor={"pp-on-" + h.hotel_id}>Received on</label><input id={"pp-on-" + h.hotel_id} type="date" value={pay.paid_on} onChange={(e) => setPay({ ...pay, paid_on: e.target.value })} /></div>
                     <div className="field"><label className="f" htmlFor={"pp-note-" + h.hotel_id}>Note (optional)</label><input id={"pp-note-" + h.hotel_id} value={pay.note} onChange={(e) => setPay({ ...pay, note: e.target.value })} placeholder="UPI, bank transfer, cheque no." /></div>
                   </div>
-                  <p className="sm mute" style={{ marginBottom: 12 }}>The paid-until date moves forward by that time (from the end of the current period, or from today if it has already passed), and any reminder disappears. If the hotel is on its trial, the paid time starts after the trial's last day.</p>
+                  <p className="sm mute" style={{ marginBottom: 12 }}>The paid-until date moves forward by that time (from the end of the current period, or from today if it has already passed), and any reminder disappears.</p>
                   {act.error && <div className="banner" role="alert">{act.error}</div>}
                   <button className="btn" disabled={act.busy} onClick={() => recordPay(h)}>Record payment</button>
                 </div>
