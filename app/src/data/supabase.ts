@@ -356,7 +356,7 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     },
 
     async issueInvoice(folioId, opts) {
-      const id = await run<string>(sb.rpc("issue_invoice", { p_folio: folioId, p_series: opts?.series ?? "A", p_customer_gstin: opts?.customerGstin || null }));
+      const id = await run<string>(sb.rpc("issue_invoice", { p_folio: folioId, p_series: opts?.series ?? "A", p_customer_gstin: opts?.customerGstin || null, p_customer_name: opts?.customerName?.trim() || null }));
       const inv = await run<any>(sb.from("invoices").select("invoice_no").eq("id", id).single());
       return inv.invoice_no as string;
     },

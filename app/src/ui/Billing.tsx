@@ -3,6 +3,8 @@ import React, { useCallback, useContext, useEffect, useRef, useState } from "rea
 import type { DataApi } from "../data/api.ts";
 import type { BoardRoom, ChargeCategory, CreditNote, FolioInfo, InvoiceRow, InvoiceListRow, PaymentMode } from "../domain/types.ts";
 import { todayIn } from "../domain/availability.ts";
+import { readPricing } from "../domain/pricing.ts";
+import type { Item } from "../domain/pricing.ts";
 import { HotelCtx, Modal, fmtDay, useAction, useIsOffline, useToast } from "./kit.tsx";
 
 export const money = (n: number) => "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
@@ -85,6 +87,11 @@ export function BillModal({ api, stayId, onClose, onChanged }: { api: DataApi; s
   const [mode, setMode] = useState<PaymentMode>("cash"); const [payAmt, setPayAmt] = useState(""); const [payRef, setPayRef] = useState("");
   const payKey = useRef(newRef());
   const [gstin, setGstin] = useState("");
+  const [companyId, setCompanyId] = useState("");
+  const hotelInfo = useContext(HotelCtx);
+  const catalog = readPricing(hotelInfo?.pricing);
+  const companies = catalog.companies ?? [];
+  const items = catalog.items ?? [];
   const [newOut, setNewOut] = useState("");
   const [voiding, setVoiding] = useState<string | null>(null); const [voidWhy, setVoidWhy] = useState("");
   const [notes, setNotes] = useState<CreditNote[]>([]);
@@ -124,6 +131,10 @@ export function BillModal({ api, stayId, onClose, onChanged }: { api: DataApi; s
     const ok = await act(async () => { await api.addCharge({ folio_id: f.folio_id, category: cat, description: desc, amount: Number(amt), gst_rate: rate === "" ? undefined : Number(rate), client_ref: chargeRef.current }); return true; });
     if (ok) { setDesc(""); setAmt(""); setRate(""); chargeRef.current = newRef(); }
   };
+  const quickAdd = async (it: Item) => {
+    await act(async () => { await api.addCharge({ folio_id: f.folio_id, category: it.category, description: it.name, amount: it.price, gst_rate: it.gst, client_ref: newRef() }); return true; });
+    toast(`${it.name} added`);
+  };
   const doVoid = async () => {
     const ok = await act(async () => { await api.voidCharge(voiding!, voidWhy); return true; });
     if (ok) { setVoiding(null); setVoidWhy(""); }
@@ -134,7 +145,7 @@ export function BillModal({ api, stayId, onClose, onChanged }: { api: DataApi; s
     if (ok) { setPayAmt(""); setPayRef(""); payKey.current = newRef(); toast(kind === "refund" ? "Refund recorded" : "Payment recorded"); }
   };
   const invoice = async () => {
-    const no = await act(() => api.issueInvoice(f.folio_id, { series: "A", customerGstin: gstin || undefined }));
+    const no = await act(() => api.issueInvoice(f.folio_id, { series: "A", customerGstin: gstin || undefined, customerName: companies.find((c) => c.id === companyId)?.name }));
     if (no) toast(offline ? `Provisional bill ${no}. The GST invoice is issued when the internet is back.` : "Invoice " + no);
   };
   const checkOut = async () => {
@@ -180,6 +191,13 @@ export function BillModal({ api, stayId, onClose, onChanged }: { api: DataApi; s
           </div>
         </div>)}
 
+      {open && items.length > 0 && (
+        <div style={{ marginBottom: 12 }}>
+          <span className="f">Tap to add</span>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
+            {items.map((it) => <button key={it.id} className="btn sm sec" disabled={busy} onClick={() => quickAdd(it)}>{it.name} · {money(it.price)}</button>)}
+          </div>
+        </div>)}
       {open && (
         <div className="row" style={{ alignItems: "flex-end", marginBottom: 14, flexWrap: "wrap" }}>
           <div className="field"><label className="f" htmlFor="chcat">Add a charge</label>
@@ -215,7 +233,10 @@ export function BillModal({ api, stayId, onClose, onChanged }: { api: DataApi; s
 
       {open && (
         <div className="row" style={{ alignItems: "flex-end", marginBottom: 14, flexWrap: "wrap" }}>
-          <div className="field"><label className="f" htmlFor="gstin">Guest's GSTIN (optional)</label><input id="gstin" maxLength={15} value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} /></div>
+          {companies.length > 0 && <div className="field"><label className="f" htmlFor="company">Bill to a company</label>
+            <select id="company" value={companyId} onChange={(e) => { setCompanyId(e.target.value); const c = companies.find((x) => x.id === e.target.value); if (c) setGstin(c.gstin); }}>
+              <option value="">The guest</option>{companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>}
+          <div className="field"><label className="f" htmlFor="gstin">{companyId ? "Company's GSTIN" : "Guest's GSTIN (optional)"}</label><input id="gstin" maxLength={15} value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} /></div>
           <div className="field"><button className="btn green" disabled={busy || f.balance > 0 || f.taxable === 0} onClick={invoice}>{offline ? "Print provisional bill" : "Issue GST invoice"}</button></div>
         </div>)}
       {open && f.balance > 0 && <p className="sm mute">Take the full balance before the invoice.</p>}

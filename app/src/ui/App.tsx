@@ -35,7 +35,7 @@ const TABS: Partial<Record<Page, { page: Page; label: string }[]>> = {
   guests: [{ page: "guests", label: "Guests" }, { page: "guestids", label: "Guest IDs" }],
   billing: [{ page: "billing", label: "Bills" }, { page: "invoices", label: "Invoices" }],
   dayclose: [{ page: "dayclose", label: "Day close" }, { page: "cashhand", label: "Cash handover" }, { page: "approvals", label: "Approvals" }],
-  rooms: [{ page: "rooms", label: "Rooms and floors" }, { page: "rates", label: "Rates" }, { page: "hotelstaff", label: "Hotel and staff" }],
+  rooms: [{ page: "rooms", label: "Rooms and floors" }, { page: "rates", label: "Rates and items" }, { page: "hotelstaff", label: "Hotel and staff" }],
 };
 const entryOf = (p: Page): Page => (Object.keys(TABS) as Page[]).find((k) => TABS[k]!.some((t) => t.page === p)) ?? p;
 

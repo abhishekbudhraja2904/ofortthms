@@ -1,7 +1,7 @@
 import React, { useContext, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { RoomType } from "../domain/types.ts";
-import type { Meal, Pricing, Rule } from "../domain/pricing.ts";
+import type { Company, Item, Meal, Pricing, Rule } from "../domain/pricing.ts";
 import { readPricing } from "../domain/pricing.ts";
 import { todayIn } from "../domain/availability.ts";
 import { HotelCtx, fmtDay, useAction, useIsOffline, useToast } from "./kit.tsx";
@@ -48,10 +48,23 @@ export function RatesPage({ api, canEdit, onChanged }: { api: DataApi; canEdit: 
     setMeal({ name: "", perNight: 0 });
   };
 
+  const [item, setItem] = useState<{ name: string; category: Item["category"]; price: number; gst: string }>({ name: "", category: "minibar", price: 0, gst: "" });
+  const [co, setCo] = useState<{ name: string; gstin: string }>({ name: "", gstin: "" });
+  const addItem = async () => {
+    if (!item.name.trim() || !(item.price > 0)) return setError("Enter the item name and its price.");
+    await save({ ...p, items: [...(p.items ?? []), { id: uid(), name: item.name.trim(), category: item.category, price: item.price, gst: item.gst === "" ? undefined : Number(item.gst) } as Item] }, "Item saved");
+    setItem({ ...item, name: "", price: 0, gst: "" });
+  };
+  const addCompany = async () => {
+    if (!co.name.trim()) return setError("Enter the company name.");
+    if (!/^[0-9A-Z]{15}$/.test(co.gstin)) return setError("A GSTIN has 15 letters and digits.");
+    await save({ ...p, companies: [...(p.companies ?? []), { id: uid(), name: co.name.trim(), gstin: co.gstin } as Company] }, "Company saved");
+    setCo({ name: "", gstin: "" });
+  };
   const dis = busy || offline || !canEdit;
   return (
     <>
-      <div className="top"><div><h1>Rates</h1><p className="mute">Set seasons, weekend rates and meal plans once. A new booking then fills in the right rate by itself. Staff can still change it for one booking.</p></div></div>
+      <div className="top"><div><h1>Rates and items</h1><p className="mute">Set seasons, weekend rates and meal plans once. A new booking then fills in the right rate by itself. Staff can still change it for one booking.</p></div></div>
       {!canEdit && <div className="banner">Only the owner can change rates.</div>}
       {offline && <div className="banner">This page needs the internet.</div>}
       {error && <div className="banner bad" role="alert">{error}</div>}
@@ -120,6 +133,41 @@ export function RatesPage({ api, canEdit, onChanged }: { api: DataApi; canEdit: 
           <div className="field"><label className="f" htmlFor="ml-name">Name</label><input id="ml-name" value={meal.name} placeholder="Breakfast" onChange={(e) => setMeal({ ...meal, name: e.target.value })} /></div>
           <div className="field"><label className="f" htmlFor="ml-amt">Price per night (₹)</label><input id="ml-amt" type="number" value={meal.perNight || ""} onChange={(e) => setMeal({ ...meal, perNight: Number(e.target.value) })} /></div>
           <div className="field"><button className="btn" disabled={dis} onClick={addMeal}>Add</button></div>
+        </div>
+      </div>
+      <div className="card" style={{ marginTop: 16 }}>
+        <h3 style={{ marginTop: 0 }}>Items you sell</h3>
+        <p className="sm mute">Water, laundry, snacks. They appear as buttons on a guest's bill, so adding one takes a single tap. Leave GST empty to use the hotel's usual rate.</p>
+        {(p.items ?? []).length === 0 && <p className="mute">No items yet.</p>}
+        {(p.items ?? []).map((it) => (
+          <div key={it.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 0", borderTop: "1px solid var(--line, #e3e6ec)" }}>
+            <div style={{ flex: 1 }}><strong>{it.name}</strong> <span className="mute">· ₹{it.price.toLocaleString("en-IN")} · {it.category}{it.gst !== undefined ? ` · GST ${it.gst}%` : ""}</span></div>
+            <button className="btn sm sec" disabled={dis} onClick={() => save({ ...p, items: (p.items ?? []).filter((x) => x.id !== it.id) }, "Item deleted")}>Delete</button>
+          </div>
+        ))}
+        <div className="row" style={{ marginTop: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
+          <div className="field"><label className="f" htmlFor="it-name">Name</label><input id="it-name" value={item.name} placeholder="Water bottle" onChange={(e) => setItem({ ...item, name: e.target.value })} /></div>
+          <div className="field"><label className="f" htmlFor="it-cat">Kind</label><select id="it-cat" value={item.category} onChange={(e) => setItem({ ...item, category: e.target.value as Item["category"] })}>{["food", "laundry", "minibar", "service", "other"].map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
+          <div className="field"><label className="f" htmlFor="it-price">Price (₹)</label><input id="it-price" type="number" value={item.price || ""} onChange={(e) => setItem({ ...item, price: Number(e.target.value) })} /></div>
+          <div className="field"><label className="f" htmlFor="it-gst">GST %</label><input id="it-gst" type="number" value={item.gst} placeholder="usual" onChange={(e) => setItem({ ...item, gst: e.target.value })} /></div>
+          <div className="field"><button className="btn" disabled={dis} onClick={addItem}>Add</button></div>
+        </div>
+      </div>
+
+      <div className="card" style={{ marginTop: 16 }}>
+        <h3 style={{ marginTop: 0 }}>Companies</h3>
+        <p className="sm mute">Companies you bill. On the bill, pick one and the invoice is made out to the company with its GSTIN, so it can claim the tax.</p>
+        {(p.companies ?? []).length === 0 && <p className="mute">No companies yet.</p>}
+        {(p.companies ?? []).map((c) => (
+          <div key={c.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 0", borderTop: "1px solid var(--line, #e3e6ec)" }}>
+            <div style={{ flex: 1 }}><strong>{c.name}</strong> <span className="mute">· GSTIN {c.gstin}</span></div>
+            <button className="btn sm sec" disabled={dis} onClick={() => save({ ...p, companies: (p.companies ?? []).filter((x) => x.id !== c.id) }, "Company deleted")}>Delete</button>
+          </div>
+        ))}
+        <div className="row" style={{ marginTop: 10, alignItems: "flex-end" }}>
+          <div className="field"><label className="f" htmlFor="co-name">Company name</label><input id="co-name" value={co.name} onChange={(e) => setCo({ ...co, name: e.target.value })} /></div>
+          <div className="field"><label className="f" htmlFor="co-gstin">GSTIN</label><input id="co-gstin" maxLength={15} value={co.gstin} onChange={(e) => setCo({ ...co, gstin: e.target.value.toUpperCase() })} /></div>
+          <div className="field"><button className="btn" disabled={dis} onClick={addCompany}>Add</button></div>
         </div>
       </div>
     </>

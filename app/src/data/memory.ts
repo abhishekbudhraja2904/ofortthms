@@ -583,7 +583,7 @@ export class MemoryDataApi implements DataApi {
     return note_no;
   }
 
-  async issueInvoice(folioId: string, opts: { series?: string; customerGstin?: string } = {}): Promise<string> {
+  async issueInvoice(folioId: string, opts: { series?: string; customerGstin?: string; customerName?: string } = {}): Promise<string> {
     const f = this.folioById(folioId);
     const series = opts.series ?? "A";
     if (!/^[A-Z0-9]{1,4}$/.test(series)) throw new DataError("INVALID", "series must be 1 to 4 capital letters or digits");
@@ -599,7 +599,7 @@ export class MemoryDataApi implements DataApi {
     if (this.prov) {
       f.invoice = {
         invoice_no: "PROV-" + String(++this.provCounter).padStart(4, "0"), issued_at: new Date().toISOString(), provisional: true,
-        customer_name: g.name, customer_gstin: opts.customerGstin?.trim() || null,
+        customer_name: opts.customerName?.trim() || g.name, customer_gstin: opts.customerGstin?.trim() || null,
         lines: live.map((c) => ({ description: c.description, category: c.category, amount: c.amount, gst_rate: c.gst_rate, tax: this.lineTax(c) })),
         taxable: t.taxable, cgst: cg, sgst: this.r2(t.tax - cg), total: t.total,
       };
@@ -613,7 +613,7 @@ export class MemoryDataApi implements DataApi {
     this.invoiceCounters.set(key, num);
     f.invoice = {
       invoice_no: `${this.prefix}/${fy}/${series}${String(num).padStart(4, "0")}`, issued_at: new Date().toISOString(),
-      customer_name: g.name, customer_gstin: opts.customerGstin?.trim() || null,
+      customer_name: opts.customerName?.trim() || g.name, customer_gstin: opts.customerGstin?.trim() || null,
       lines: live.map((c) => ({ description: c.description, category: c.category, amount: c.amount, gst_rate: c.gst_rate, tax: this.lineTax(c) })),
       taxable: t.taxable, cgst: cg, sgst: this.r2(t.tax - cg), total: t.total,
     };

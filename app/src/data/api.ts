@@ -76,7 +76,7 @@ export interface DataApi {
   voidCharge(chargeId: string, reason: string): Promise<void>;
   recordPayment(input: NewPayment): Promise<string>;
   /** Closes the bill and writes the GST invoice. Needs the bill paid in full. Returns the invoice number. */
-  issueInvoice(folioId: string, opts?: { series?: string; customerGstin?: string }): Promise<string>;
+  issueInvoice(folioId: string, opts?: { series?: string; customerGstin?: string; customerName?: string }): Promise<string>;
   /** Refused until the bill is invoiced and paid. */
   checkOut(stayId: string): Promise<void>;
   /** Later date = extension, earlier = early departure. The room charge follows. Keys already written keep their old end time. */

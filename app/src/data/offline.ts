@@ -511,7 +511,7 @@ export class OfflineApi implements DataApi, OfflineControl {
   addCharge(input: NewCharge): Promise<string> { return this.write("addCharge", [input]); }
   voidCharge(chargeId: string, reason: string): Promise<void> { return this.needsInternet("voidCharge", "Voiding a charge", [chargeId, reason]); }
   recordPayment(input: NewPayment): Promise<string> { return input.kind === "refund" ? this.needsInternet("recordPayment", "Giving a refund", [input]) : this.write("recordPayment", [input]); }
-  issueInvoice(folioId: string, opts?: { series?: string; customerGstin?: string }): Promise<string> { return this.write("issueInvoice", [folioId, opts]); }
+  issueInvoice(folioId: string, opts?: { series?: string; customerGstin?: string; customerName?: string }): Promise<string> { return this.write("issueInvoice", [folioId, opts]); }
   checkOut(stayId: string): Promise<void> { return this.write("checkOut", [stayId]); }
   changeCheckout(stayId: string, newCheckOut: Day): Promise<void> { return this.write("changeCheckout", [stayId, newCheckOut]); }
   hkStart(taskId: string): Promise<void> { return this.write("hkStart", [taskId]); }

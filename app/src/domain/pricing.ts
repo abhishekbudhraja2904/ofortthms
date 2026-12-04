@@ -20,13 +20,17 @@ export interface Rule {
   value: number;
 }
 export interface Meal { id: string; name: string; perNight: number }
-export interface Pricing { rules: Rule[]; meals: Meal[] }
+/** Something the hotel sells and puts on a room bill with one tap: a water bottle, a laundry shirt. */
+export interface Item { id: string; name: string; category: "food" | "laundry" | "minibar" | "service" | "other"; price: number; gst?: number }
+/** A company the hotel bills, so its name and GSTIN go on the invoice. */
+export interface Company { id: string; name: string; gstin: string }
+export interface Pricing { rules: Rule[]; meals: Meal[]; items?: Item[]; companies?: Company[] }
 
-export const EMPTY_PRICING: Pricing = { rules: [], meals: [] };
+export const EMPTY_PRICING: Pricing = { rules: [], meals: [], items: [], companies: [] };
 
 export function readPricing(raw: unknown): Pricing {
   const r = (raw ?? {}) as Partial<Pricing>;
-  return { rules: Array.isArray(r.rules) ? r.rules : [], meals: Array.isArray(r.meals) ? r.meals : [] };
+  return { rules: Array.isArray(r.rules) ? r.rules : [], meals: Array.isArray(r.meals) ? r.meals : [], items: Array.isArray(r.items) ? r.items : [], companies: Array.isArray(r.companies) ? r.companies : [] };
 }
 
 const weekday = (d: Day) => new Date(d + "T00:00:00Z").getUTCDay();
