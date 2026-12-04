@@ -4,6 +4,7 @@ import type { RoomType } from "../domain/types.ts";
 import type { Company, Item, Meal, Pricing, Rule } from "../domain/pricing.ts";
 import { readPricing } from "../domain/pricing.ts";
 import { todayIn } from "../domain/availability.ts";
+import { SOURCES } from "../domain/sources.ts";
 import { HotelCtx, fmtDay, useAction, useIsOffline, useToast } from "./kit.tsx";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -151,6 +152,18 @@ export function RatesPage({ api, canEdit, onChanged }: { api: DataApi; canEdit: 
           <div className="field"><label className="f" htmlFor="it-price">Price (₹)</label><input id="it-price" type="number" value={item.price || ""} onChange={(e) => setItem({ ...item, price: Number(e.target.value) })} /></div>
           <div className="field"><label className="f" htmlFor="it-gst">GST %</label><input id="it-gst" type="number" value={item.gst} placeholder="usual" onChange={(e) => setItem({ ...item, gst: e.target.value })} /></div>
           <div className="field"><button className="btn" disabled={dis} onClick={addItem}>Add</button></div>
+        </div>
+      </div>
+
+      <div className="card" style={{ marginTop: 16 }}>
+        <h3 style={{ marginTop: 0 }}>Commission you pay</h3>
+        <p className="sm mute">The percentage each site or agent takes. Reports then show how much commission you owe for the period. Leave empty if you pay none.</p>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: 10 }}>
+          {SOURCES.filter((s) => s.site || s.id === "travel_agent").filter((s) => s.id !== "online").map((s) => (
+            <div className="field" key={s.id}><label className="f" htmlFor={"cm-" + s.id}>{s.label} %</label>
+              <input id={"cm-" + s.id} type="number" min={0} max={100} disabled={dis} defaultValue={p.commission?.[s.id] ?? ""} key={String(p.commission?.[s.id] ?? "")}
+                onBlur={(e) => { const v = e.target.value === "" ? 0 : Number(e.target.value); if (v === (p.commission?.[s.id] ?? 0)) return; if (!(v >= 0 && v <= 100)) return setError("Commission must be between 0 and 100."); save({ ...p, commission: { ...(p.commission ?? {}), [s.id]: v } }, "Commission saved"); }} /></div>
+          ))}
         </div>
       </div>
 

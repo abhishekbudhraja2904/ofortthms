@@ -1,11 +1,13 @@
 // Stage 1.6: reports. Rooms now, money collected, sales, GST invoices and unpaid bills for a date range.
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useContext, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { ReportData } from "../domain/report.ts";
 import type { Day } from "../domain/types.ts";
 import { addDays, todayIn } from "../domain/availability.ts";
 import { money } from "./Billing.tsx";
-import { fmtDay, useIsOffline } from "./kit.tsx";
+import { HotelCtx, fmtDay, useIsOffline } from "./kit.tsx";
+import { buildInsights, collectionsByStaff, type Insights, type StaffTotal } from "../domain/insights.ts";
+import { readPricing } from "../domain/pricing.ts";
 import { csvFileName, invoicesCsv, paymentsCsv, salesCsv } from "../domain/csv.ts";
 import { downloadText } from "./download.ts";
 import { CountUp, Columns, Donut, HBars, Ring } from "./charts.tsx";
@@ -63,6 +65,17 @@ export function ReportsPage({ api }: { api: DataApi }) {
     return () => { dead = true; };
   }, [api, from, to]);
 
+  const hotelInfo = useContext(HotelCtx);
+  const commissionPct = readPricing(hotelInfo?.pricing).commission ?? {};
+  const [stays, setStays] = useState<import("../domain/types.ts").ReservationRow[] | null>(null);
+  const [staff, setStaff] = useState<StaffTotal[] | null>(null);
+  useEffect(() => {
+    let dead = false;
+    api.listReservations({ statuses: ["checked_in", "checked_out"], arrivingFrom: addDays(from, -60), arrivingTo: to })
+      .then((rows) => { if (!dead) setStays(rows); }).catch(() => { if (!dead) setStays(null); });
+    api.getExport(from, to).then((x) => { if (!dead) setStaff(collectionsByStaff(x.payments)); }).catch(() => { if (!dead) setStaff(null); });
+    return () => { dead = true; };
+  }, [api, from, to]);
   const [sources, setSources] = useState<SourceTotal[] | null>(null);
   useEffect(() => {
     let dead = false;
@@ -130,6 +143,57 @@ export function ReportsPage({ api }: { api: DataApi }) {
                       <td style={{ padding: 8 }}><b>{s.label}</b></td><td style={{ padding: 8 }}>{s.bookings}</td><td style={{ padding: 8 }}>{s.nights}</td>
                       <td style={{ padding: 8 }}>{money(s.value)}</td><td style={{ padding: 8 }}>{s.share}%</td>
                     </tr>))}</tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {stays && (() => {
+            const ins: Insights = buildInsights(stays, from, to, data.now.total_rooms - data.now.out_of_order, commissionPct);
+            const th = (h: string) => <th key={h} style={{ textAlign: "left", padding: 8 }}>{h}</th>;
+            const td = { padding: 8 } as const;
+            return (
+              <div className="card">
+                <h3 style={{ marginTop: 0 }}>Room performance</h3>
+                <p className="sm mute" style={{ marginTop: 0 }}>Stays that happened in this period, before tax. Average rate is room revenue for each room-night sold. Revenue per room counts every room you could have sold.</p>
+                <div style={{ display: "flex", gap: 24, flexWrap: "wrap", marginBottom: 12 }}>
+                  <div><div className="sm mute">Rooms sold (nights)</div><b style={{ fontSize: 22 }}>{ins.roomNights}</b></div>
+                  <div><div className="sm mute">Room revenue</div><b style={{ fontSize: 22 }}>{money(ins.roomRevenue)}</b></div>
+                  <div><div className="sm mute">Average room rate</div><b style={{ fontSize: 22 }}>{money(ins.adr)}</b></div>
+                  <div><div className="sm mute">Revenue per room</div><b style={{ fontSize: 22 }}>{money(ins.revpar)}</b></div>
+                  <div><div className="sm mute">Occupancy</div><b style={{ fontSize: 22 }}>{ins.occupancyPct}%</b></div>
+                </div>
+                {ins.byType.length > 0 && (
+                  <div style={{ overflowX: "auto" }}>
+                    <table className="mx tl" style={{ width: "100%", borderCollapse: "collapse" }}>
+                      <thead><tr>{["Room type", "Nights", "Revenue", "Average rate"].map(th)}</tr></thead>
+                      <tbody>{ins.byType.map((t) => <tr key={t.type} style={{ borderTop: "1px solid #E1E8F3" }}><td style={td}><b>{t.type}</b></td><td style={td}>{t.nights}</td><td style={td}>{money(t.revenue)}</td><td style={td}>{money(t.adr)}</td></tr>)}</tbody>
+                    </table>
+                  </div>)}
+                {ins.byRoom.length > 0 && <p className="sm" style={{ marginBottom: 0 }}><b>Best earning rooms:</b> {ins.byRoom.slice(0, 5).map((r) => `${r.room} (${money(r.revenue)})`).join(", ")}</p>}
+                {ins.commission.length > 0 && (
+                  <>
+                    <h4 style={{ margin: "16px 0 4px" }}>Commission to pay</h4>
+                    <div style={{ overflowX: "auto" }}>
+                      <table className="mx tl" style={{ width: "100%", borderCollapse: "collapse" }}>
+                        <thead><tr>{["Booked through", "Bookings", "Room revenue", "Commission %", "Commission"].map(th)}</tr></thead>
+                        <tbody>{ins.commission.map((c) => <tr key={c.source} style={{ borderTop: "1px solid #E1E8F3" }}><td style={td}><b>{c.label}</b></td><td style={td}>{c.bookings}</td><td style={td}>{money(c.value)}</td><td style={td}>{c.pct}%</td><td style={td}>{money(c.amount)}</td></tr>)}
+                          <tr style={{ borderTop: "2px solid #E1E8F3" }}><td style={td} colSpan={4}><b>Total</b></td><td style={td}><b>{money(ins.commissionTotal)}</b></td></tr></tbody>
+                      </table>
+                    </div>
+                  </>)}
+                {ins.commission.length === 0 && <p className="sm mute" style={{ marginBottom: 0 }}>To see how much commission you owe Booking.com, MakeMyTrip or an agent, set their percentage under Hotel setup, Rates and items.</p>}
+              </div>);
+          })()}
+
+          {staff && staff.length > 0 && (
+            <div className="card">
+              <h3 style={{ marginTop: 0 }}>Collected by each person</h3>
+              <p className="sm mute" style={{ marginTop: 0 }}>Payments recorded in this period, with refunds taken off. Use it to check each shift's cash.</p>
+              <div style={{ overflowX: "auto" }}>
+                <table className="mx tl" style={{ width: "100%", borderCollapse: "collapse" }}>
+                  <thead><tr>{["Staff", "Payments", "Received", "Refunded", "Net"].map((h) => <th key={h} style={{ textAlign: "left", padding: 8 }}>{h}</th>)}</tr></thead>
+                  <tbody>{staff.map((s) => <tr key={s.staff} style={{ borderTop: "1px solid #E1E8F3" }}><td style={{ padding: 8 }}><b>{s.staff}</b></td><td style={{ padding: 8 }}>{s.payments}</td><td style={{ padding: 8 }}>{money(s.received)}</td><td style={{ padding: 8 }}>{money(s.refunded)}</td><td style={{ padding: 8 }}>{money(s.net)}</td></tr>)}</tbody>
                 </table>
               </div>
             </div>

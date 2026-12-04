@@ -17,8 +17,8 @@ export function toCsv(headers: string[], rows: Cell[][]): string {
 }
 
 export function paymentsCsv(d: ExportData): string {
-  return toCsv(["Date", "Time", "Room", "Guest", "Type", "Mode", "Amount (refunds negative)", "Reference"],
-    d.payments.map((p) => [p.day, p.time, p.room, p.guest, p.kind === "refund" ? "Refund" : "Payment", p.mode, p.kind === "refund" ? -p.amount : p.amount, p.reference]));
+  return toCsv(["Date", "Time", "Room", "Guest", "Type", "Mode", "Amount (refunds negative)", "Reference", "Received by"],
+    d.payments.map((p) => [p.day, p.time, p.room, p.guest, p.kind === "refund" ? "Refund" : "Payment", p.mode, p.kind === "refund" ? -p.amount : p.amount, p.reference, p.staff ?? ""]));
 }
 
 export function invoicesCsv(d: ExportData): string {

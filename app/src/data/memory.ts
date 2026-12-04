@@ -1059,7 +1059,7 @@ export class MemoryDataApi implements DataApi {
       const base = { room: d.room ?? "", guest: d.guest ?? "" };
       for (const p of f.payments) {
         const day = istDay(p.received_at);
-        if (day >= from && day <= to) out.payments.push({ day, time: ist(p.received_at).slice(11, 16), ...base, kind: p.kind, mode: p.mode, amount: p.amount, reference: p.reference ?? "" });
+        if (day >= from && day <= to) out.payments.push({ day, time: ist(p.received_at).slice(11, 16), ...base, kind: p.kind, mode: p.mode, amount: p.amount, reference: p.reference ?? "", staff: "Front desk" });
       }
       for (const c of f.charges) {
         if (!c.voided && c.charge_date >= from && c.charge_date <= to)

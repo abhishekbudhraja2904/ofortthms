@@ -123,3 +123,18 @@ create policy lost_found_ins on lost_found for insert with check (app_role(hotel
 
 grant select, insert, update on maintenance_tickets, lost_found to authenticated;
 grant execute on function set_guest_flags(uuid, text, boolean, text), create_reservation(jsonb) to authenticated;
+
+-- ───────── who took each payment (for "collected by staff") ─────────
+create or replace view export_payments with (security_invoker = true) as
+select p.hotel_id, p.id, (p.received_at at time zone h.timezone)::date as day,
+       to_char(p.received_at at time zone h.timezone, 'HH24:MI') as time,
+       r.number as room, g.name as guest, p.kind, p.mode, p.amount, coalesce(p.reference, '') as reference,
+       coalesce(m.display_name, '') as staff
+from payments p
+join hotels h on h.id = p.hotel_id
+join folios f on f.id = p.folio_id
+join stays s on s.id = f.stay_id
+join rooms r on r.id = s.room_id
+join reservations rs on rs.id = s.reservation_id
+join guests g on g.id = rs.guest_id
+left join hotel_members m on m.hotel_id = p.hotel_id and m.user_id = p.received_by;

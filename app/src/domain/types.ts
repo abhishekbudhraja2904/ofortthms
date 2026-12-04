@@ -349,7 +349,7 @@ export interface DayCloseSummary {
 export interface DayClose { business_date: Day; closed_at: string; summary: DayCloseSummary }
 export interface NewDayClose { business_date: Day; counted_cash: number; opening_float?: number; petty_cash?: number; note?: string }
 
-export interface ExportPayment { day: Day; time: string; room: string; guest: string; kind: "payment" | "refund"; mode: PaymentMode; amount: number; reference: string }
+export interface ExportPayment { day: Day; time: string; room: string; guest: string; kind: "payment" | "refund"; mode: PaymentMode; amount: number; reference: string; /** Who took it. */ staff?: string }
 export interface ExportInvoice { day: Day; invoice_no: string; room: string; guest: string; gstin: string; taxable: number; cgst: number; sgst: number; igst: number; total: number }
 export interface ExportCharge { day: Day; room: string; guest: string; category: string; description: string; amount: number; gst_rate: number; tax: number }
 export interface ExportData { payments: ExportPayment[]; invoices: ExportInvoice[]; charges: ExportCharge[] }

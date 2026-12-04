@@ -552,7 +552,7 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     async getExport(from: Day, to: Day): Promise<ExportData> {
       if (from > to) throw new DataError("INVALID", "The start date is after the end date.");
       const [pays, invs, chg] = await Promise.all([
-        run<any[]>(sb.from("export_payments").select("day,time,room,guest,kind,mode,amount,reference").gte("day", from).lte("day", to).order("day").order("time")),
+        run<any[]>(sb.from("export_payments").select("day,time,room,guest,kind,mode,amount,reference,staff").gte("day", from).lte("day", to).order("day").order("time")),
         run<any[]>(sb.from("export_invoices").select("day,invoice_no,room,guest,gstin,taxable,cgst,sgst,igst,total").gte("day", from).lte("day", to).order("invoice_no")),
         run<any[]>(sb.from("export_charges").select("day,room,guest,category,description,amount,gst_rate,tax").gte("day", from).lte("day", to).eq("voided", false).order("day").order("room")),
       ]);

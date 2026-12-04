@@ -24,13 +24,13 @@ export interface Meal { id: string; name: string; perNight: number }
 export interface Item { id: string; name: string; category: "food" | "laundry" | "minibar" | "service" | "other"; price: number; gst?: number }
 /** A company the hotel bills, so its name and GSTIN go on the invoice. */
 export interface Company { id: string; name: string; gstin: string }
-export interface Pricing { rules: Rule[]; meals: Meal[]; items?: Item[]; companies?: Company[] }
+export interface Pricing { rules: Rule[]; meals: Meal[]; items?: Item[]; companies?: Company[]; /** Commission percent per booking source, for example { booking_com: 15 }. */ commission?: Record<string, number> }
 
 export const EMPTY_PRICING: Pricing = { rules: [], meals: [], items: [], companies: [] };
 
 export function readPricing(raw: unknown): Pricing {
   const r = (raw ?? {}) as Partial<Pricing>;
-  return { rules: Array.isArray(r.rules) ? r.rules : [], meals: Array.isArray(r.meals) ? r.meals : [], items: Array.isArray(r.items) ? r.items : [], companies: Array.isArray(r.companies) ? r.companies : [] };
+  return { rules: Array.isArray(r.rules) ? r.rules : [], meals: Array.isArray(r.meals) ? r.meals : [], items: Array.isArray(r.items) ? r.items : [], companies: Array.isArray(r.companies) ? r.companies : [], commission: r.commission && typeof r.commission === "object" ? r.commission : {} };
 }
 
 const weekday = (d: Day) => new Date(d + "T00:00:00Z").getUTCDay();
