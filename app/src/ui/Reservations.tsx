@@ -5,6 +5,7 @@ import { PICKABLE, isSite, sourceLabel } from "../domain/sources.ts";
 import { readBookingText, whatWasFound } from "../domain/pasteBooking.ts";
 import { addDays, inr, nightsBetween, todayIn } from "../domain/availability.ts";
 import { quote, quoteSummary, readPricing } from "../domain/pricing.ts";
+import { ImportBookings } from "./ImportBookings.tsx";
 import { HotelCtx, Modal, fmtDay, useAction, useToast } from "./kit.tsx";
 
 type Tab = "upcoming" | "today" | "cancelled";
@@ -14,6 +15,7 @@ export function Reservations({ api, initial }: { api: DataApi; initial?: string 
   const [q, setQ] = useState(initial && initial !== "new" ? initial : "");
   const [rows, setRows] = useState<ReservationRow[] | null>(null);
   const [creating, setCreating] = useState(initial === "new");
+  const [importing, setImporting] = useState(false);
   const [assign, setAssign] = useState<ReservationRow | null>(null);
   const [cancel, setCancel] = useState<ReservationRow | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -31,7 +33,7 @@ export function Reservations({ api, initial }: { api: DataApi; initial?: string 
   return (
     <>
       <div className="top"><div><h1>Reservations</h1><p className="mute">Bookings made by phone, walk-in or online.</p></div>
-        <button className="btn" onClick={() => setCreating(true)}>+ New booking</button></div>
+        <div style={{ display: "flex", gap: 8 }}><button className="btn sec" onClick={() => setImporting(true)}>Import from file</button><button className="btn" onClick={() => setCreating(true)}>+ New booking</button></div></div>
       <div className="card">
         <div className="row" style={{ alignItems: "center", marginBottom: 14 }}>
           <div className="pick" style={{ flex: "none" }}>
@@ -67,6 +69,7 @@ export function Reservations({ api, initial }: { api: DataApi; initial?: string 
           </div>
         )}
       </div>
+      {importing && <ImportBookings api={api} onClose={() => setImporting(false)} onDone={load} />}
       {creating && <NewBooking api={api} onClose={() => setCreating(false)} onSaved={() => { setCreating(false); load(); }} />}
       {assign && <AssignRoom api={api} res={assign} onClose={() => setAssign(null)} onSaved={() => { setAssign(null); load(); }} />}
       {cancel && <CancelBooking api={api} res={cancel} onClose={() => setCancel(null)} onSaved={() => { setCancel(null); load(); }} />}
