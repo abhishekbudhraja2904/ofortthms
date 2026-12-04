@@ -6,7 +6,7 @@ import type {
   BoardRoom, BoardStatus, CardRow, ChargeRow, CheckInInput, Day, FolioInfo, FreeRoom, InvoiceRow, NewCharge, NewPayment, PaymentRow, Hotel, NewCard, NewReservation, StayInfo, ReservationFilter, ReservationRow,
   ReservationSource, ReservationStatus, RoomType, HkTask, HkStaff, HkStatus, CreditNote, NewCreditNote, InvoiceListRow, NewRooms, DayClose, NewDayClose, ExportData,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
- StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
+ StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestFlags, Ticket, NewTicket, TicketStatus, LostItem, NewLostItem, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
   ApprovalRow, CashExpected, CashHandover, OwnerToday, OwnerFlag,
 } from "../domain/types.ts";
 import { roomNumber } from "../domain/setup.ts";
@@ -24,6 +24,7 @@ export interface FolioRec { id: string; stayId: string; status: "open" | "closed
 export interface CardRec extends CardRow { stayId: string; clientRef: string }
 export interface GuestRec {
   id: string; name: string; phone: string | null;
+  notes?: string | null; blocked?: boolean; blockReason?: string | null;
   idType?: GuestIdType | null; idNumber?: string | null; isForeign?: boolean; nationality?: string | null; retainUntil?: Day | null;
 }
 export interface ResRec {
@@ -298,6 +299,9 @@ export class MemoryDataApi implements DataApi {
       guest = phone ? this.guests.find((g) => g.phone === phone && g.name.toLowerCase() === name.toLowerCase()) : undefined;
       if (!guest) guest = this.newGuest(name, phone);
     }
+    const phoneKey = p.guest?.phone?.trim() || guest.phone;
+    const banned = this.guests.find((g) => g.blocked && (g.id === guest!.id || (phoneKey && g.phone === phoneKey)));
+    if (banned) throw new DataError("NOT_ALLOWED", `this guest is on the do-not-book list: ${banned.blockReason || "no reason given"}`);
     if (p.room_id) this.requireFree(p.room_id, p.check_in, p.check_out, null);
     const rec = this.addRes({
       guestId: guest.id, typeId: type.id, roomId: p.room_id ?? null, status: "booked", source: p.source ?? "phone",
@@ -862,10 +866,56 @@ export class MemoryDataApi implements DataApi {
       .map((g) => {
         const rs = this.res.filter((r) => r.guestId === g.id && r.status !== "cancelled");
         const last = rs.reduce<Day | null>((m, r) => (!m || r.checkIn > m ? r.checkIn : m), null);
-        return { id: g.id, name: g.name, phone: g.phone, stays: rs.filter((r) => r.status === "checked_in" || r.status === "checked_out").length, last_visit: last, id_on_file: !!(g.idType && g.idNumber) };
+        return { id: g.id, name: g.name, phone: g.phone, stays: rs.filter((r) => r.status === "checked_in" || r.status === "checked_out").length, last_visit: last, id_on_file: !!(g.idType && g.idNumber), notes: g.notes ?? null, blocked: !!g.blocked, block_reason: g.blockReason ?? null };
       })
       .sort((a, b) => String(b.last_visit ?? "").localeCompare(String(a.last_visit ?? "")) || a.name.localeCompare(b.name))
       .slice(0, 200);
+  }
+
+  async setGuestFlags(guestId: string, f: GuestFlags) {
+    this.needHotel();
+    const g = this.guests.find((x) => x.id === guestId);
+    if (!g) throw new DataError("NOT_FOUND", "guest not found");
+    if (f.blocked && !f.reason.trim()) throw new DataError("INVALID", "a reason is required to put a guest on the do-not-book list");
+    g.notes = f.notes.trim() || null; g.blocked = f.blocked; g.blockReason = f.blocked ? f.reason.trim() : null;
+  }
+
+  private tickets: Array<Ticket & { roomId: string | null }> = [];
+  private lost: LostItem[] = [];
+  async listTickets(): Promise<Ticket[]> {
+    this.needHotel();
+    return this.tickets.map(({ roomId: _r, ...t }) => ({ ...t })).sort((a, b) => Number(a.status === "done") - Number(b.status === "done") || b.created_at.localeCompare(a.created_at));
+  }
+  async createTicket(t: NewTicket): Promise<string> {
+    this.needHotel();
+    if (!t.title?.trim()) throw new DataError("INVALID", "say what the problem is");
+    const room = t.room_id ? this.rooms.find((r) => r.id === t.room_id) : undefined;
+    const rec = { id: this.id("tkt"), roomId: room?.id ?? null, room_number: room?.number ?? null, place: t.place?.trim() || null, title: t.title.trim(), detail: t.detail?.trim() || null,
+      priority: t.priority, status: "open" as TicketStatus, created_at: new Date().toISOString(), done_at: null, done_note: null };
+    this.tickets.push(rec);
+    return rec.id;
+  }
+  async updateTicket(id: string, patch: { status: TicketStatus; done_note?: string }) {
+    const t = this.tickets.find((x) => x.id === id);
+    if (!t) throw new DataError("NOT_FOUND", "ticket not found");
+    t.status = patch.status; t.done_at = patch.status === "done" ? new Date().toISOString() : null; t.done_note = patch.status === "done" ? patch.done_note?.trim() || null : null;
+  }
+  async listLostFound(): Promise<LostItem[]> {
+    this.needHotel();
+    return [...this.lost].sort((a, b) => Number(a.status !== "kept") - Number(b.status !== "kept") || b.found_on.localeCompare(a.found_on));
+  }
+  async addLostItem(i: NewLostItem): Promise<string> {
+    this.needHotel();
+    if (!i.item?.trim()) throw new DataError("INVALID", "say what was found");
+    const rec: LostItem = { id: this.id("lost"), item: i.item.trim(), found_where: i.found_where?.trim() || null, found_on: this.today(), status: "kept", returned_to: null, closed_on: null, notes: i.notes?.trim() || null };
+    this.lost.push(rec);
+    return rec.id;
+  }
+  async closeLostItem(id: string, status: "returned" | "discarded", returnedTo?: string) {
+    const x = this.lost.find((l) => l.id === id);
+    if (!x) throw new DataError("NOT_FOUND", "item not found");
+    if (status === "returned" && !returnedTo?.trim()) throw new DataError("INVALID", "say who it was given to");
+    x.status = status; x.returned_to = status === "returned" ? returnedTo!.trim() : null; x.closed_on = this.today();
   }
 
   async getGuestHistory(guestId: string): Promise<GuestVisit[]> {

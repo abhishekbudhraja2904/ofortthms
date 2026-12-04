@@ -6,7 +6,7 @@ import type { ReportData } from "../domain/report.ts";
 import type {
   BoardRoom, ApprovalRow, CashExpected, CashHandover, OwnerToday, CheckInInput, Day, DayClose, ExportData, FolioInfo, NewDayClose, FreeRoom, NewCharge, NewPayment, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, NewCard, StayInfo, HkTask, HkStaff, NewRooms, CreditNote, NewCreditNote, InvoiceListRow,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
- StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
+ StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestFlags, Ticket, NewTicket, TicketStatus, LostItem, NewLostItem, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
 } from "../domain/types.ts";
 
 export type DataErrorCode = "ROOM_TAKEN" | "INVALID" | "NOT_ALLOWED" | "NOT_FOUND" | "OFFLINE" | "UNKNOWN" | "APPROVAL_SENT";
@@ -192,6 +192,14 @@ export interface DataApi {
   changeMyPassword(newPassword: string): Promise<void>;
   /** Everyone who has stayed or booked, newest first; searched by name or phone. */
   listGuests(query?: string): Promise<GuestSummary[]>;
+  /** Notes and the do-not-book list. Only the owner or a manager can change the list. */
+  setGuestFlags(guestId: string, flags: GuestFlags): Promise<void>;
+  listTickets(): Promise<Ticket[]>;
+  createTicket(t: NewTicket): Promise<string>;
+  updateTicket(id: string, patch: { status: TicketStatus; done_note?: string }): Promise<void>;
+  listLostFound(): Promise<LostItem[]>;
+  addLostItem(i: NewLostItem): Promise<string>;
+  closeLostItem(id: string, status: "returned" | "discarded", returnedTo?: string): Promise<void>;
   getGuestHistory(guestId: string): Promise<GuestVisit[]>;
   /** Owner or manager. Clears IDs past their retention date. Returns how many guests. */
   purgeExpiredIds(): Promise<number>;

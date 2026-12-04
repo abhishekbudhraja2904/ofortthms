@@ -29,7 +29,27 @@ export interface HotelPatch { name: string; city: string; address: string; phone
 export interface StaffMember { user_id: string; name: string; email: string | null; role: StaffRole; active: boolean }
 export interface NewStaff { name: string; email: string; password: string; role: StaffRole }
 
-export interface GuestSummary { id: string; name: string; phone: string | null; stays: number; last_visit: Day | null; id_on_file: boolean }
+export interface GuestSummary {
+  id: string; name: string; phone: string | null; stays: number; last_visit: Day | null; id_on_file: boolean;
+  /** The hotel's private notes about this guest. */
+  notes?: string | null;
+  /** On the do-not-book list; new bookings for this guest are refused. */
+  blocked?: boolean;
+  block_reason?: string | null;
+}
+export interface GuestFlags { notes: string; blocked: boolean; reason: string }
+
+export type TicketPriority = "low" | "normal" | "urgent";
+export type TicketStatus = "open" | "in_progress" | "done";
+export interface Ticket {
+  id: string; room_number: string | null; place: string | null; title: string; detail: string | null;
+  priority: TicketPriority; status: TicketStatus; created_at: string; done_at: string | null; done_note: string | null;
+}
+export interface NewTicket { room_id?: string | null; place?: string; title: string; detail?: string; priority: TicketPriority }
+
+export type LostStatus = "kept" | "returned" | "discarded";
+export interface LostItem { id: string; item: string; found_where: string | null; found_on: Day; status: LostStatus; returned_to: string | null; closed_on: Day | null; notes: string | null }
+export interface NewLostItem { item: string; found_where?: string; notes?: string }
 export interface GuestVisit {
   reservation_id: string; check_in: Day; check_out: Day; status: ReservationStatus;
   room_number: string | null; type_name: string; invoice_no: string | null; total: number | null;

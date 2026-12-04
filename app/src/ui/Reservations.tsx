@@ -86,6 +86,7 @@ export function NewBooking({ api, onClose, onSaved, prefill }: { api: DataApi; o
   const hotel = useContext(HotelCtx);
   const pricing = readPricing(hotel?.pricing);
   const [mealId, setMealId] = useState("");
+  const [known, setKnown] = useState<{ name: string; notes: string | null; blocked: boolean; reason: string | null } | null>(null);
   const meal = pricing.meals.find((m) => m.id === mealId);
   const [free, setFree] = useState<FreeRoom[] | null>(null);
   const [roomId, setRoomId] = useState("");
@@ -106,6 +107,20 @@ export function NewBooking({ api, onClose, onSaved, prefill }: { api: DataApi; o
   useEffect(() => { api.listRoomTypes().then((t) => { setTypes(t); const first = t.find((x) => x.id === prefill?.typeId) ?? t[0]; if (first) { setTypeId(first.id); setRate(first.base_rate); } }); }, [api]);
   const nights = nightsBetween(checkIn, checkOut);
   const datesOk = nights > 0;
+  // A returning guest's notes, and the do-not-book list, show as soon as the phone number is typed.
+  useEffect(() => {
+    const digits = phone.replace(/\D/g, "");
+    if (digits.length < 10) { setKnown(null); return; }
+    let live = true;
+    const t = setTimeout(() => {
+      api.listGuests(phone.trim()).then((g) => {
+        if (!live) return;
+        const hit = g.find((x) => x.phone === phone.trim() && (x.blocked || x.notes)) ?? g.find((x) => x.phone === phone.trim());
+        setKnown(hit && (hit.blocked || hit.notes) ? { name: hit.name, notes: hit.notes ?? null, blocked: !!hit.blocked, reason: hit.block_reason ?? null } : null);
+      }).catch(() => live && setKnown(null));
+    }, 300);
+    return () => { live = false; clearTimeout(t); };
+  }, [api, phone]);
   // The rate follows the seasons, weekends and meal plan the owner set, until staff type their own.
   const base = types.find((t) => t.id === typeId)?.base_rate ?? 0;
   const q = quote(base, checkIn, checkOut, typeId, pricing, meal?.perNight ?? 0);
@@ -187,6 +202,10 @@ export function NewBooking({ api, onClose, onSaved, prefill }: { api: DataApi; o
         <div className="field"><label className="f" htmlFor="nb-in">Check-in</label><input id="nb-in" type="date" value={checkIn} onChange={(e) => { setCheckIn(e.target.value); if (e.target.value >= checkOut) setCheckOut(addDays(e.target.value, 1)); }} /></div>
         <div className="field"><label className="f" htmlFor="nb-out">Check-out</label><input id="nb-out" type="date" value={checkOut} min={addDays(checkIn, 1)} onChange={(e) => setCheckOut(e.target.value)} /></div>
       </div>
+      {known && <div className={known.blocked ? "banner bad" : "note"} role="status" style={{ marginBottom: 10 }}>
+        {known.blocked ? <><b>Do not book {known.name}.</b> {known.reason}</> : <>About {known.name}: {known.notes}</>}
+        {known.blocked && known.notes ? <div className="sm">{known.notes}</div> : null}
+      </div>}
       <div className="row">
         <div className="field"><label className="f" htmlFor="nb-type">Room type</label>
           <select id="nb-type" value={typeId} onChange={(e) => pickType(e.target.value)}>{types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></div>
@@ -215,7 +234,7 @@ export function NewBooking({ api, onClose, onSaved, prefill }: { api: DataApi; o
       <div className="err" role="alert">{error}</div>
       <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 8 }}>
         <button className="btn sec" onClick={onClose}>Close</button>
-        <button className="btn green" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save booking"}</button>
+        <button className="btn green" disabled={busy || !!known?.blocked} onClick={save}>{busy ? "Saving…" : "Save booking"}</button>
       </div>
     </Modal>
   );

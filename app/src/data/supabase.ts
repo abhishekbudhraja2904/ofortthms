@@ -12,7 +12,7 @@ import type { ReportData } from "../domain/report.ts";
 import type {
   ApprovalRow, CashExpected, CashHandover, BoardRoom, CardRow, CheckInInput, ChargeRow, Day, FolioInfo, FreeRoom, InvoiceRow, NewCard, NewCharge, NewPayment, PaymentRow, StayInfo, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, HkTask, HkStaff, CreditNote, NewCreditNote, InvoiceListRow, NewRooms, DayClose, ExportData, NewDayClose,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
- StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
+ StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestFlags, Ticket, NewTicket, TicketStatus, LostItem, NewLostItem, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
 } from "../domain/types.ts";
 
 /** What to tell someone whose sign-in failed. Says the real cause where we can tell it. */
@@ -184,7 +184,7 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
       }
     },
     async listGuests(query) {
-      let q = sb.from("guests").select("id,name,phone,id_type,id_number,created_at").order("created_at", { ascending: false }).limit(200);
+      let q = sb.from("guests").select("id,name,phone,id_type,id_number,created_at,notes,do_not_book,do_not_book_reason").order("created_at", { ascending: false }).limit(200);
       const t = (query ?? "").trim().replace(/[%,()]/g, " ").trim();
       if (t) q = q.or(`name.ilike.%${t}%,phone.ilike.%${t}%`);
       const guests = await run<any[]>(q);
@@ -197,8 +197,38 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
         if (!e.last || r.check_in > e.last) e.last = r.check_in;
         by.set(r.guest_id, e);
       }
-      return guests.map((g) => ({ id: g.id, name: g.name, phone: g.phone ?? null, stays: by.get(g.id)?.n ?? 0, last_visit: by.get(g.id)?.last ?? null, id_on_file: !!(g.id_type && g.id_number) }))
+      return guests.map((g) => ({ id: g.id, name: g.name, phone: g.phone ?? null, stays: by.get(g.id)?.n ?? 0, last_visit: by.get(g.id)?.last ?? null, id_on_file: !!(g.id_type && g.id_number), notes: g.notes ?? null, blocked: !!g.do_not_book, block_reason: g.do_not_book_reason ?? null }))
         .sort((a, b) => String(b.last_visit ?? "").localeCompare(String(a.last_visit ?? "")) || a.name.localeCompare(b.name));
+    },
+    async setGuestFlags(guestId, f) {
+      await run(sb.rpc("set_guest_flags", { p_guest: guestId, p_notes: f.notes, p_block: f.blocked, p_reason: f.reason }));
+    },
+    async listTickets(): Promise<Ticket[]> {
+      const rows = await run<any[]>(sb.from("maintenance_tickets").select("id,room_id,place,title,detail,priority,status,created_at,done_at,done_note,rooms(number)").order("created_at", { ascending: false }).limit(300));
+      return rows.map((r) => ({ id: r.id, room_number: r.rooms?.number ?? null, place: r.place ?? null, title: r.title, detail: r.detail ?? null, priority: r.priority, status: r.status, created_at: r.created_at, done_at: r.done_at ?? null, done_note: r.done_note ?? null }))
+        .sort((a, b) => Number(a.status === "done") - Number(b.status === "done") || b.created_at.localeCompare(a.created_at));
+    },
+    async createTicket(t: NewTicket) {
+      const m = await mine(); if (!m) throw new DataError("NOT_FOUND", "no hotel");
+      const r = await run<any>(sb.from("maintenance_tickets").insert({ hotel_id: m.hotel_id, room_id: t.room_id || null, place: t.place?.trim() || null, title: t.title.trim(), detail: t.detail?.trim() || null, priority: t.priority }).select("id").single());
+      return r.id as string;
+    },
+    async updateTicket(id, patch) {
+      await run(sb.from("maintenance_tickets").update({ status: patch.status, done_at: patch.status === "done" ? new Date().toISOString() : null, done_note: patch.status === "done" ? patch.done_note?.trim() || null : null }).eq("id", id));
+    },
+    async listLostFound(): Promise<LostItem[]> {
+      const rows = await run<any[]>(sb.from("lost_found").select("id,item,found_where,found_on,status,returned_to,closed_on,notes").order("found_on", { ascending: false }).limit(300));
+      return rows.map((r) => ({ id: r.id, item: r.item, found_where: r.found_where ?? null, found_on: r.found_on, status: r.status, returned_to: r.returned_to ?? null, closed_on: r.closed_on ?? null, notes: r.notes ?? null }))
+        .sort((a, b) => Number(a.status !== "kept") - Number(b.status !== "kept"));
+    },
+    async addLostItem(i: NewLostItem) {
+      const m = await mine(); if (!m) throw new DataError("NOT_FOUND", "no hotel");
+      const r = await run<any>(sb.from("lost_found").insert({ hotel_id: m.hotel_id, item: i.item.trim(), found_where: i.found_where?.trim() || null, notes: i.notes?.trim() || null }).select("id").single());
+      return r.id as string;
+    },
+    async closeLostItem(id, status, returnedTo) {
+      if (status === "returned" && !returnedTo?.trim()) throw new DataError("INVALID", "say who it was given to");
+      await run(sb.from("lost_found").update({ status, returned_to: status === "returned" ? returnedTo!.trim() : null, closed_on: todayIn() }).eq("id", id));
     },
     async getGuestHistory(guestId) {
       const rows = await run<any[]>(sb.from("reservations").select("id,check_in,check_out,status,room_id,room_types(name),rooms(number)").eq("guest_id", guestId).order("check_in", { ascending: false }));

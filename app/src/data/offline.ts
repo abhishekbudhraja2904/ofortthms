@@ -16,7 +16,7 @@ import type {
   BoardRoom, CheckInInput, Day, FolioInfo, FreeRoom, Hotel, HkTask, HkStaff, CreditNote, NewCreditNote, InvoiceListRow, NewCard, NewCharge, NewPayment, NewReservation, NewRooms,
   ReservationFilter, ReservationRow, RoomType, StayInfo, DayClose, ExportData, NewDayClose,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
-  StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
+  StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestFlags, Ticket, NewTicket, TicketStatus, LostItem, NewLostItem, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
   ApprovalRow, CashExpected, CashHandover, OwnerToday, OwnerFlag,
 } from "../domain/types.ts";
 import { DataError, isNetworkError } from "./api.ts";
@@ -545,6 +545,13 @@ export class OfflineApi implements DataApi, OfflineControl {
   moveCharge(chargeId: string, toStayId: string | null): Promise<void> { return this.needsInternet("moveCharge", "Moving a charge to another bill", [chargeId, toStayId]); }
   setPayTo(stayId: string, toStayId: string | null): Promise<void> { return this.needsInternet("setPayTo", "Sending a bill to another room", [stayId, toStayId]); }
   closeMovedBill(stayId: string): Promise<void> { return this.needsInternet("closeMovedBill", "Closing the bill", [stayId]); }
+  setGuestFlags(guestId: string, flags: GuestFlags): Promise<void> { return this.needsInternet("setGuestFlags", "Changing guest notes", [guestId, flags]); }
+  listTickets(): Promise<Ticket[]> { return this.needsInternet("listTickets", "Maintenance tickets", []) as Promise<Ticket[]>; }
+  createTicket(t: NewTicket): Promise<string> { return this.needsInternet("createTicket", "Reporting a problem", [t]) as Promise<string>; }
+  updateTicket(id: string, patch: { status: TicketStatus; done_note?: string }): Promise<void> { return this.needsInternet("updateTicket", "Updating a ticket", [id, patch]); }
+  listLostFound(): Promise<LostItem[]> { return this.needsInternet("listLostFound", "Lost and found", []) as Promise<LostItem[]>; }
+  addLostItem(i: NewLostItem): Promise<string> { return this.needsInternet("addLostItem", "Logging a found item", [i]) as Promise<string>; }
+  closeLostItem(id: string, status: "returned" | "discarded", returnedTo?: string): Promise<void> { return this.needsInternet("closeLostItem", "Closing a found item", [id, status, returnedTo]); }
   setPricing(p: Pricing): Promise<void> { return this.needsInternet("setPricing", "Changing the rates", [p]); }
   setApprovalsRequired(on: boolean): Promise<void> { return this.needsInternet("setApprovalsRequired", "Changing the approval rule", [on]); }
   listApprovals(): Promise<ApprovalRow[]> { return this.needsInternet("listApprovals", "Approval requests", []); }

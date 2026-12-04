@@ -2,17 +2,28 @@
 import React, { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { GuestSummary, GuestVisit } from "../domain/types.ts";
-import { fmtDay } from "./kit.tsx";
+import { Modal, fmtDay } from "./kit.tsx";
 import { money } from "./Billing.tsx";
 
 const STATUS_WORD: Record<string, string> = { booked: "Booked", checked_in: "In house", checked_out: "Stayed", cancelled: "Cancelled", no_show: "Did not arrive" };
 
-export function GuestsPage({ api }: { api: DataApi }) {
+export function GuestsPage({ api, canBlock }: { api: DataApi; canBlock: boolean }) {
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<GuestSummary[] | null>(null);
   const [error, setError] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [visits, setVisits] = useState<GuestVisit[] | null>(null);
+  const [edit, setEdit] = useState<GuestSummary | null>(null);
+  const [fl, setFl] = useState({ notes: "", blocked: false, reason: "" });
+  const [saving, setSaving] = useState(false);
+  const [saveErr, setSaveErr] = useState("");
+  const startEdit = (g: GuestSummary) => { setEdit(g); setFl({ notes: g.notes ?? "", blocked: !!g.blocked, reason: g.block_reason ?? "" }); setSaveErr(""); };
+  const saveFlags = async () => {
+    if (!edit) return;
+    setSaving(true); setSaveErr("");
+    try { await api.setGuestFlags(edit.id, fl); setEdit(null); await load(q); } catch (e) { setSaveErr((e as Error).message); }
+    setSaving(false);
+  };
 
   const load = useCallback(async (text: string) => {
     try { setRows(await api.listGuests(text)); setError(""); } catch (e) { setError((e as Error).message); }
@@ -39,8 +50,13 @@ export function GuestsPage({ api }: { api: DataApi }) {
           <div key={g.id} style={{ borderTop: "1px solid var(--line)", padding: "10px 0" }}>
             <div className="arr">
               <div><b>{g.name}</b> <span className="sm mute">· {g.phone ?? "no phone"} · {g.stays === 1 ? "1 stay" : `${g.stays} stays`}{g.last_visit ? ` · last ${fmtDay(g.last_visit)}` : ""}{g.id_on_file ? "" : " · no ID"}</span></div>
-              <button className="btn sm sec" onClick={() => toggle(g)}>{open === g.id ? "Hide" : "Stays"}</button>
+              <div style={{ display: "flex", gap: 6 }}>
+                <button className="btn sm sec" onClick={() => startEdit(g)}>Notes</button>
+                <button className="btn sm sec" onClick={() => toggle(g)}>{open === g.id ? "Hide" : "Stays"}</button>
+              </div>
             </div>
+            {g.blocked && <div className="banner bad" style={{ margin: "6px 0" }}>Do not book: {g.block_reason}</div>}
+            {g.notes && <div className="sm" style={{ margin: "4px 0" }}>📝 {g.notes}</div>}
             {open === g.id && (
               <div style={{ marginTop: 8 }}>
                 {!visits && <div className="spin" />}
@@ -64,6 +80,20 @@ export function GuestsPage({ api }: { api: DataApi }) {
           </div>
         ))}
       </div>
+      {edit && (
+        <Modal title={`Notes: ${edit.name}`} onClose={() => setEdit(null)}>
+          <div className="field"><label className="f" htmlFor="gf-notes">Private notes (only the hotel sees these)</label>
+            <textarea id="gf-notes" rows={4} style={{ width: "100%" }} value={fl.notes} placeholder="Likes a high floor. Always pays by card." onChange={(e) => setFl({ ...fl, notes: e.target.value })} /></div>
+          {canBlock ? (
+            <>
+              <label style={{ display: "flex", gap: 8, alignItems: "center", margin: "8px 0" }}><input type="checkbox" style={{ width: "auto" }} checked={fl.blocked} onChange={(e) => setFl({ ...fl, blocked: e.target.checked })} /> Do not book this guest again</label>
+              {fl.blocked && <div className="field"><label className="f" htmlFor="gf-reason">Why</label><input id="gf-reason" value={fl.reason} onChange={(e) => setFl({ ...fl, reason: e.target.value })} /></div>}
+            </>
+          ) : <p className="sm mute">Only the owner or a manager can put a guest on the do-not-book list.</p>}
+          {saveErr && <div className="banner bad" role="alert">{saveErr}</div>}
+          <div style={{ display: "flex", gap: 8, marginTop: 10 }}><button className="btn" disabled={saving} onClick={saveFlags}>Save</button><button className="btn sec" onClick={() => setEdit(null)}>Cancel</button></div>
+        </Modal>
+      )}
     </>
   );
 }

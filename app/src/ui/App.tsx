@@ -21,17 +21,19 @@ import type { OfflineControl } from "../data/offline.ts";
 import { Wizard } from "./Wizard.tsx";
 import { CardDeskPage } from "./CardDesk.tsx";
 import { RatesPage } from "./Rates.tsx";
+import { MaintenancePage, LostFoundPage } from "./Maintenance.tsx";
 import { HelpPage } from "./Help.tsx";
 import { TapeChartPage } from "./TapeChart.tsx";
 import { TodayPage, ApprovalsPage, CashHandoverPage } from "./Owner.tsx";
 import { MAKER } from "../branding.ts";
 
-type Page = "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "rates" | "platform";
+type Page = "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "rates" | "maintenance" | "lostfound" | "platform";
 
 /** Menu entries that hold several pages show them as tabs at the top, so the menu stays short. The first page is where the entry opens. */
 const TABS: Partial<Record<Page, { page: Page; label: string }[]>> = {
   desk: [{ page: "desk", label: "Rooms now" }, { page: "tape", label: "Tape chart" }, { page: "reservations", label: "Reservations" }],
   keys: [{ page: "keys", label: "Check-in and keys" }, { page: "carddesk", label: "Card desk" }, { page: "staffcards", label: "Staff cards" }],
+  housekeeping: [{ page: "housekeeping", label: "Cleaning" }, { page: "maintenance", label: "Maintenance" }, { page: "lostfound", label: "Lost and found" }],
   guests: [{ page: "guests", label: "Guests" }, { page: "guestids", label: "Guest IDs" }],
   billing: [{ page: "billing", label: "Bills" }, { page: "invoices", label: "Invoices" }],
   dayclose: [{ page: "dayclose", label: "Day close" }, { page: "cashhand", label: "Cash handover" }, { page: "approvals", label: "Approvals" }],
@@ -62,9 +64,9 @@ const PLATFORM_NAV = { group: "Platform", items: [{ page: "platform" as Page, la
 /** Which menu pages each job sees. This only tidies the menu; the database enforces the real rules. */
 const ROLE_PAGES: Record<StaffRole, Page[] | "all"> = {
   owner: "all",
-  manager: ["desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "billing", "invoices", "dayclose", "reports", "rooms", "guestids", "staffcards", "hotelstaff"],
-  front_desk: ["desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "billing", "invoices", "dayclose", "guestids"],
-  housekeeping: ["housekeeping"],
+  manager: ["desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "reports", "rooms", "guestids", "staffcards", "hotelstaff"],
+  front_desk: ["desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "guestids"],
+  housekeeping: ["housekeeping", "maintenance", "lostfound"],
   accountant: ["billing", "invoices", "dayclose", "reports"],
 };
 const canSee = (role: StaffRole | null, page: Page) => { if (page === "platform" || page === "help") return true; if (page === "rates") return !role || role === "owner"; if (page === "today") return !role || role === "owner"; if (page === "cashhand") return !role || role !== "housekeeping"; if (page === "approvals") return !role || role !== "housekeeping"; if (!role) return true; const p = ROLE_PAGES[role]; return p === "all" || p.includes(page); };
@@ -240,12 +242,14 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
           {page === "staffcards" && <StaffCardsPage api={api} lock={lock} staff={staff} />}
           {page === "carddesk" && <CardDeskPage api={api} lock={lock} goBilling={() => setPage("billing")} />}
           {page === "platform" && <PlatformPage api={api} />}
-          {page === "guests" && <GuestsPage api={api} />}
+          {page === "guests" && <GuestsPage api={api} canBlock={role === null || role === "owner" || role === "manager"} />}
           {page === "help" && <HelpPage />}
           {page === "tape" && <TapeChartPage api={api} goReservations={goRes} />}
           {page === "today" && <TodayPage api={api} hotelName={hotel?.name ?? ""} goApprovals={() => setPage("approvals")} />}
           {page === "approvals" && <ApprovalsPage api={api} role={role} onChanged={() => setApprovalTick((n) => n + 1)} />}
           {page === "cashhand" && <CashHandoverPage api={api} role={role} />}
+          {page === "maintenance" && <MaintenancePage api={api} />}
+          {page === "lostfound" && <LostFoundPage api={api} canClose={role !== "housekeeping"} />}
           {page === "rates" && <RatesPage api={api} canEdit={role === "owner" || role === null} onChanged={loadHotel} />}
           {page === "hotelstaff" && <HotelStaffPage api={api} canEdit={role === "owner" || role === null} onHotelChanged={loadHotel} />}
           {page === "keys" && <KeysPage api={api} lock={lock} staff={staff} />}
