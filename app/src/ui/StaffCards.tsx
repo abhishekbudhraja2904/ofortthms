@@ -12,10 +12,9 @@ const TYPES: Array<{ value: StaffCardType; label: string }> = [
   { value: "floor", label: "Floor card" },
   { value: "building", label: "Building card" },
   { value: "group", label: "Group card" },
-  { value: "emergency", label: "Emergency card" },
   { value: "other", label: "Other card" },
 ];
-const typeLabel = (t: StaffCardType) => TYPES.find((x) => x.value === t)!.label;
+const typeLabel = (t: StaffCardType) => TYPES.find((x) => x.value === t)?.label ?? (t === "emergency" ? "Emergency card (old record)" : t);
 
 interface Draft { holder: string; card_type: StaffCardType; label: string; card_id: string; floor: string; valid_until: string; hours_from: string; hours_to: string; public_doors: boolean; deadbolt: boolean; memo: string }
 const blank = (): Draft => ({ holder: "", card_type: "housekeeping", label: "", card_id: "", floor: "", valid_until: "", hours_from: "", hours_to: "", public_doors: false, deadbolt: false, memo: "" });
