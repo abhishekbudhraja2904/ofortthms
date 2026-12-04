@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import type { AuthApi, DataApi } from "../data/api.ts";
 import type { Hotel, StaffRole, SubscriptionInfo } from "../domain/types.ts";
-import type { LockProvider } from "../../../lock/types.ts";
+import { LockError, type LockProvider } from "../../../lock/types.ts";
 import { FrontDesk } from "./FrontDesk.tsx";
 import { BillingPage, InvoicesPage } from "./Billing.tsx";
 import { HousekeepingPage } from "./Housekeeping.tsx";
@@ -73,8 +73,10 @@ const canSee = (role: StaffRole | null, page: Page) => { if (page === "platform"
 
 /** Tells a hotel about its subscription. Owner, manager and accountant see the reminder; everyone sees that it is on hold. */
 function SubscriptionBanner({ sub, role }: { sub: SubscriptionInfo | null; role: StaffRole | null }) {
-  if (!sub || sub.state === "ok") return null;
   const boss = role === null || role === "owner" || role === "manager" || role === "accountant";
+  if (sub && sub.trial && sub.state !== "read_only" && boss && sub.days_left != null && sub.days_left >= 0)
+    return <div className="banner" role="status">Free trial: {sub.days_left} {sub.days_left === 1 ? "day" : "days"} left{sub.valid_until ? ` (until ${sub.valid_until})` : ""}. After that, new keys and bookings stop unless the subscription is paid.{sub.message ? <> {sub.message}</> : null}</div>;
+  if (!sub || sub.state === "ok") return null;
   const note = sub.message ? <> {sub.message}</> : null;
   if (sub.state === "read_only")
     return <div className="banner bad" role="alert">This hotel's subscription is on hold. You can look at everything, but new bookings, check-ins, keys and bills are switched off until the payment is received.{note}</div>;
@@ -111,7 +113,7 @@ function ChangePassword({ api, onClose, required, onSignOut }: { api: DataApi; o
   return <Modal title="Change my password" onClose={onClose}>{form}</Modal>;
 }
 
-export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: AuthApi; lock?: LockProvider; offline?: OfflineControl; demo?: { down: boolean; toggle: () => void } }) {
+export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; auth?: AuthApi; lock?: LockProvider; offline?: OfflineControl; demo?: { down: boolean; toggle: () => void } }) {
   const [staff, setStaff] = useState("Front desk");
   const [theme, setTheme] = useState<"light" | "dark">(() => (document.documentElement.dataset.theme === "dark" ? "dark" : "light"));
   const flipTheme = () => {
@@ -124,6 +126,14 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
   const [hotel, setHotel] = useState<Hotel | null | undefined>(undefined);
   const [role, setRole] = useState<StaffRole | null>(() => { try { return (localStorage.getItem("ofortt.role") as StaffRole | null) || null; } catch { return null; } });
   const [sub, setSub] = useState<SubscriptionInfo | null>(null);
+  // While a hotel is on hold, the encoder is not asked to write new keys. Cancelling, erasing, reading and the
+  // lost-card card stay available, so a lost key can still be blocked.
+  const held = sub?.state === "read_only";
+  const lock = useMemo<LockProvider | undefined>(() => {
+    if (!lockIn || !held) return lockIn;
+    const stop = async (): Promise<never> => { throw new LockError("SUBSCRIPTION_ENDED", "This hotel's subscription is on hold, so new keys cannot be made. Renew the subscription to make keys again."); };
+    return { status: () => lockIn.status(), cancelCard: (a, b) => lockIn.cancelCard(a, b), writeLostCard: (r) => lockIn.writeLostCard(r), readCard: () => lockIn.readCard(), eraseCard: () => lockIn.eraseCard(), listCards: (o) => lockIn.listCards(o), issueCard: stop, replaceCard: stop };
+  }, [lockIn, held]);
   const [pwOpen, setPwOpen] = useState(false);
   const [mustChange, setMustChange] = useState(false);
   const [admin, setAdmin] = useState<boolean | undefined>(undefined);

@@ -116,6 +116,7 @@ export type LockErrorCode =
   | "CARD_NOT_FOUND"
   | "LOCK_SOFTWARE_ERROR"
   | "CARD_VERIFY_FAILED"   // the card was written but reading it back did not match; do not hand it over
+  | "SUBSCRIPTION_ENDED"   // the hotel's subscription is on hold: no new keys are written
   | "RATE_LIMITED";        // the encoder takes at most 16 cards a minute
 
 export class LockError extends Error {
