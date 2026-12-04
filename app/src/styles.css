@@ -328,3 +328,7 @@ html[data-theme=dark]{--amberText:#F5C86A}
 .tp-bar.booked{background:#2F6FDE}.tp-bar.in{background:#0A7D52}
 .tp-bar.cl{border-top-left-radius:0;border-bottom-left-radius:0}.tp-bar.cr{border-top-right-radius:0;border-bottom-right-radius:0}
 .tp-key{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px}.tp-key.booked{background:#2F6FDE}.tp-key.in{background:#0A7D52}
+
+.pagetabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px;border-bottom:1px solid var(--line,#d9dde5)}
+.pagetabs button{background:none;border:0;border-bottom:3px solid transparent;padding:8px 14px;font:inherit;font-weight:600;color:inherit;opacity:.65;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.pagetabs button.on{opacity:1;border-bottom-color:#1f5fd6}

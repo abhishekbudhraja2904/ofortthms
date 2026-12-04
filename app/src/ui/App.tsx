@@ -27,31 +27,33 @@ import { MAKER } from "../branding.ts";
 
 type Page = "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "platform";
 
+/** Menu entries that hold several pages show them as tabs at the top, so the menu stays short. The first page is where the entry opens. */
+const TABS: Partial<Record<Page, { page: Page; label: string }[]>> = {
+  desk: [{ page: "desk", label: "Rooms now" }, { page: "tape", label: "Tape chart" }, { page: "reservations", label: "Reservations" }],
+  keys: [{ page: "keys", label: "Check-in and keys" }, { page: "carddesk", label: "Card desk" }, { page: "staffcards", label: "Staff cards" }],
+  guests: [{ page: "guests", label: "Guests" }, { page: "guestids", label: "Guest IDs" }],
+  billing: [{ page: "billing", label: "Bills" }, { page: "invoices", label: "Invoices" }],
+  dayclose: [{ page: "dayclose", label: "Day close" }, { page: "cashhand", label: "Cash handover" }, { page: "approvals", label: "Approvals" }],
+  rooms: [{ page: "rooms", label: "Rooms and floors" }, { page: "hotelstaff", label: "Hotel and staff" }],
+};
+const entryOf = (p: Page): Page => (Object.keys(TABS) as Page[]).find((k) => TABS[k]!.some((t) => t.page === p)) ?? p;
+
 const NAV: { group: string; items: { page: Page; label: string; icon: string }[] }[] = [
   { group: "Daily", items: [
     { page: "today", label: "Today", icon: "M12 3v3 M12 18v3 M3 12h3 M18 12h3 M5.6 5.6l2.1 2.1 M16.3 16.3l2.1 2.1 M5.6 18.4l2.1-2.1 M16.3 7.7l2.1-2.1 M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z" },
-    { page: "tape", label: "Tape chart", icon: "M3 6h18 M3 12h18 M3 18h18 M7 4v4 M15 10v4 M10 16v4" },
     { page: "desk", label: "Front desk", icon: "M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z" },
-    { page: "reservations", label: "Reservations", icon: "M3 5h18v16H3z M3 10h18 M8 3v4 M16 3v4" },
-    { page: "keys", label: "Check-in and keys", icon: "M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8z m0 0L15.5 7.5m0 0l3 3L22 7l-3-3" },
+    { page: "keys", label: "Keys and cards", icon: "M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8z m0 0L15.5 7.5m0 0l3 3L22 7l-3-3" },
     { page: "guests", label: "Guests", icon: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M23 21v-2a4 4 0 0 0-3-3.9 M16 3.1a4 4 0 0 1 0 7.8" },
-    { page: "carddesk", label: "Card desk", icon: "M2 5h20v14H2z M2 10h20 M6 15h4" },
     { page: "housekeeping", label: "Housekeeping", icon: "M22 11.1V12a10 10 0 1 1-5.9-9.1 M22 4L12 14l-3-3" },
   ] },
   { group: "Money", items: [
     { page: "billing", label: "Billing", icon: "M2 5h20v14H2z M2 10h20" },
-    { page: "invoices", label: "Invoices", icon: "M14 2H6v20h12V8z M14 2v6h6 M9 13h6 M9 17h6" },
-    { page: "cashhand", label: "Cash handover", icon: "M12 1v22 M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" },
-    { page: "approvals", label: "Approvals", icon: "M9 12l2 2 4-4 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" },
-    { page: "dayclose", label: "Day close", icon: "M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z" },
+    { page: "dayclose", label: "Day close and cash", icon: "M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z" },
     { page: "reports", label: "Reports", icon: "M4 20V10 M10 20V4 M16 20v-8 M22 20H2" },
   ] },
   { group: "Setup", items: [
-    { page: "rooms", label: "Rooms and floors", icon: "M3 21h18 M5 21V7l7-4 7 4v14 M9 21v-6h6v6" },
-    { page: "guestids", label: "Guest IDs", icon: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" },
-    { page: "staffcards", label: "Staff cards", icon: "M2 5h20v14H2z M7 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4z M14 9h5 M14 13h5" },
+    { page: "rooms", label: "Hotel setup", icon: "M3 21h18 M5 21V7l7-4 7 4v14 M9 21v-6h6v6" },
     { page: "help", label: "Help and support", icon: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3 M12 17h.01" },
-    { page: "hotelstaff", label: "Hotel and staff", icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" },
   ] },
 ];
 const PLATFORM_NAV = { group: "Platform", items: [{ page: "platform" as Page, label: "All hotels", icon: "M3 21h18 M5 21V7l7-4 7 4v14 M9 9h2 M13 9h2 M9 13h2 M13 13h2" }] };
@@ -159,7 +161,7 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
   }, [api, role, approvalTick]);
   // A person whose job cannot see the current page lands on their first allowed page.
   useEffect(() => {
-    if (role && !canSee(role, page)) { const first = NAV.flatMap((g) => g.items).find((i) => canSee(role, i.page)); if (first) setPage(first.page); }
+    if (role && !canSee(role, page)) { const first = NAV.flatMap((g) => g.items.flatMap((i) => [i.page, ...(TABS[i.page] ?? []).map((t) => t.page)])).find((p) => canSee(role, p)); if (first) setPage(first); }
   }, [role, page]);
 
   const goRes = (q?: string) => { setResArg(q); setPage("reservations"); };
@@ -197,8 +199,8 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
               <React.Fragment key={g.group}>
                 <div className="grp">{g.group}</div>
                 {g.items.map((it) => (
-                  <button key={it.page} className={page === it.page ? "on" : ""} onClick={() => (it.page === "reservations" ? goRes() : setPage(it.page))}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d={it.icon} /></svg>{it.label}{it.page === "approvals" && pendingCount > 0 && <span className="navbadge">{pendingCount}</span>}
+                  <button key={it.page} className={entryOf(page) === it.page ? "on" : ""} onClick={() => setPage((TABS[it.page] ?? []).find((t) => canSee(role, t.page))?.page ?? it.page)}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d={it.icon} /></svg>{it.label}{it.page === "dayclose" && pendingCount > 0 && <span className="navbadge">{pendingCount}</span>}
                   </button>
                 ))}
               </React.Fragment>
@@ -217,6 +219,15 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
         <main className="main" key={net.lastSyncAt ?? "never"}>
           <OfflineBar control={offline} demo={demo} />
           <SubscriptionBanner sub={sub} role={role} />
+          {(TABS[entryOf(page)] ?? []).filter((t) => canSee(role, t.page)).length > 1 && (
+            <div className="pagetabs" role="tablist">
+              {TABS[entryOf(page)]!.filter((t) => canSee(role, t.page)).map((t) => (
+                <button key={t.page} role="tab" aria-selected={page === t.page} className={page === t.page ? "on" : ""} onClick={() => (t.page === "reservations" ? goRes() : setPage(t.page))}>
+                  {t.label}{t.page === "approvals" && pendingCount > 0 && <span className="navbadge">{pendingCount}</span>}
+                </button>
+              ))}
+            </div>
+          )}
           {page === "desk" && <FrontDesk api={api} lock={lock} staff={staff} goReservations={goRes} canSetLocks={canSetLocks} />}
           {page === "billing" && <BillingPage api={api} />}
           {page === "invoices" && <InvoicesPage api={api} />}
