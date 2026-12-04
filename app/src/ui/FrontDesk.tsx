@@ -86,15 +86,10 @@ export function FrontDesk({ api, lock, staff, goReservations, canSetLocks = true
 }
 
 function RoomModal({ api, canSetLocks, room, onClose, onChanged, onKeys, onBill }: { api: DataApi; canSetLocks: boolean; room: BoardRoom; onClose: () => void; onChanged: () => void; onKeys: () => void; onBill: () => void }) {
-  const [lockNo, setLockNo] = useState(room.lock_no ?? "");
   const { busy, error, run } = useAction();
   const toast = useToast();
   const ooo = room.status === "out_of_order";
   const canToggle = ooo || room.status === "ready" || room.status === "cleaning";
-  const saveLockNo = async () => {
-    const ok = await run(async () => { await api.setRoomLockNo(room.room_id, lockNo === "" ? null : lockNo); return true; });
-    if (ok) { toast(`Lock number saved for room ${room.number}`); onChanged(); }
-  };
   const toggle = async () => {
     const ok = await run(async () => { await api.setRoomOutOfOrder(room.room_id, !ooo); return true; });
     if (ok) { toast(ooo ? `Room ${room.number} is back in service` : `Room ${room.number} marked out of order`); onChanged(); }
@@ -104,17 +99,7 @@ function RoomModal({ api, canSetLocks, room, onClose, onChanged, onKeys, onBill 
       <p className="mute">{room.type_name} · Floor {room.floor} · {inr(room.base_rate)} per night</p>
       <p style={{ margin: "12px 0" }}><Chip status={room.status} /></p>
       {room.guest_name && <p>Guest: <b>{room.guest_name}</b></p>}
-      {canSetLocks ? (
-        <div className="field" style={{ margin: "14px 0" }}>
-          <label className="f" htmlFor="lockno">Lock number (8 digits, from the lock software)</label>
-          <div style={{ display: "flex", gap: 8 }}>
-            <input id="lockno" inputMode="numeric" maxLength={8} value={lockNo} onChange={(e) => setLockNo(e.target.value.replace(/\D/g, ""))} placeholder="e.g. 01020300" />
-            <button className="btn sec sm" disabled={busy || lockNo === (room.lock_no ?? "") || (lockNo !== "" && lockNo.length !== 8)} onClick={saveLockNo}>Save</button>
-          </div>
-        </div>
-      ) : (
-        <p className="sm mute" style={{ margin: "14px 0" }}>{room.lock_no ? "Lock number is set." : "No lock number yet. The owner sets lock numbers."}</p>
-      )}
+      {!room.lock_no && <p className="sm mute" style={{ margin: "14px 0" }}>No lock number yet. It is set under Hotel setup, Rooms.</p>}
       <div className="err" role="alert">{error}</div>
       <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
         {room.status === "in_house" && room.stay_id && <button className="btn sec" onClick={onBill}>Bill and check-out</button>}
