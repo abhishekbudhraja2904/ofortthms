@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { FreeRoom, ReservationRow, ReservationSource, RoomType } from "../domain/types.ts";
 import { PICKABLE, isSite, sourceLabel } from "../domain/sources.ts";
@@ -73,11 +73,13 @@ export function Reservations({ api, initial }: { api: DataApi; initial?: string 
   );
 }
 
-function NewBooking({ api, onClose, onSaved }: { api: DataApi; onClose: () => void; onSaved: () => void }) {
+export interface BookingPrefill { typeId?: string; roomId?: string; checkIn?: string }
+export function NewBooking({ api, onClose, onSaved, prefill }: { api: DataApi; onClose: () => void; onSaved: () => void; prefill?: BookingPrefill }) {
   const [types, setTypes] = useState<RoomType[]>([]);
   const [typeId, setTypeId] = useState("");
-  const [checkIn, setCheckIn] = useState(todayIn());
-  const [checkOut, setCheckOut] = useState(addDays(todayIn(), 1));
+  const [checkIn, setCheckIn] = useState(prefill?.checkIn ?? todayIn());
+  const [checkOut, setCheckOut] = useState(addDays(prefill?.checkIn ?? todayIn(), 1));
+  const wantRoom = useRef(prefill?.roomId ?? "");
   const [rate, setRate] = useState(0);
   const [rateTouched, setRateTouched] = useState(false);
   const [free, setFree] = useState<FreeRoom[] | null>(null);
@@ -96,7 +98,7 @@ function NewBooking({ api, onClose, onSaved }: { api: DataApi; onClose: () => vo
   const { busy, error, setError, run } = useAction();
   const toast = useToast();
 
-  useEffect(() => { api.listRoomTypes().then((t) => { setTypes(t); if (t[0]) { setTypeId(t[0].id); setRate(t[0].base_rate); } }); }, [api]);
+  useEffect(() => { api.listRoomTypes().then((t) => { setTypes(t); const first = t.find((x) => x.id === prefill?.typeId) ?? t[0]; if (first) { setTypeId(first.id); setRate(first.base_rate); } }); }, [api]);
   const nights = nightsBetween(checkIn, checkOut);
   const datesOk = nights > 0;
 
@@ -104,7 +106,7 @@ function NewBooking({ api, onClose, onSaved }: { api: DataApi; onClose: () => vo
     setRoomId(""); setFree(null);
     if (!typeId || !datesOk) return;
     let live = true;
-    api.availableRooms(typeId, checkIn, checkOut).then((f) => live && setFree(f)).catch(() => live && setFree([]));
+    api.availableRooms(typeId, checkIn, checkOut).then((f) => { if (!live) return; setFree(f); if (wantRoom.current && f.some((x) => x.room_id === wantRoom.current)) setRoomId(wantRoom.current); wantRoom.current = ""; }).catch(() => live && setFree([]));
     return () => { live = false; };
   }, [api, typeId, checkIn, checkOut, datesOk]);
 

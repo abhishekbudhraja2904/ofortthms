@@ -21,14 +21,16 @@ import type { OfflineControl } from "../data/offline.ts";
 import { Wizard } from "./Wizard.tsx";
 import { CardDeskPage } from "./CardDesk.tsx";
 import { HelpPage } from "./Help.tsx";
+import { TapeChartPage } from "./TapeChart.tsx";
 import { TodayPage, ApprovalsPage, CashHandoverPage } from "./Owner.tsx";
 import { MAKER } from "../branding.ts";
 
-type Page = "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "approvals" | "cashhand" | "platform";
+type Page = "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "platform";
 
 const NAV: { group: string; items: { page: Page; label: string; icon: string }[] }[] = [
   { group: "Daily", items: [
     { page: "today", label: "Today", icon: "M12 3v3 M12 18v3 M3 12h3 M18 12h3 M5.6 5.6l2.1 2.1 M16.3 16.3l2.1 2.1 M5.6 18.4l2.1-2.1 M16.3 7.7l2.1-2.1 M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z" },
+    { page: "tape", label: "Tape chart", icon: "M3 6h18 M3 12h18 M3 18h18 M7 4v4 M15 10v4 M10 16v4" },
     { page: "desk", label: "Front desk", icon: "M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z" },
     { page: "reservations", label: "Reservations", icon: "M3 5h18v16H3z M3 10h18 M8 3v4 M16 3v4" },
     { page: "keys", label: "Check-in and keys", icon: "M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8z m0 0L15.5 7.5m0 0l3 3L22 7l-3-3" },
@@ -57,8 +59,8 @@ const PLATFORM_NAV = { group: "Platform", items: [{ page: "platform" as Page, la
 /** Which menu pages each job sees. This only tidies the menu; the database enforces the real rules. */
 const ROLE_PAGES: Record<StaffRole, Page[] | "all"> = {
   owner: "all",
-  manager: ["desk", "reservations", "keys", "carddesk", "guests", "housekeeping", "billing", "invoices", "dayclose", "reports", "rooms", "guestids", "staffcards", "hotelstaff"],
-  front_desk: ["desk", "reservations", "keys", "carddesk", "guests", "housekeeping", "billing", "invoices", "dayclose", "guestids"],
+  manager: ["desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "billing", "invoices", "dayclose", "reports", "rooms", "guestids", "staffcards", "hotelstaff"],
+  front_desk: ["desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "billing", "invoices", "dayclose", "guestids"],
   housekeeping: ["housekeeping"],
   accountant: ["billing", "invoices", "dayclose", "reports"],
 };
@@ -228,6 +230,7 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
           {page === "platform" && <PlatformPage api={api} />}
           {page === "guests" && <GuestsPage api={api} />}
           {page === "help" && <HelpPage />}
+          {page === "tape" && <TapeChartPage api={api} goReservations={goRes} />}
           {page === "today" && <TodayPage api={api} hotelName={hotel?.name ?? ""} goApprovals={() => setPage("approvals")} />}
           {page === "approvals" && <ApprovalsPage api={api} role={role} onChanged={() => setApprovalTick((n) => n + 1)} />}
           {page === "cashhand" && <CashHandoverPage api={api} role={role} />}
