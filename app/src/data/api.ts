@@ -72,6 +72,12 @@ export interface DataApi {
   /** The stay's bill. For an in-house stay with an open bill it also posts the room tariff, once. */
   getFolio(stayId: string): Promise<FolioInfo>;
   addCharge(input: NewCharge): Promise<string>;
+  /** Bill one charge on another room's bill (toStayId), or back on its own room's bill (null). Both bills must be open. */
+  moveCharge(chargeId: string, toStayId: string | null): Promise<void>;
+  /** Send a room's whole bill to another room's bill (group bill); later charges follow. null takes it back. */
+  setPayTo(stayId: string, toStayId: string | null): Promise<void>;
+  /** Close a room's bill when everything on it was sent to another bill, so the guest can check out. */
+  closeMovedBill(stayId: string): Promise<void>;
   /** A correction is a void with a reason, never a delete. */
   voidCharge(chargeId: string, reason: string): Promise<void>;
   recordPayment(input: NewPayment): Promise<string>;

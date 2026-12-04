@@ -88,6 +88,13 @@ export function BillModal({ api, stayId, onClose, onChanged }: { api: DataApi; s
   const payKey = useRef(newRef());
   const [gstin, setGstin] = useState("");
   const [companyId, setCompanyId] = useState("");
+  const [others, setOthers] = useState<BoardRoom[]>([]);
+  const [moving, setMoving] = useState<string | null>(null); // charge being moved, or "all"
+  const [target, setTarget] = useState("");
+  const pickTarget = async (what: string) => {
+    setMoving(what); setTarget("");
+    try { setOthers((await api.listRoomBoard()).filter((r) => r.status === "in_house" && r.stay_id && r.stay_id !== stayId)); } catch { setOthers([]); }
+  };
   const hotelInfo = useContext(HotelCtx);
   const catalog = readPricing(hotelInfo?.pricing);
   const companies = catalog.companies ?? [];
@@ -135,6 +142,15 @@ export function BillModal({ api, stayId, onClose, onChanged }: { api: DataApi; s
     await act(async () => { await api.addCharge({ folio_id: f.folio_id, category: it.category, description: it.name, amount: it.price, gst_rate: it.gst, client_ref: newRef() }); return true; });
     toast(`${it.name} added`);
   };
+  const doMove = async () => {
+    if (!target || !moving) return;
+    const room = others.find((r) => r.stay_id === target)?.number;
+    const ok = await act(async () => { if (moving === "all") await api.setPayTo(stayId, target); else await api.moveCharge(moving, target); return true; });
+    if (ok) { setMoving(null); toast(moving === "all" ? `The whole bill now goes to room ${room}` : `Charge now billed to room ${room}`); }
+  };
+  const bringBack = async (chargeId: string) => { if (await act(async () => { await api.moveCharge(chargeId, null); return true; })) toast("Charge is back on its own bill"); };
+  const takeBack = async () => { if (await act(async () => { await api.setPayTo(stayId, null); return true; })) toast("This room's bill is its own again"); };
+  const closeEmpty = async () => { if (await act(async () => { await api.closeMovedBill(stayId); return true; })) setNote("This bill is closed because everything on it is paid on room " + (f.charges.find((c) => c.billed_to_room)?.billed_to_room ?? "") + "'s bill. The guest can be checked out."); };
   const doVoid = async () => {
     const ok = await act(async () => { await api.voidCharge(voiding!, voidWhy); return true; });
     if (ok) { setVoiding(null); setVoidWhy(""); }
@@ -171,14 +187,24 @@ export function BillModal({ api, stayId, onClose, onChanged }: { api: DataApi; s
       <table style={{ width: "100%", borderCollapse: "collapse", margin: "12px 0" }}>
         <thead><tr>{["Item", "Amount", "GST", "Total", ""].map((h) => <th key={h} className="sm" style={{ textAlign: h === "Item" ? "left" : "right", padding: 6 }}>{h}</th>)}</tr></thead>
         <tbody>
-          {f.charges.map((c) => (
-            <tr key={c.id} style={{ borderTop: "1px solid #E1E8F3", opacity: c.voided ? .5 : 1 }}>
-              <td style={{ padding: 6, textDecoration: c.voided ? "line-through" : undefined }}>{c.description}{c.voided && <div className="sm mute">Voided: {c.void_reason}</div>}</td>
+          {f.charges.map((c) => {
+            const away = !!c.billed_to_room && !c.voided;
+            return (
+            <tr key={c.id} style={{ borderTop: "1px solid #E1E8F3", opacity: c.voided || away ? .55 : 1 }}>
+              <td style={{ padding: 6, textDecoration: c.voided ? "line-through" : undefined }}>
+                {c.from_room ? `Room ${c.from_room}: ` : ""}{c.description}
+                {c.voided && <div className="sm mute">Voided: {c.void_reason}</div>}
+                {away && <div className="sm mute">Billed to room {c.billed_to_room}'s bill</div>}
+              </td>
               <td style={{ padding: 6, textAlign: "right" }}>{money(c.amount)}</td>
               <td style={{ padding: 6, textAlign: "right" }}>{c.gst_rate}%</td>
-              <td style={{ padding: 6, textAlign: "right" }}>{money(c.amount + c.tax)}</td>
-              <td style={{ padding: 6, textAlign: "right" }}>{open && !c.voided && c.category !== "room" && <button className="btn red sm" onClick={() => setVoiding(c.id)}>Void</button>}</td>
-            </tr>))}
+              <td style={{ padding: 6, textAlign: "right" }}>{away ? "—" : money(c.amount + c.tax)}</td>
+              <td style={{ padding: 6, textAlign: "right", whiteSpace: "nowrap" }}>
+                {open && !c.voided && (c.from_room || away) && !offline && <button className="btn sec sm" onClick={() => bringBack(c.id)}>{c.from_room ? "Send back" : "Bring back"}</button>}
+                {open && !c.voided && !c.from_room && !away && !offline && <button className="btn sec sm" onClick={() => pickTarget(c.id)}>Move</button>}{" "}
+                {open && !c.voided && !c.from_room && c.category !== "room" && <button className="btn red sm" onClick={() => setVoiding(c.id)}>Void</button>}
+              </td>
+            </tr>); })}
         </tbody>
       </table>
       {voiding && (
@@ -191,6 +217,15 @@ export function BillModal({ api, stayId, onClose, onChanged }: { api: DataApi; s
           </div>
         </div>)}
 
+      {moving && moving !== "all" && (
+        <div className="note" style={{ marginBottom: 12 }}>
+          <label className="f" htmlFor="mvto">Bill this charge to which room?</label>
+          <div style={{ display: "flex", gap: 8 }}>
+            <select id="mvto" value={target} onChange={(e) => setTarget(e.target.value)}><option value="">Choose a room</option>{others.map((r) => <option key={r.room_id} value={r.stay_id!}>Room {r.number} · {r.guest_name}</option>)}</select>
+            <button className="btn sm" disabled={busy || !target} onClick={doMove}>Move</button>
+            <button className="btn sec sm" onClick={() => setMoving(null)}>Cancel</button>
+          </div>
+        </div>)}
       {open && items.length > 0 && (
         <div style={{ marginBottom: 12 }}>
           <span className="f">Tap to add</span>
@@ -208,6 +243,22 @@ export function BillModal({ api, stayId, onClose, onChanged }: { api: DataApi; s
           <div className="field"><button className="btn sec" disabled={busy || !desc.trim() || !(Number(amt) > 0)} onClick={addCharge}>Add</button></div>
         </div>)}
 
+      {open && !offline && (
+        <div className="note" style={{ marginBottom: 12 }}>
+          {f.pay_to ? (
+            <>This room's whole bill goes to <b>room {f.pay_to.room}</b>. Take the payment and issue the invoice there. <button className="btn sec sm" disabled={busy} onClick={takeBack}>Take it back</button></>
+          ) : moving === "all" ? (
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <label className="f" htmlFor="mvall" style={{ margin: 0 }}>Send this room's whole bill to</label>
+              <select id="mvall" value={target} onChange={(e) => setTarget(e.target.value)}><option value="">Choose a room</option>{others.map((r) => <option key={r.room_id} value={r.stay_id!}>Room {r.number} · {r.guest_name}</option>)}</select>
+              <button className="btn sm" disabled={busy || !target} onClick={doMove}>Send</button>
+              <button className="btn sec sm" onClick={() => setMoving(null)}>Cancel</button>
+            </div>
+          ) : (
+            <>Group or company paying for several rooms? <button className="btn sec sm" onClick={() => pickTarget("all")}>Send this whole bill to another room</button></>
+          )}
+          {f.total === 0 && f.charges.some((c) => c.billed_to_room && !c.voided) && <div style={{ marginTop: 8 }}>Everything here is on another bill. <button className="btn sm" disabled={busy || f.paid !== 0} onClick={closeEmpty}>Close this bill</button>{f.paid !== 0 && <span className="sm mute"> Payments were taken on this bill; refund them or take payment on the main bill first.</span>}</div>}
+        </div>)}
       <div className="card" style={{ padding: 14, marginBottom: 12 }}>
         <div style={{ display: "flex", justifyContent: "space-between" }}><span>Taxable value</span><span>{money(f.taxable)}</span></div>
         <div style={{ display: "flex", justifyContent: "space-between" }}><span>GST</span><span>{money(f.tax)}</span></div>

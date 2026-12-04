@@ -190,6 +190,11 @@ export interface ChargeRow {
   charge_date: Day;
   voided: boolean;
   void_reason: string | null;
+  /** Set when this charge happened in another room and is billed here. */
+  from_room?: string | null;
+  /** Set when this room's charge is billed on another room's bill (that room's number and stay). */
+  billed_to_room?: string | null;
+  billed_to_stay?: string | null;
 }
 
 export interface PaymentRow {
@@ -252,6 +257,8 @@ export interface FolioInfo {
   paid: number;
   balance: number;
   invoice: InvoiceRow | null;
+  /** When this room's whole bill is sent to another room's bill. */
+  pay_to?: { stay_id: string; room: string } | null;
 }
 
 export interface NewCharge {

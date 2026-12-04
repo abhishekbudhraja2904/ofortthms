@@ -313,14 +313,16 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
         sum = await run<any>(sb.from("folio_summary").select("*").eq("stay_id", stayId).single());
       }
       const [ch, pay, invs] = await Promise.all([
-        run<any[]>(sb.from("folio_charges").select("id,category,description,amount,gst_rate,charge_date,voided_at,void_reason").eq("folio_id", sum.folio_id).order("created_at")),
+        run<any[]>(sb.rpc("bill_charges", { p_folio: sum.folio_id })),
         run<any[]>(sb.from("payments").select("id,kind,mode,amount,reference,received_at").eq("folio_id", sum.folio_id).order("received_at")),
         run<any[]>(sb.from("invoices").select("invoice_no,issued_at,customer_name,customer_gstin,lines,taxable,cgst,sgst,total").eq("folio_id", sum.folio_id)),
       ]);
       const charges: ChargeRow[] = ch.map((c) => ({
         id: c.id, category: c.category, description: c.description, amount: num(c.amount), gst_rate: num(c.gst_rate),
         tax: Math.round(num(c.amount) * num(c.gst_rate)) / 100, charge_date: c.charge_date, voided: !!c.voided_at, void_reason: c.void_reason,
+        from_room: c.from_room ?? null, billed_to_room: c.billed_to_room ?? null, billed_to_stay: c.billed_to_stay ?? null,
       }));
+      const payTo = (await run<any[]>(sb.rpc("bill_pay_to", { p_folio: sum.folio_id })))[0];
       const payments: PaymentRow[] = pay.map((p) => ({ ...p, amount: num(p.amount), reference: p.reference ?? null }));
       const invoice: InvoiceRow | null = invs[0]
         ? { ...invs[0], customer_gstin: invs[0].customer_gstin ?? null, taxable: num(invs[0].taxable), cgst: num(invs[0].cgst), sgst: num(invs[0].sgst), total: num(invs[0].total) }
@@ -330,6 +332,7 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
         guest_name: st.reservations.guests.name, check_in: st.reservations.check_in, check_out: st.reservations.check_out,
         expected_out_at: st.expected_out_at, charges, payments,
         taxable: num(sum.taxable), tax: num(sum.tax), total: num(sum.total), paid: num(sum.paid), balance: num(sum.balance), invoice,
+        pay_to: payTo ? { stay_id: payTo.stay_id, room: payTo.room } : null,
       };
     },
 
@@ -404,6 +407,9 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
         throw e;
       }
     },
+    async moveCharge(chargeId, toStayId) { await run(sb.rpc("move_charge", { p_charge: chargeId, p_to_stay: toStayId })); },
+    async setPayTo(stayId, toStayId) { await run(sb.rpc("set_pay_to", { p_stay: stayId, p_to_stay: toStayId })); },
+    async closeMovedBill(stayId) { await run(sb.rpc("close_moved_bill", { p_stay: stayId })); },
     async setPricing(p) {
       const m = await mine();
       if (!m || m.role !== "owner") throw new DataError("NOT_ALLOWED", "Only the owner can change the rates.");

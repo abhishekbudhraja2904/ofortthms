@@ -38,10 +38,10 @@ export async function fetchSnapshot(sb: any): Promise<MemoryState> {
   ]);
 
   const stayIds = stayRows.map((s) => s.id);
-  const folioRows = stayIds.length ? await rows<any>(sb.from("folios").select("id,stay_id,status").in("stay_id", stayIds)) : [];
+  const folioRows = stayIds.length ? await rows<any>(sb.from("folios").select("id,stay_id,status,pay_to").in("stay_id", stayIds)) : [];
   const folioIds = folioRows.map((f) => f.id);
   const [charges, payments, invoices, cards] = await Promise.all([
-    folioIds.length ? rows<any>(sb.from("folio_charges").select("id,folio_id,category,description,amount,gst_rate,charge_date,voided_at,void_reason,client_ref").in("folio_id", folioIds).order("created_at")) : [],
+    folioIds.length ? rows<any>(sb.from("folio_charges").select("id,folio_id,category,description,amount,gst_rate,charge_date,voided_at,void_reason,client_ref,bill_to").in("folio_id", folioIds).order("created_at")) : [],
     folioIds.length ? rows<any>(sb.from("payments").select("id,folio_id,kind,mode,amount,reference,received_at,client_ref").in("folio_id", folioIds).order("received_at")) : [],
     folioIds.length ? rows<any>(sb.from("invoices").select("folio_id,invoice_no,issued_at,customer_name,customer_gstin,lines,taxable,cgst,sgst,total").in("folio_id", folioIds)) : [],
     stayIds.length ? rows<any>(sb.from("key_cards").select("id,stay_id,client_ref,card_id,card_slot,dai,holder,valid_from,valid_until,status,lock_enforcement,cancel_reason,issued_at").in("stay_id", stayIds)) : [],
@@ -69,11 +69,11 @@ export async function fetchSnapshot(sb: any): Promise<MemoryState> {
   const folios: FolioRec[] = folioRows.map((f) => {
     const inv = invoices.find((i) => i.folio_id === f.id);
     return {
-      id: f.id, stayId: f.stay_id, status: f.status,
+      id: f.id, stayId: f.stay_id, status: f.status, payTo: f.pay_to ?? null,
       charges: charges.filter((c) => c.folio_id === f.id).map((c) => ({
         id: c.id, category: c.category, description: c.description, amount: num(c.amount), gst_rate: num(c.gst_rate),
         tax: Math.round(num(c.amount) * num(c.gst_rate)) / 100, charge_date: String(c.charge_date).slice(0, 10),
-        voided: !!c.voided_at, void_reason: c.void_reason ?? null, clientRef: c.client_ref ?? null,
+        voided: !!c.voided_at, void_reason: c.void_reason ?? null, clientRef: c.client_ref ?? null, billTo: c.bill_to ?? null,
       })),
       payments: payments.filter((p) => p.folio_id === f.id).map((p) => ({
         id: p.id, kind: p.kind, mode: p.mode, amount: num(p.amount), reference: p.reference ?? null, received_at: p.received_at, clientRef: p.client_ref ?? null,

@@ -18,9 +18,9 @@ import type { DataApi } from "./api.ts";
 
 export interface RoomRec { id: string; number: string; floor: number; typeId: string; outOfOrder: boolean; dirty: boolean; lockNo: string | null; lastDai: number | null }
 export interface StayRec { id: string; resId: string; roomId: string; dai: number; checkedInAt: string; expectedOutAt: string; clientRef: string | null; open: boolean }
-export interface ChargeRec extends ChargeRow { clientRef: string | null }
+export interface ChargeRec extends ChargeRow { clientRef: string | null; /** Bill this charge is billed on (folio id); empty = its own. */ billTo?: string | null }
 export interface PayRec extends PaymentRow { clientRef: string | null }
-export interface FolioRec { id: string; stayId: string; status: "open" | "closed"; charges: ChargeRec[]; payments: PayRec[]; invoice: InvoiceRow | null }
+export interface FolioRec { id: string; stayId: string; status: "open" | "closed"; charges: ChargeRec[]; payments: PayRec[]; invoice: InvoiceRow | null; payTo?: string | null }
 export interface CardRec extends CardRow { stayId: string; clientRef: string }
 export interface GuestRec {
   id: string; name: string; phone: string | null;
@@ -440,8 +440,16 @@ export class MemoryDataApi implements DataApi {
     if (!f) throw new DataError("NOT_FOUND", "bill not found");
     return f;
   }
+  /** Every live charge billed on this bill, from this room or another. */
+  private billedHere(f: FolioRec): ChargeRec[] {
+    return this.folios.flatMap((x) => x.charges.filter((c) => !c.voided && (c.billTo ?? x.id) === f.id));
+  }
+  private roomOfFolio(f: FolioRec): string {
+    const st = this.stays.find((s) => s.id === f.stayId)!;
+    return this.rooms.find((r) => r.id === st.roomId)!.number;
+  }
   private totals(f: FolioRec) {
-    const live = f.charges.filter((c) => !c.voided);
+    const live = this.billedHere(f);
     const taxable = this.r2(live.reduce((a, c) => a + c.amount, 0));
     const tax = this.r2(live.reduce((a, c) => a + this.lineTax(c), 0));
     const paid = this.r2(f.payments.reduce((a, p) => a + (p.kind === "payment" ? p.amount : -p.amount), 0));
@@ -456,7 +464,8 @@ export class MemoryDataApi implements DataApi {
     const n = Math.max(1, nightsBetween(res.checkIn, res.checkOut));
     f.charges.push({ id: this.id("chg"), category: "room", description: `Room ${room.number} tariff × ${n} night${n > 1 ? "s" : ""}`,
       amount: res.rate * n, gst_rate: res.rate <= this.tax.thr ? this.tax.low : this.tax.high, tax: 0, charge_date: this.today(),
-      voided: false, void_reason: null, clientRef: null });
+      voided: false, void_reason: null, clientRef: null,
+      billTo: f.payTo && this.folios.find((x) => x.id === f.payTo)?.status === "open" ? f.payTo : null });
   }
 
   async getFolio(stayId: string): Promise<FolioInfo> {
@@ -471,8 +480,17 @@ export class MemoryDataApi implements DataApi {
     return {
       folio_id: f.id, stay_id: st.id, status: f.status, stay_status: st.open ? "in_house" : "checked_out", room_number: room.number,
       guest_name: g.name, check_in: res.checkIn, check_out: res.checkOut, expected_out_at: st.expectedOutAt,
-      charges: f.charges.map(({ clientRef: _c, ...c }) => ({ ...c, tax: this.lineTax(c) })), payments: f.payments.map(({ clientRef: _c, ...p }) => p),
+      charges: [
+        ...f.charges.map(({ clientRef: _c, billTo, ...c }) => {
+          const dest = billTo && billTo !== f.id ? this.folios.find((x) => x.id === billTo) : undefined;
+          return { ...c, tax: this.lineTax(c), billed_to_room: dest ? this.roomOfFolio(dest) : null, billed_to_stay: dest ? dest.stayId : null };
+        }),
+        ...this.folios.filter((x) => x.id !== f.id).flatMap((x) => x.charges.filter((c) => c.billTo === f.id)
+          .map(({ clientRef: _c, billTo: _b, ...c }) => ({ ...c, tax: this.lineTax(c), from_room: this.roomOfFolio(x) }))),
+      ],
+      payments: f.payments.map(({ clientRef: _c, ...p }) => p),
       ...t, invoice: f.invoice,
+      pay_to: f.payTo ? (() => { const d = this.folios.find((x) => x.id === f.payTo)!; return { stay_id: d.stayId, room: this.roomOfFolio(d) }; })() : null,
     };
   }
 
@@ -486,8 +504,56 @@ export class MemoryDataApi implements DataApi {
     if (!(p.amount > 0)) throw new DataError("INVALID", "amount must be more than zero");
     const c: ChargeRec = { id: this.id("chg"), category: p.category ?? "other", description: p.description.trim(), amount: p.amount,
       gst_rate: p.gst_rate ?? this.tax.other, tax: 0, charge_date: p.at ? istDay(p.at) : this.today(), voided: false, void_reason: null, clientRef: p.client_ref ?? null };
+    if (f.payTo && this.folios.find((x) => x.id === f.payTo)?.status === "open") c.billTo = f.payTo;
     f.charges.push(c);
     return c.id;
+  }
+
+  async moveCharge(chargeId: string, toStayId: string | null) {
+    const own = this.folios.find((x) => x.charges.some((c) => c.id === chargeId));
+    const c = own?.charges.find((x) => x.id === chargeId);
+    if (!own || !c) throw new DataError("NOT_FOUND", "charge not found");
+    if (c.voided) throw new DataError("INVALID", "charge is already voided");
+    const cur = this.folioById(c.billTo ?? own.id);
+    if (cur.status !== "open") throw new DataError("INVALID", "bill is already invoiced");
+    if (toStayId === null) { c.billTo = null; return; }
+    const dest = this.folioOf(toStayId);
+    if (dest.status !== "open") throw new DataError("INVALID", "the other bill is already invoiced");
+    c.billTo = dest.id === own.id ? null : dest.id;
+  }
+
+  async setPayTo(stayId: string, toStayId: string | null) {
+    const f = this.folioOf(stayId);
+    if (f.status !== "open") throw new DataError("INVALID", "bill is already invoiced");
+    if (toStayId === null) {
+      const was = f.payTo ? this.folios.find((x) => x.id === f.payTo) : undefined;
+      if (was && was.status === "open") for (const c of f.charges) if (!c.voided && c.billTo === was.id) c.billTo = null;
+      f.payTo = null;
+      return;
+    }
+    const dest = this.folioOf(toStayId);
+    if (dest.id === f.id) throw new DataError("INVALID", "a bill cannot be sent to itself");
+    if (dest.status !== "open") throw new DataError("INVALID", "the other bill is already invoiced");
+    if (dest.payTo) throw new DataError("INVALID", "that room sends its own bill elsewhere; choose the main bill");
+    if (this.folios.some((x) => x.payTo === f.id)) throw new DataError("INVALID", "other rooms send their bills here, so this one cannot be sent away");
+    const mine = this.stays.find((x) => x.id === stayId)!;
+    if (mine.open) this.postRoom(mine, f);   // the room tariff must exist before it can move
+    f.payTo = dest.id;
+    for (const c of f.charges) {
+      if (c.voided) continue;
+      const cur = c.billTo ? this.folios.find((x) => x.id === c.billTo) : undefined;
+      if (!cur || cur.status === "open") c.billTo = dest.id;
+    }
+  }
+
+  async closeMovedBill(stayId: string) {
+    const f = this.folioOf(stayId);
+    if (f.status !== "open") throw new DataError("INVALID", "bill is already invoiced");
+    const t = this.totals(f);
+    if (t.total !== 0) throw new DataError("INVALID", "this bill still has charges of its own; invoice it instead");
+    if (!f.charges.some((c) => !c.voided && c.billTo && c.billTo !== f.id)) throw new DataError("INVALID", "nothing was sent to another bill");
+    if (t.paid !== 0) throw new DataError("INVALID", "this bill has payments on it; refund them or take payment on the main bill");
+    f.status = "closed";
   }
 
   async voidCharge(chargeId: string, reason: string) {
@@ -588,7 +654,10 @@ export class MemoryDataApi implements DataApi {
     const series = opts.series ?? "A";
     if (!/^[A-Z0-9]{1,4}$/.test(series)) throw new DataError("INVALID", "series must be 1 to 4 capital letters or digits");
     if (f.status === "closed") throw new DataError("INVALID", "bill is already invoiced");
-    const live = f.charges.filter((c) => !c.voided);
+    const live = this.billedHere(f).map((c) => {
+      const owner = this.folios.find((x) => x.charges.includes(c))!;
+      return owner.id === f.id ? c : { ...c, description: `Room ${this.roomOfFolio(owner)}: ${c.description}` };
+    });
     const t = this.totals(f);
     if (t.taxable === 0) throw new DataError("INVALID", "nothing to invoice");
     if (t.paid < t.total) throw new DataError("INVALID", `balance due: ${this.r2(t.total - t.paid)}`);
