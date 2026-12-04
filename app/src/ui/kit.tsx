@@ -1,3 +1,4 @@
+import type { Pricing } from "../domain/pricing.ts";
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { BoardStatus } from "../domain/types.ts";
 
@@ -34,7 +35,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
 export const OfflineCtx = createContext(false);
 export const useIsOffline = () => useContext(OfflineCtx);
 /** The signed-in hotel, so invoices can print its name, address and GSTIN. */
-export const HotelCtx = createContext<{ name: string; city?: string | null; address?: string | null; phone?: string | null; gstin?: string | null } | null>(null);
+export const HotelCtx = createContext<{ name: string; city?: string | null; address?: string | null; phone?: string | null; gstin?: string | null; pricing?: Pricing } | null>(null);
 
 const ToastCtx = createContext<(msg: string) => void>(() => {});
 export const useToast = () => useContext(ToastCtx);

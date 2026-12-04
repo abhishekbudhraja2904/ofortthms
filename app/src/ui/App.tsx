@@ -20,12 +20,13 @@ import { OfflineBar, useOfflineStatus } from "./OfflineBar.tsx";
 import type { OfflineControl } from "../data/offline.ts";
 import { Wizard } from "./Wizard.tsx";
 import { CardDeskPage } from "./CardDesk.tsx";
+import { RatesPage } from "./Rates.tsx";
 import { HelpPage } from "./Help.tsx";
 import { TapeChartPage } from "./TapeChart.tsx";
 import { TodayPage, ApprovalsPage, CashHandoverPage } from "./Owner.tsx";
 import { MAKER } from "../branding.ts";
 
-type Page = "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "platform";
+type Page = "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "rates" | "platform";
 
 /** Menu entries that hold several pages show them as tabs at the top, so the menu stays short. The first page is where the entry opens. */
 const TABS: Partial<Record<Page, { page: Page; label: string }[]>> = {
@@ -34,7 +35,7 @@ const TABS: Partial<Record<Page, { page: Page; label: string }[]>> = {
   guests: [{ page: "guests", label: "Guests" }, { page: "guestids", label: "Guest IDs" }],
   billing: [{ page: "billing", label: "Bills" }, { page: "invoices", label: "Invoices" }],
   dayclose: [{ page: "dayclose", label: "Day close" }, { page: "cashhand", label: "Cash handover" }, { page: "approvals", label: "Approvals" }],
-  rooms: [{ page: "rooms", label: "Rooms and floors" }, { page: "hotelstaff", label: "Hotel and staff" }],
+  rooms: [{ page: "rooms", label: "Rooms and floors" }, { page: "rates", label: "Rates" }, { page: "hotelstaff", label: "Hotel and staff" }],
 };
 const entryOf = (p: Page): Page => (Object.keys(TABS) as Page[]).find((k) => TABS[k]!.some((t) => t.page === p)) ?? p;
 
@@ -66,7 +67,7 @@ const ROLE_PAGES: Record<StaffRole, Page[] | "all"> = {
   housekeeping: ["housekeeping"],
   accountant: ["billing", "invoices", "dayclose", "reports"],
 };
-const canSee = (role: StaffRole | null, page: Page) => { if (page === "platform" || page === "help") return true; if (page === "today") return !role || role === "owner"; if (page === "cashhand") return !role || role !== "housekeeping"; if (page === "approvals") return !role || role !== "housekeeping"; if (!role) return true; const p = ROLE_PAGES[role]; return p === "all" || p.includes(page); };
+const canSee = (role: StaffRole | null, page: Page) => { if (page === "platform" || page === "help") return true; if (page === "rates") return !role || role === "owner"; if (page === "today") return !role || role === "owner"; if (page === "cashhand") return !role || role !== "housekeeping"; if (page === "approvals") return !role || role !== "housekeeping"; if (!role) return true; const p = ROLE_PAGES[role]; return p === "all" || p.includes(page); };
 
 /** Tells a hotel about its subscription. Owner, manager and accountant see the reminder; everyone sees that it is on hold. */
 function SubscriptionBanner({ sub, role }: { sub: SubscriptionInfo | null; role: StaffRole | null }) {
@@ -245,6 +246,7 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
           {page === "today" && <TodayPage api={api} hotelName={hotel?.name ?? ""} goApprovals={() => setPage("approvals")} />}
           {page === "approvals" && <ApprovalsPage api={api} role={role} onChanged={() => setApprovalTick((n) => n + 1)} />}
           {page === "cashhand" && <CashHandoverPage api={api} role={role} />}
+          {page === "rates" && <RatesPage api={api} canEdit={role === "owner" || role === null} onChanged={loadHotel} />}
           {page === "hotelstaff" && <HotelStaffPage api={api} canEdit={role === "owner" || role === null} onHotelChanged={loadHotel} />}
           {page === "keys" && <KeysPage api={api} lock={lock} staff={staff} />}
           {page === "reservations" && <Reservations key={resArg ?? "all"} api={api} initial={resArg} />}

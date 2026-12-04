@@ -11,6 +11,7 @@ import type {
 } from "../domain/types.ts";
 import { roomNumber } from "../domain/setup.ts";
 import { buildReport, istDay } from "../domain/report.ts";
+import type { Pricing } from "../domain/pricing.ts";
 import type { ReportData } from "../domain/report.ts";
 import { DataError, checkHotelPatch } from "./api.ts";
 import type { DataApi } from "./api.ts";
@@ -695,6 +696,7 @@ export class MemoryDataApi implements DataApi {
 
   // ── owner protection (demo: one person, so nothing needs approval) ──
   private handovers: CashHandover[] = [];
+  async setPricing(p: Pricing) { this.needHotel(); this.hotel = { ...this.hotel!, pricing: p }; }
   async setApprovalsRequired(on: boolean) { this.needHotel(); this.hotel = { ...this.hotel!, approvals_required: on }; }
   async listApprovals(): Promise<ApprovalRow[]> { return []; }
   async decideApproval(): Promise<"approved" | "rejected" | "failed"> { throw new DataError("NOT_FOUND", "request not found"); }

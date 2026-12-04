@@ -3,6 +3,7 @@
 // and recent housekeeping tasks. It reads with the signed-in user's rights, so a role that cannot see
 // bookings or bills simply gets none.
 // NOT TESTED AGAINST A LIVE SUPABASE PROJECT; the mapping is tested with a stand-in client (test/offline.test.ts).
+import { readPricing } from "../domain/pricing.ts";
 import type { MemoryState, ResRec, GuestRec, StayRec, FolioRec, CardRec, HkRec, RoomRec } from "./memory.ts";
 import { DataError } from "./api.ts";
 
@@ -21,7 +22,7 @@ async function rows<T = any>(q: PromiseLike<{ data: T[] | null; error: any }>): 
 export async function fetchSnapshot(sb: any): Promise<MemoryState> {
   const members = await rows<any>(sb.from("hotel_members").select("hotel_id").limit(1));
   if (!members.length) throw new DataError("NOT_FOUND", "No hotel yet.");
-  const hs = await rows<any>(sb.from("hotels").select("id,name,city,checkin_time,checkout_time,tax_rules,invoice_prefix").eq("id", members[0].hotel_id));
+  const hs = await rows<any>(sb.from("hotels").select("id,name,city,checkin_time,checkout_time,tax_rules,invoice_prefix,pricing").eq("id", members[0].hotel_id));
   const h = hs[0];
   if (!h) throw new DataError("NOT_FOUND", "No hotel yet.");
 
@@ -102,7 +103,7 @@ export async function fetchSnapshot(sb: any): Promise<MemoryState> {
 
   return {
     v: 1,
-    hotel: { id: h.id, name: h.name, city: h.city, checkin_time: String(h.checkin_time).slice(0, 5), checkout_time: String(h.checkout_time).slice(0, 5) },
+    hotel: { id: h.id, name: h.name, city: h.city, checkin_time: String(h.checkin_time).slice(0, 5), checkout_time: String(h.checkout_time).slice(0, 5), pricing: readPricing(h.pricing) },
     types: types.map((t) => ({ id: t.id, name: t.name, base_rate: num(t.base_rate) })),
     rooms, guests: [...guests.values()], res, stays, cards: keyCards, folios, hk,
     tax: {

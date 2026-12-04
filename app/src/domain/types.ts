@@ -15,6 +15,8 @@ export interface Hotel {
   managers_set_locks?: boolean;
   /** When true, only the owner can void a charge, refund or issue a credit note; others must ask. */
   approvals_required?: boolean;
+  /** Seasons, weekend rates and meal plans (see domain/pricing.ts). */
+  pricing?: import("./pricing.ts").Pricing;
   checkin_time: string; // "14:00"
   checkout_time: string;
 }

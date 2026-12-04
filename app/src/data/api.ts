@@ -1,6 +1,7 @@
 // What the screens need from the back end. Two implementations:
 //   MemoryDataApi   (memory.ts)   in-browser, for development and demos, same rules as the database
 //   SupabaseDataApi (supabase.ts) the real thing, a thin layer over the functions in supabase/migrations
+import type { Pricing } from "../domain/pricing.ts";
 import type { ReportData } from "../domain/report.ts";
 import type {
   BoardRoom, ApprovalRow, CashExpected, CashHandover, OwnerToday, CheckInInput, Day, DayClose, ExportData, FolioInfo, NewDayClose, FreeRoom, NewCharge, NewPayment, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, NewCard, StayInfo, HkTask, HkStaff, NewRooms, CreditNote, NewCreditNote, InvoiceListRow,
@@ -144,6 +145,8 @@ export interface DataApi {
   setManagersSetLocks(allow: boolean): Promise<void>;
   /** Owner only: when on, voids, refunds and credit notes by anyone else go to the owner for approval. */
   setApprovalsRequired(on: boolean): Promise<void>;
+  /** Owner only: save the seasons, weekend rates and meal plans. */
+  setPricing(p: Pricing): Promise<void>;
   /** Owner: everything waiting plus the last 30 days of decisions. Others: their own requests. */
   listApprovals(): Promise<ApprovalRow[]>;
   decideApproval(id: string, approve: boolean, note?: string): Promise<"approved" | "rejected" | "failed">;

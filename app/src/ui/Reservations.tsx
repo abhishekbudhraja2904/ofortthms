@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { FreeRoom, ReservationRow, ReservationSource, RoomType } from "../domain/types.ts";
 import { PICKABLE, isSite, sourceLabel } from "../domain/sources.ts";
 import { readBookingText, whatWasFound } from "../domain/pasteBooking.ts";
 import { addDays, inr, nightsBetween, todayIn } from "../domain/availability.ts";
-import { Modal, fmtDay, useAction, useToast } from "./kit.tsx";
+import { quote, quoteSummary, readPricing } from "../domain/pricing.ts";
+import { HotelCtx, Modal, fmtDay, useAction, useToast } from "./kit.tsx";
 
 type Tab = "upcoming" | "today" | "cancelled";
 
@@ -82,6 +83,10 @@ export function NewBooking({ api, onClose, onSaved, prefill }: { api: DataApi; o
   const wantRoom = useRef(prefill?.roomId ?? "");
   const [rate, setRate] = useState(0);
   const [rateTouched, setRateTouched] = useState(false);
+  const hotel = useContext(HotelCtx);
+  const pricing = readPricing(hotel?.pricing);
+  const [mealId, setMealId] = useState("");
+  const meal = pricing.meals.find((m) => m.id === mealId);
   const [free, setFree] = useState<FreeRoom[] | null>(null);
   const [roomId, setRoomId] = useState("");
   const [name, setName] = useState("");
@@ -101,6 +106,11 @@ export function NewBooking({ api, onClose, onSaved, prefill }: { api: DataApi; o
   useEffect(() => { api.listRoomTypes().then((t) => { setTypes(t); const first = t.find((x) => x.id === prefill?.typeId) ?? t[0]; if (first) { setTypeId(first.id); setRate(first.base_rate); } }); }, [api]);
   const nights = nightsBetween(checkIn, checkOut);
   const datesOk = nights > 0;
+  // The rate follows the seasons, weekends and meal plan the owner set, until staff type their own.
+  const base = types.find((t) => t.id === typeId)?.base_rate ?? 0;
+  const q = quote(base, checkIn, checkOut, typeId, pricing, meal?.perNight ?? 0);
+  const special = q.nights.some((x) => x.label) || !!meal;
+  useEffect(() => { if (!rateTouched && datesOk && base > 0) setRate(q.average); }, [rateTouched, datesOk, base, q.average]);
 
   useEffect(() => {
     setRoomId(""); setFree(null);
@@ -142,7 +152,7 @@ export function NewBooking({ api, onClose, onSaved, prefill }: { api: DataApi; o
     const id = await run(() => api.createReservation({
       guest: { name: name.trim(), phone: phone.trim() || undefined }, room_type_id: typeId, room_id: roomId || null,
       check_in: checkIn, check_out: checkOut, adults, nightly_rate: rate, advance_expected: advance, source,
-      notes: paidBySite ? `[Paid by ${sourceLabel(source)}] ${notes}`.trim() : notes,
+      notes: [paidBySite ? `[Paid by ${sourceLabel(source)}]` : "", meal ? `[Meal plan: ${meal.name}]` : "", notes].filter(Boolean).join(" "),
       external_ref: isSite(source) ? extRef.trim() || undefined : undefined,
     }));
     if (id) { toast("Booking saved for " + name.trim()); onSaved(); }
@@ -182,6 +192,10 @@ export function NewBooking({ api, onClose, onSaved, prefill }: { api: DataApi; o
           <select id="nb-type" value={typeId} onChange={(e) => pickType(e.target.value)}>{types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></div>
         <div className="field"><label className="f" htmlFor="nb-rate">Rate per night (₹)</label><input id="nb-rate" type="number" min={1} value={rate} onChange={(e) => { setRate(Number(e.target.value)); setRateTouched(true); }} /></div>
       </div>
+      {pricing.meals.length > 0 && <div className="field"><label className="f" htmlFor="nb-meal">Meal plan</label>
+        <select id="nb-meal" value={mealId} onChange={(e) => setMealId(e.target.value)}><option value="">No meals</option>{pricing.meals.map((m) => <option key={m.id} value={m.id}>{m.name} (+{inr(m.perNight)} per night)</option>)}</select></div>}
+      {datesOk && special && !rateTouched && <p className="sm mute" style={{ margin: "-4px 0 10px" }}>{quoteSummary(q)}. Rate shown is the average per night.</p>}
+      {rateTouched && special && <p className="sm" style={{ margin: "-4px 0 10px" }}>You changed the rate by hand. <button className="btn sm sec" type="button" onClick={() => setRateTouched(false)}>Use the listed rate ({inr(q.average)})</button></p>}
       <div className="field"><label className="f" htmlFor="nb-room">Room {free && <span className="mute" style={{ fontWeight: 400 }}>({free.length} free)</span>}</label>
         <select id="nb-room" value={roomId} onChange={(e) => setRoomId(e.target.value)} disabled={!free || free.length === 0}>
           <option value="">Choose later</option>{(free ?? []).map((r) => <option key={r.room_id} value={r.room_id}>{r.number} (floor {r.floor})</option>)}

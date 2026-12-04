@@ -10,6 +10,7 @@
 //    example, another PC booked the same room) is put on a "needs attention" list and is never lost.
 //  * A bill printed offline is a PROVISIONAL bill. The real GST invoice is numbered by the server when
 //    the PC reconnects, so invoice numbers stay in sequence. The list of provisional-to-real numbers is kept.
+import type { Pricing } from "../domain/pricing.ts";
 import type { ReportData } from "../domain/report.ts";
 import type {
   BoardRoom, CheckInInput, Day, FolioInfo, FreeRoom, Hotel, HkTask, HkStaff, CreditNote, NewCreditNote, InvoiceListRow, NewCard, NewCharge, NewPayment, NewReservation, NewRooms,
@@ -541,6 +542,7 @@ export class OfflineApi implements DataApi, OfflineControl {
   getIdSettings(): Promise<IdSettings> { return this.needsInternet("getIdSettings", "ID settings", []); }
   getMyRole(): Promise<StaffRole | null> { return this.read("getMyRole", []); }
   updateHotel(patch: HotelPatch): Promise<void> { return this.needsInternet("updateHotel", "Changing the hotel details", [patch]); }
+  setPricing(p: Pricing): Promise<void> { return this.needsInternet("setPricing", "Changing the rates", [p]); }
   setApprovalsRequired(on: boolean): Promise<void> { return this.needsInternet("setApprovalsRequired", "Changing the approval rule", [on]); }
   listApprovals(): Promise<ApprovalRow[]> { return this.needsInternet("listApprovals", "Approval requests", []); }
   decideApproval(id: string, approve: boolean, note?: string): Promise<"approved" | "rejected" | "failed"> { return this.needsInternet("decideApproval", "Deciding a request", [id, approve, note]); }

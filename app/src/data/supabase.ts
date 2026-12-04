@@ -6,6 +6,8 @@ import { DataError, isNetworkError, checkHotelPatch } from "./api.ts";
 import { roomNumber } from "../domain/setup.ts";
 import { addDays, todayIn } from "../domain/availability.ts";
 import { buildReport, istDay } from "../domain/report.ts";
+import type { Pricing } from "../domain/pricing.ts";
+import { readPricing } from "../domain/pricing.ts";
 import type { ReportData } from "../domain/report.ts";
 import type {
   ApprovalRow, CashExpected, CashHandover, BoardRoom, CardRow, CheckInInput, ChargeRow, Day, FolioInfo, FreeRoom, InvoiceRow, NewCard, NewCharge, NewPayment, PaymentRow, StayInfo, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, HkTask, HkStaff, CreditNote, NewCreditNote, InvoiceListRow, NewRooms, DayClose, ExportData, NewDayClose,
@@ -87,8 +89,8 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     async getHotel(): Promise<Hotel | null> {
       const m = await mine();
       if (!m) return null;
-      const h = await run<any>(sb.from("hotels").select("id,name,city,address,phone,gstin,managers_set_locks,approvals_required,checkin_time,checkout_time").eq("id", m.hotel_id).single());
-      return { id: h.id, name: h.name, city: h.city, address: h.address ?? null, phone: h.phone ?? null, gstin: h.gstin ?? null, managers_set_locks: !!h.managers_set_locks, approvals_required: h.approvals_required !== false,
+      const h = await run<any>(sb.from("hotels").select("id,name,city,address,phone,gstin,managers_set_locks,approvals_required,pricing,checkin_time,checkout_time").eq("id", m.hotel_id).single());
+      return { id: h.id, name: h.name, city: h.city, address: h.address ?? null, phone: h.phone ?? null, gstin: h.gstin ?? null, managers_set_locks: !!h.managers_set_locks, approvals_required: h.approvals_required !== false, pricing: readPricing(h.pricing),
         checkin_time: String(h.checkin_time).slice(0, 5), checkout_time: String(h.checkout_time).slice(0, 5) };
     },
     async getMyRole() { return (await mine())?.role ?? null; },
@@ -401,6 +403,11 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
         await askOwner("credit_note", input, `Credit note. Reason: ${input.reason}`);
         throw e;
       }
+    },
+    async setPricing(p) {
+      const m = await mine();
+      if (!m || m.role !== "owner") throw new DataError("NOT_ALLOWED", "Only the owner can change the rates.");
+      await run(sb.from("hotels").update({ pricing: p }).eq("id", m.hotel_id));
     },
     async setApprovalsRequired(on) {
       const m = await mine();
