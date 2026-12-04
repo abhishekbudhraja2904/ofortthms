@@ -304,3 +304,6 @@ html[data-theme=dark]{--amberText:#F5C86A}
 .pwbtn:hover{background:rgba(26,95,208,.1)}
 [data-theme=dark] .pwbtn{color:#8FB4FF}
 [data-theme=dark] .pwbtn:hover{background:rgba(143,180,255,.14)}
+
+.madeby{display:block;margin-top:8px;font-size:11px;color:#7F93B8;text-decoration:none;letter-spacing:.04em}
+.madeby:hover{color:#C4D2EE}

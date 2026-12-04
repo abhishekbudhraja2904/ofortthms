@@ -20,8 +20,10 @@ import { OfflineBar, useOfflineStatus } from "./OfflineBar.tsx";
 import type { OfflineControl } from "../data/offline.ts";
 import { Wizard } from "./Wizard.tsx";
 import { CardDeskPage } from "./CardDesk.tsx";
+import { HelpPage } from "./Help.tsx";
+import { MAKER } from "../branding.ts";
 
-type Page = "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "platform";
+type Page = "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "platform";
 
 const NAV: { group: string; items: { page: Page; label: string; icon: string }[] }[] = [
   { group: "Daily", items: [
@@ -42,6 +44,7 @@ const NAV: { group: string; items: { page: Page; label: string; icon: string }[]
     { page: "rooms", label: "Rooms and floors", icon: "M3 21h18 M5 21V7l7-4 7 4v14 M9 21v-6h6v6" },
     { page: "guestids", label: "Guest IDs", icon: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" },
     { page: "staffcards", label: "Staff cards", icon: "M2 5h20v14H2z M7 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4z M14 9h5 M14 13h5" },
+    { page: "help", label: "Help and support", icon: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3 M12 17h.01" },
     { page: "hotelstaff", label: "Hotel and staff", icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" },
   ] },
 ];
@@ -55,7 +58,7 @@ const ROLE_PAGES: Record<StaffRole, Page[] | "all"> = {
   housekeeping: ["housekeeping"],
   accountant: ["billing", "invoices", "dayclose", "reports"],
 };
-const canSee = (role: StaffRole | null, page: Page) => { if (page === "platform") return true; if (!role) return true; const p = ROLE_PAGES[role]; return p === "all" || p.includes(page); };
+const canSee = (role: StaffRole | null, page: Page) => { if (page === "platform" || page === "help") return true; if (!role) return true; const p = ROLE_PAGES[role]; return p === "all" || p.includes(page); };
 
 /** Tells a hotel about its subscription. Owner, manager and accountant see the reminder; everyone sees that it is on hold. */
 function SubscriptionBanner({ sub, role }: { sub: SubscriptionInfo | null; role: StaffRole | null }) {
@@ -192,6 +195,7 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
             </button>
             {auth && <button className="btn sec sm" onClick={() => setPwOpen(true)}>Change password</button>}
             {auth && <button className="btn sec sm" onClick={signOut}>Sign out</button>}
+            <a className="madeby" href={MAKER.site} target="_blank" rel="noreferrer">Built by {MAKER.name}</a>
           </div>
         </aside>
         <main className="main" key={net.lastSyncAt ?? "never"}>
@@ -209,6 +213,7 @@ export function App({ api, auth, lock, offline, demo }: { api: DataApi; auth?: A
           {page === "carddesk" && <CardDeskPage api={api} lock={lock} goBilling={() => setPage("billing")} />}
           {page === "platform" && <PlatformPage api={api} />}
           {page === "guests" && <GuestsPage api={api} />}
+          {page === "help" && <HelpPage />}
           {page === "hotelstaff" && <HotelStaffPage api={api} canEdit={role === "owner" || role === null} onHotelChanged={loadHotel} />}
           {page === "keys" && <KeysPage api={api} lock={lock} staff={staff} />}
           {page === "reservations" && <Reservations key={resArg ?? "all"} api={api} initial={resArg} />}

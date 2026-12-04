@@ -18,7 +18,7 @@ await esbuild.build({
   format: "iife", target: "es2020", jsx: "automatic",
   nodePaths: [globalRoot, "node_modules"],
   loader: { ".css": "css" },
-  define: { "process.env.SUPABASE_URL": JSON.stringify(process.env.SUPABASE_URL ?? ""), "process.env.SUPABASE_ANON_KEY": JSON.stringify(process.env.SUPABASE_ANON_KEY ?? ""), "process.env.NODE_ENV": '"production"' },
+  define: { "process.env.SUPABASE_URL": JSON.stringify(process.env.SUPABASE_URL ?? ""), "process.env.SUPABASE_ANON_KEY": JSON.stringify(process.env.SUPABASE_ANON_KEY ?? ""), "process.env.NODE_ENV": '"production"', "process.env.BUILD_DATE": JSON.stringify(new Date().toISOString().slice(0, 10)) },
   logLevel: "info",
 });
 await esbuild.build({ entryPoints: { app: "src/styles.css" }, bundle: true, outdir: out, logLevel: "error" });

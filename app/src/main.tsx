@@ -9,6 +9,7 @@ import { fetchSnapshot } from "./data/snapshot.ts";
 import { HttpLockProvider } from "../../lock/http-provider.ts";
 import { App } from "./ui/App.tsx";
 import { useAction, PasswordInput } from "./ui/kit.tsx";
+import { MAKER } from "./branding.ts";
 
 const sb = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!);
 // A second, throwaway client (it never saves a sign-in) used only to create a new staff login.
@@ -55,6 +56,7 @@ function SignIn({ onDone }: { onDone: () => void }) {
         <div className="err" role="alert">{error}</div>
         <button className="btn" style={{ width: "100%" }} disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
       </form>
+      <p className="sm mute" style={{ textAlign: "center", marginTop: 14 }}>Built and supported by <a href={MAKER.site} target="_blank" rel="noreferrer">{MAKER.name}</a>{MAKER.phone ? " · " + MAKER.phone : ""}</p>
     </div>
   );
 }
