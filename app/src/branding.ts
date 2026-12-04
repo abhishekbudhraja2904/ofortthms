@@ -2,7 +2,7 @@
 export const MAKER = {
   name: "Daftar Labs",
   site: "https://daftarlabs.in",
-  phone: "",
-  email: "",
+  phone: "+91 99533 01173",
+  email: "abisshekkbudhraja@gmail.com",
 };
 export const BUILD_DATE: string = process.env.BUILD_DATE ?? "";
