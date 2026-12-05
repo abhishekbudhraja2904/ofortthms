@@ -117,6 +117,8 @@ export function TodayPage({ api, hotelName, go }: { api: DataApi; hotelName: str
   const [facts, setFacts] = useState<{ occupied: number; rooms: number; arrivals: number; departures: number } | null>(null);
   const [alerts, setAlerts] = useState<{ needs: Alert[]; watch: Alert[] } | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [withAlerts, setWithAlerts] = useState(true);
   const [err, setErr] = useState("");
   const load = useCallback(async () => {
     try {
@@ -146,7 +148,8 @@ export function TodayPage({ api, hotelName, go }: { api: DataApi; hotelName: str
   if (err) return <><div className="top"><div><h1>Today</h1></div></div><p className="err">{err}</p></>;
   if (!t || !facts) return <div className="main"><div className="spin" /></div>;
   const total = t.money.cash + t.money.upi + t.money.card + t.money.other;
-  const text = ownerSummaryText({ hotelName, ...facts }, t);
+  const extra = alerts ? [...alerts.needs, ...alerts.watch] : [];
+  const text = ownerSummaryText({ hotelName, ...facts }, t, withAlerts ? extra : undefined);
   const tile = (label: string, value: string, sub?: string) => (
     <div className="otile"><div className="sm mute">{label}</div><div className="otv">{value}</div>{sub && <div className="sm mute">{sub}</div>}</div>
   );
@@ -161,7 +164,21 @@ export function TodayPage({ api, hotelName, go }: { api: DataApi; hotelName: str
   return (
     <div className="owner">
       <div className="top"><div><h1>Today</h1><p className="mute">{hotelName}, {new Date(t.day + "T12:00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}</p></div>
-        <a className="btn sec" href={whatsappLink(text)} target="_blank" rel="noreferrer">Share on WhatsApp</a></div>
+        <button className="btn sec" aria-expanded={sharing} onClick={() => setSharing(!sharing)}>Share on WhatsApp</button></div>
+      {sharing && (
+        <div className="oshare">
+          <div className="sm mute" style={{ marginBottom: 6 }}>This message opens in WhatsApp. You choose who to send it to.</div>
+          <pre className="oshtext">{text}</pre>
+          <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginTop: 10 }}>
+            <label style={{ display: "flex", gap: 8, alignItems: "center", marginRight: "auto" }}>
+              <input type="checkbox" checked={withAlerts} disabled={!extra.length} onChange={(e) => setWithAlerts(e.target.checked)} />
+              {extra.length ? `Add things to look at (${extra.length})` : "Nothing to look at today"}
+            </label>
+            <button className="btn sec sm" onClick={() => setSharing(false)}>Not now</button>
+            <a className="btn sm" href={whatsappLink(text)} target="_blank" rel="noreferrer" onClick={() => setSharing(false)}>Open WhatsApp</a>
+          </div>
+        </div>
+      )}
       <div className="ogrid"><div className="ocol">
       {!alerts ? <p className="mute">Checking for problems…</p> : needs.length + watch.length === 0 ? (
         <div className="oclear" role="status">All clear. Nothing needs you right now.</div>

@@ -495,3 +495,8 @@ html[data-theme=dark]{--amberText:#F5C86A}
 [data-theme=dark] .orv{color:var(--ink)}
 [data-theme=dark] .orv.neg{color:#FF8A80}
 [data-theme=dark] .oclear{background:#08392C;color:#9FE1CB;border-color:#0F6E56}
+
+.oshare{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 14px;background:#fff;max-width:620px}
+.oshtext{white-space:pre-wrap;font:inherit;font-size:14px;margin:0;padding:10px 12px;border-radius:10px;background:#E7F7EC;color:#123}
+[data-theme=dark] .oshare{background:#13213D}
+[data-theme=dark] .oshtext{background:#0F3A2A;color:#DFF5E8}
