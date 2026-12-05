@@ -34,8 +34,10 @@ export function checkHotelPatch(p: HotelPatch) {
   const gstin = p.gstin.trim().toUpperCase();
   if (gstin && !/^[0-9A-Z]{15}$/.test(gstin)) throw new DataError("INVALID", "A GSTIN has exactly 15 letters and digits.");
   for (const t of [p.checkin_time, p.checkout_time]) if (!/^\d{2}:\d{2}$/.test(t)) throw new DataError("INVALID", "Enter check-in and check-out times like 14:00.");
+  const g = p.overdue_grace_min;
+  if (g !== undefined && !(Number.isInteger(g) && g >= 0 && g <= 240)) throw new DataError("INVALID", "The grace time is in whole minutes, from 0 to 240.");
   const nul = (v: string) => (v.trim() ? v.trim() : null);
-  return { name, city: nul(p.city), address: nul(p.address), phone: nul(p.phone), gstin: gstin || null, checkin_time: p.checkin_time, checkout_time: p.checkout_time };
+  return { name, city: nul(p.city), address: nul(p.address), phone: nul(p.phone), gstin: gstin || null, checkin_time: p.checkin_time, checkout_time: p.checkout_time, ...(g !== undefined ? { overdue_grace_min: g } : {}) };
 }
 
 export interface DataApi {

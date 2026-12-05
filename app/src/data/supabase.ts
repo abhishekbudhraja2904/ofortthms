@@ -89,9 +89,9 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     async getHotel(): Promise<Hotel | null> {
       const m = await mine();
       if (!m) return null;
-      const h = await run<any>(sb.from("hotels").select("id,name,city,address,phone,gstin,managers_set_locks,approvals_required,pricing,checkin_time,checkout_time").eq("id", m.hotel_id).single());
+      const h = await run<any>(sb.from("hotels").select("id,name,city,address,phone,gstin,managers_set_locks,approvals_required,pricing,checkin_time,checkout_time,overdue_grace_min").eq("id", m.hotel_id).single());
       return { id: h.id, name: h.name, city: h.city, address: h.address ?? null, phone: h.phone ?? null, gstin: h.gstin ?? null, managers_set_locks: !!h.managers_set_locks, approvals_required: h.approvals_required !== false, pricing: readPricing(h.pricing),
-        checkin_time: String(h.checkin_time).slice(0, 5), checkout_time: String(h.checkout_time).slice(0, 5) };
+        checkin_time: String(h.checkin_time).slice(0, 5), checkout_time: String(h.checkout_time).slice(0, 5), overdue_grace_min: typeof h.overdue_grace_min === "number" ? h.overdue_grace_min : 30 };
     },
     async getMyRole() { return (await mine())?.role ?? null; },
     async updateHotel(patch) {

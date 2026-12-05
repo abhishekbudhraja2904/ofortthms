@@ -35,7 +35,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
 export const OfflineCtx = createContext(false);
 export const useIsOffline = () => useContext(OfflineCtx);
 /** The signed-in hotel, so invoices can print its name, address and GSTIN. */
-export const HotelCtx = createContext<{ name: string; city?: string | null; address?: string | null; phone?: string | null; gstin?: string | null; pricing?: Pricing } | null>(null);
+export const HotelCtx = createContext<{ name: string; city?: string | null; address?: string | null; phone?: string | null; gstin?: string | null; pricing?: Pricing; checkout_time?: string; overdue_grace_min?: number } | null>(null);
 
 const ToastCtx = createContext<(msg: string) => void>(() => {});
 export const useToast = () => useContext(ToastCtx);

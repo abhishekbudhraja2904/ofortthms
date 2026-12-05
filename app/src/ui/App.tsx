@@ -26,17 +26,18 @@ import { HelpPage } from "./Help.tsx";
 import { TapeChartPage } from "./TapeChart.tsx";
 import { TodayPage, ApprovalsPage, CashHandoverPage } from "./Owner.tsx";
 import { MAKER } from "../branding.ts";
+import { HomePage } from "./Home.tsx";
 import { SearchBar, type SearchActions } from "./Search.tsx";
 import { KeysModal } from "./Keys.tsx";
 import { CheckInSheet } from "./CheckIn.tsx";
 import { BillModal } from "./Billing.tsx";
 import type { BoardRoom, ReservationRow } from "../domain/types.ts";
 
-type Page = "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "rates" | "maintenance" | "lostfound" | "platform";
+type Page = "home" | "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "rates" | "maintenance" | "lostfound" | "platform";
 
 /** Menu entries that hold several pages show them as tabs at the top, so the menu stays short. The first page is where the entry opens. */
 const TABS: Partial<Record<Page, { page: Page; label: string }[]>> = {
-  desk: [{ page: "desk", label: "Rooms now" }, { page: "tape", label: "Tape chart" }, { page: "reservations", label: "Reservations" }],
+  desk: [{ page: "home", label: "Home" }, { page: "desk", label: "Rooms" }, { page: "tape", label: "Tape chart" }, { page: "reservations", label: "Reservations" }],
   keys: [{ page: "keys", label: "Check-in and keys" }, { page: "carddesk", label: "Card desk" }, { page: "staffcards", label: "Staff cards" }],
   housekeeping: [{ page: "housekeeping", label: "Cleaning" }, { page: "maintenance", label: "Maintenance" }, { page: "lostfound", label: "Lost and found" }],
   guests: [{ page: "guests", label: "Guests" }, { page: "guestids", label: "Guest IDs" }],
@@ -69,12 +70,16 @@ const PLATFORM_NAV = { group: "Platform", items: [{ page: "platform" as Page, la
 /** Which menu pages each job sees. This only tidies the menu; the database enforces the real rules. */
 const ROLE_PAGES: Record<StaffRole, Page[] | "all"> = {
   owner: "all",
-  manager: ["desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "reports", "rooms", "guestids", "staffcards", "hotelstaff"],
-  front_desk: ["desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "guestids"],
+  manager: ["home", "desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "reports", "rooms", "guestids", "staffcards", "hotelstaff"],
+  front_desk: ["home", "desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "guestids"],
   housekeeping: ["housekeeping", "maintenance", "lostfound"],
   accountant: ["billing", "invoices", "dayclose", "reports"],
 };
 const canSee = (role: StaffRole | null, page: Page) => { if (page === "platform" || page === "help") return true; if (page === "rates") return !role || role === "owner"; if (page === "today") return !role || role === "owner"; if (page === "cashhand") return !role || role !== "housekeeping"; if (page === "approvals") return !role || role !== "housekeeping"; if (!role) return true; const p = ROLE_PAGES[role]; return p === "all" || p.includes(page); };
+
+/** The page each job opens on. */
+const homeOf = (role: StaffRole | null): Page =>
+  role === "owner" ? "today" : role === "housekeeping" ? "housekeeping" : role === "accountant" ? "billing" : "home";
 
 /** Tells a hotel about its subscription. Owner, manager and accountant see the reminder; everyone sees that it is on hold. */
 function SubscriptionBanner({ sub, role }: { sub: SubscriptionInfo | null; role: StaffRole | null }) {
@@ -126,6 +131,8 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
   const [hotel, setHotel] = useState<Hotel | null | undefined>(undefined);
   const [role, setRole] = useState<StaffRole | null>(() => { try { return (localStorage.getItem("ofortt.role") as StaffRole | null) || null; } catch { return null; } });
   const [sub, setSub] = useState<SubscriptionInfo | null>(null);
+  // The job remembered on this PC picks the first page; if the real job turns out different, its own home opens.
+  const roleAtStart = React.useRef(role);
   // While a hotel is on hold, the encoder is not asked to write new keys. Cancelling, erasing, reading and the
   // lost-card card stay available, so a lost key can still be blocked.
   const held = sub?.state === "read_only";
@@ -137,7 +144,7 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
   const [pwOpen, setPwOpen] = useState(false);
   const [mustChange, setMustChange] = useState(false);
   const [admin, setAdmin] = useState<boolean | undefined>(undefined);
-  const [page, setPage] = useState<Page>(() => { try { return localStorage.getItem("ofortt.role") === "owner" ? "today" : "desk"; } catch { return "desk"; } });
+  const [page, setPage] = useState<Page>(() => { try { return homeOf((localStorage.getItem("ofortt.role") as StaffRole | null) || null); } catch { return "home"; } });
   const [approvalTick, setApprovalTick] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
   const [resArg, setResArg] = useState<string | undefined>();
@@ -162,7 +169,7 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
   }, [api]);
   useEffect(loadHotel, [loadHotel]);
   useEffect(() => {
-    api.getMyRole().then((r) => { setRole(r); try { if (r) localStorage.setItem("ofortt.role", r); } catch { /* storage blocked */ } }).catch(() => { /* keep the last known job */ });
+    api.getMyRole().then((r) => { if (r !== roleAtStart.current) setPage(homeOf(r)); setRole(r); try { if (r) localStorage.setItem("ofortt.role", r); } catch { /* storage blocked */ } }).catch(() => { /* keep the last known job */ });
   }, [api]);
   useEffect(() => {
     api.getSubscription().then(setSub).catch(() => { /* offline: keep the last known state */ });
@@ -253,6 +260,7 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
               ))}
             </div>
           )}
+          {page === "home" && <HomePage api={api} lock={lock} staff={staff} role={role} go={{ reservations: goRes, maintenance: () => setPage("maintenance"), guestIds: () => setPage("guestids"), approvals: () => setPage("approvals"), rooms: () => setPage("desk") }} />}
           {page === "desk" && <FrontDesk api={api} lock={lock} staff={staff} goReservations={goRes} canSetLocks={canSetLocks} />}
           {page === "billing" && <BillingPage api={api} />}
           {page === "invoices" && <InvoicesPage api={api} />}

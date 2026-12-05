@@ -20,7 +20,7 @@ export function HotelStaffPage({ api, canEdit, onHotelChanged }: { api: DataApi;
   const add = useAction();
   const row = useAction();
   const [hotel, setHotel] = useState<Hotel | null>(null);
-  const [f, setF] = useState({ name: "", city: "", address: "", phone: "", gstin: "", checkin_time: "14:00", checkout_time: "12:00" });
+  const [f, setF] = useState({ name: "", city: "", address: "", phone: "", gstin: "", checkin_time: "14:00", checkout_time: "12:00", overdue_grace_min: 30 });
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [loadError, setLoadError] = useState("");
   const [n, setN] = useState({ name: "", email: "", password: "", role: "front_desk" as StaffRole });
@@ -33,7 +33,7 @@ export function HotelStaffPage({ api, canEdit, onHotelChanged }: { api: DataApi;
   const load = useCallback(async () => {
     try {
       const [h, s] = await Promise.all([api.getHotel(), api.listStaff()]);
-      if (h) { setHotel(h); setF({ name: h.name, city: h.city ?? "", address: h.address ?? "", phone: h.phone ?? "", gstin: h.gstin ?? "", checkin_time: h.checkin_time, checkout_time: h.checkout_time }); }
+      if (h) { setHotel(h); setF({ name: h.name, city: h.city ?? "", address: h.address ?? "", phone: h.phone ?? "", gstin: h.gstin ?? "", checkin_time: h.checkin_time, checkout_time: h.checkout_time, overdue_grace_min: h.overdue_grace_min ?? 30 }); }
       setStaff(s); setLoadError("");
     } catch (e) { setLoadError((e as Error).message); }
   }, [api]);
@@ -83,6 +83,7 @@ export function HotelStaffPage({ api, canEdit, onHotelChanged }: { api: DataApi;
         <div className="row">
           <div className="field"><label className="f" htmlFor="hs-in">Check-in time</label><input id="hs-in" type="time" value={f.checkin_time} disabled={!canEdit} onChange={(e) => set({ checkin_time: e.target.value })} /></div>
           <div className="field"><label className="f" htmlFor="hs-out">Check-out time</label><input id="hs-out" type="time" value={f.checkout_time} disabled={!canEdit} onChange={(e) => set({ checkout_time: e.target.value })} /></div>
+          <div className="field"><label className="f" htmlFor="hs-grace">Overdue after (minutes)</label><input id="hs-grace" type="number" min={0} max={240} step={5} value={f.overdue_grace_min} disabled={!canEdit} onChange={(e) => set({ overdue_grace_min: Math.round(Number(e.target.value) || 0) })} title="How long after check-out time a guest still in the room shows as overdue on the reception home" /></div>
         </div>
         {hot.error && <div className="banner" role="alert">{hot.error}</div>}
         {canEdit && <button className="btn" disabled={hot.busy || offline || !hotel} onClick={saveHotel}>Save hotel details</button>}

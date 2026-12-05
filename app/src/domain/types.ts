@@ -19,12 +19,14 @@ export interface Hotel {
   pricing?: import("./pricing.ts").Pricing;
   checkin_time: string; // "14:00"
   checkout_time: string;
+  /** Minutes after check-out time before a stay shows as overdue on the reception home. Default 30. */
+  overdue_grace_min?: number;
 }
 
 export type StaffRole = "owner" | "manager" | "front_desk" | "housekeeping" | "accountant";
 
 /** What the owner may change about the hotel. Empty text clears a field. */
-export interface HotelPatch { name: string; city: string; address: string; phone: string; gstin: string; checkin_time: string; checkout_time: string }
+export interface HotelPatch { name: string; city: string; address: string; phone: string; gstin: string; checkin_time: string; checkout_time: string; overdue_grace_min?: number }
 
 export interface StaffMember { user_id: string; name: string; email: string | null; role: StaffRole; active: boolean }
 export interface NewStaff { name: string; email: string; password: string; role: StaffRole }

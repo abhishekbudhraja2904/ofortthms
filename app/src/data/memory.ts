@@ -764,7 +764,7 @@ export class MemoryDataApi implements DataApi {
   async updateHotel(patch: HotelPatch) {
     this.needHotel();
     const r = checkHotelPatch(patch);
-    this.hotel = { ...this.hotel!, name: r.name, city: r.city, address: r.address, phone: r.phone, gstin: r.gstin, checkin_time: r.checkin_time, checkout_time: r.checkout_time };
+    this.hotel = { ...this.hotel!, name: r.name, city: r.city, address: r.address, phone: r.phone, gstin: r.gstin, checkin_time: r.checkin_time, checkout_time: r.checkout_time, ...(r.overdue_grace_min !== undefined ? { overdue_grace_min: r.overdue_grace_min } : {}) };
   }
 
   // ── owner protection (demo: one person, so nothing needs approval) ──
