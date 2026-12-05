@@ -277,7 +277,7 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
           {page === "guests" && <GuestsPage key={guestArg ?? "all"} api={api} initial={guestArg} canBlock={role === null || role === "owner" || role === "manager"} />}
           {page === "help" && <HelpPage />}
           {page === "tape" && <TapeChartPage api={api} goReservations={goRes} />}
-          {page === "today" && <TodayPage api={api} hotelName={hotel?.name ?? ""} goApprovals={() => setPage("approvals")} />}
+          {page === "today" && <TodayPage api={api} hotelName={hotel?.name ?? ""} go={(p) => (p === "reservations" ? goRes() : setPage(p))} />}
           {page === "approvals" && <ApprovalsPage api={api} role={role} onChanged={() => setApprovalTick((n) => n + 1)} />}
           {page === "cashhand" && <CashHandoverPage api={api} role={role} />}
           {page === "maintenance" && <MaintenancePage api={api} />}
