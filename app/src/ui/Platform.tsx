@@ -2,7 +2,7 @@
 // Only a login listed as a platform admin gets any data here; everyone else is refused by the database.
 import React, { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
-import type { PlatformHotel, SubPaymentSummary, SubscriptionState } from "../domain/types.ts";
+import { FEATURES, type Feature, type PlatformHotel, type SubPaymentSummary, type SubscriptionState } from "../domain/types.ts";
 import { todayIn } from "../domain/availability.ts";
 import { PasswordInput, useAction, useToast, fmtDay } from "./kit.tsx";
 import { money } from "./Billing.tsx";
@@ -45,6 +45,8 @@ export function PlatformPage({ api }: { api: DataApi }) {
   const [loadError, setLoadError] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [d, setD] = useState<Draft | null>(null);
+  const [plan, setPlan] = useState("");
+  const [feats, setFeats] = useState<Feature[]>([]);
   const [pw, setPw] = useState("");
   const [q, setQ] = useState("");
   const addAct = useAction();
@@ -67,7 +69,7 @@ export function PlatformPage({ api }: { api: DataApi }) {
   }, [api]);
   useEffect(() => { load(); }, [load]);
 
-  const edit = (h: PlatformHotel) => { if (open === h.hotel_id) { setOpen(null); return; } setPayFor(null); setOpen(h.hotel_id); setD(toDraft(h)); setPw(""); act.setError(""); };
+  const edit = (h: PlatformHotel) => { if (open === h.hotel_id) { setOpen(null); return; } setPayFor(null); setOpen(h.hotel_id); setD(toDraft(h)); setPlan(h.plan_code ?? ""); setFeats(h.features ?? []); setPw(""); act.setError(""); };
   const resetOwner = (h: PlatformHotel) => act.run(async () => {
     await api.resetPassword(h.owner_user_id!, pw); toast(`${h.owner_name ?? "The owner"}'s password is changed`); setPw("");
   });
@@ -79,6 +81,7 @@ export function PlatformPage({ api }: { api: DataApi }) {
     return { plan_code: x.plan_code.trim() || undefined, monthly: x.monthly.trim() === "" ? null : Number(x.monthly),
       valid_until: x.valid_until || null, warn_days: wd, grace_days: gd, message: x.message.trim() || null };
   };
+  const saveFeatures = (h: PlatformHotel) => act.run(async () => { await api.adminSetFeatures(h.hotel_id, plan, feats); toast(`${h.name}: plan and features saved`); await load(); });
   const save = (h: PlatformHotel) => act.run(async () => { await api.adminSaveSubscription(h.hotel_id, patchOf(d!)); toast("Saved"); await load(); });
   const startPay = (h: PlatformHotel) => {
     if (payFor === h.hotel_id) { setPayFor(null); return; }
@@ -200,6 +203,7 @@ export function PlatformPage({ api }: { api: DataApi }) {
               <div className="arr">
                 <div>
                   <b>{h.name}</b> <span className="chip st-inhouse" style={{ marginLeft: 6 }}>{h.rooms} rooms</span> <span className={"chip " + w.cls} style={{ marginLeft: 6 }}>{w.label}</span>
+                  {(h.plan_code || (h.features ?? []).length > 0) && <span className="chip st-arriving" style={{ marginLeft: 6 }}>{[h.plan_code, (h.features ?? []).map((f) => FEATURES.find((x) => x.key === f)?.label ?? f).join(", ")].filter(Boolean).join(" · ")}</span>}
                   <div className="sm mute">
                     {[h.city, h.owner_name && `Owner ${h.owner_name}`, h.owner_email].filter(Boolean).join(" · ") || "No owner yet"}
                     {" · "}{h.status === "suspended" || h.status === "cancelled" ? "On hold" : h.valid_until ? `Paid until ${fmtDay(h.valid_until)}${h.days_left != null ? (h.days_left >= 0 ? ` (${h.days_left} days left)` : ` (${-h.days_left} days late)`) : ""}` : "No due date set"}
@@ -242,6 +246,19 @@ export function PlatformPage({ api }: { api: DataApi }) {
                   <div className="field"><label className="f" htmlFor={"pl-msg-" + h.hotel_id}>Message on their screen (optional)</label><input id={"pl-msg-" + h.hotel_id} value={d.message} onChange={(e) => setD({ ...d, message: e.target.value })} placeholder="For example: Your account is on hold. Please call ..." /></div>
                   {act.error && <div className="banner" role="alert">{act.error}</div>}
                   <button className="btn" disabled={act.busy} onClick={() => save(h)}>Save</button>
+                  <div className="pfeat">
+                    <b>Plan and features</b>
+                    <div className="field" style={{ marginTop: 8 }}><label className="f" htmlFor={"pl-plan-" + h.hotel_id}>Plan name (what you sold them)</label>
+                      <input id={"pl-plan-" + h.hotel_id} value={plan} onChange={(e) => setPlan(e.target.value)} placeholder="Basic, Plus, Advanced" /></div>
+                    <div className="sm mute" style={{ marginBottom: 6 }}>Features switched on</div>
+                    <label className="pfrow"><input type="checkbox" checked disabled /> Rooms, bills and keys <span className="sm mute">(always on)</span></label>
+                    {FEATURES.map((f) => (
+                      <label key={f.key} className="pfrow"><input type="checkbox" checked={feats.includes(f.key)}
+                        onChange={(e) => setFeats((x) => (e.target.checked ? [...x, f.key] : x.filter((k) => k !== f.key)))} /> {f.label}</label>
+                    ))}
+                    <p className="sm mute" style={{ margin: "8px 0" }}>Switching a feature off keeps its old records readable; only new entries stop.</p>
+                    <button className="btn sec" disabled={act.busy} onClick={() => saveFeatures(h)}>Save plan and features</button>
+                  </div>
                   {h.owner_user_id && (
                     <div style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--line)" }}>
                       <label className="f" htmlFor={"pl-pw-" + h.hotel_id}>Reset the owner's password ({h.owner_email ?? h.owner_name})</label>

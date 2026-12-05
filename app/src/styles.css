@@ -500,3 +500,10 @@ html[data-theme=dark]{--amberText:#F5C86A}
 .oshtext{white-space:pre-wrap;font:inherit;font-size:14px;margin:0;padding:10px 12px;border-radius:10px;background:#E7F7EC;color:#123}
 [data-theme=dark] .oshare{background:#13213D}
 [data-theme=dark] .oshtext{background:#0F3A2A;color:#DFF5E8}
+
+.pfeat{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.pfrow{display:flex;gap:8px;align-items:center;padding:4px 0;font-size:15px}
+
+.planrow{display:flex;gap:8px;align-items:center;padding:3px 0}
+.planon{color:#0F6E56;font-weight:700;width:18px;text-align:center}
+.planoff{width:18px;text-align:center;font-size:13px}

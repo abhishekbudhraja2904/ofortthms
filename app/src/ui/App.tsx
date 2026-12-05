@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import type { AuthApi, DataApi } from "../data/api.ts";
-import type { Hotel, StaffRole, SubscriptionInfo } from "../domain/types.ts";
+import type { Hotel, StaffRole, SubscriptionInfo, HotelFeatures } from "../domain/types.ts";
 import { LockError, type LockProvider } from "../../../lock/types.ts";
 import { FrontDesk } from "./FrontDesk.tsx";
 import { BillingPage, InvoicesPage } from "./Billing.tsx";
@@ -12,7 +12,7 @@ import { GuestIdsPage } from "./GuestIds.tsx";
 import { RoomsPage } from "./RoomsPage.tsx";
 import { KeysPage } from "./Keys.tsx";
 import { Reservations } from "./Reservations.tsx";
-import { HotelCtx, Modal, OfflineCtx, PasswordInput, ToastProvider, useAction, useToast } from "./kit.tsx";
+import { FeaturesCtx, HotelCtx, Modal, OfflineCtx, PasswordInput, ToastProvider, useAction, useToast } from "./kit.tsx";
 import { HotelStaffPage } from "./HotelStaff.tsx";
 import { GuestsPage } from "./Guests.tsx";
 import { PlatformPage } from "./Platform.tsx";
@@ -168,8 +168,10 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
 
   const loadHotel = useCallback(() => {
     api.getHotel().then(setHotel).catch((e) => setError((e as Error).message));
+    api.myFeatures().then((f) => { setFeats(f); try { localStorage.setItem("ofortt.features", JSON.stringify(f)); } catch { /* storage blocked */ } }).catch(() => { /* offline: keep the last known */ });
   }, [api]);
   useEffect(loadHotel, [loadHotel]);
+  const [feats, setFeats] = useState<HotelFeatures | null>(() => { try { return JSON.parse(localStorage.getItem("ofortt.features") || "null"); } catch { return null; } });
   useEffect(() => {
     api.getMyRole().then((r) => { if (r !== roleAtStart.current) setPage(homeOf(r)); setRole(r); try { if (r) localStorage.setItem("ofortt.role", r); } catch { /* storage blocked */ } }).catch(() => { /* keep the last known job */ });
   }, [api]);
@@ -222,7 +224,7 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
   return (
     <ToastProvider>
       <OfflineCtx.Provider value={net.state !== "online"}>
-      <HotelCtx.Provider value={hotel}>
+      <HotelCtx.Provider value={hotel}><FeaturesCtx.Provider value={feats}>
       <div className="app">
         <aside className="side">
           <div className="brand"><img src="logo-dark.svg" alt="OFORTT" /><small>HMS</small></div>
@@ -283,7 +285,7 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
           {page === "maintenance" && <MaintenancePage api={api} />}
           {page === "lostfound" && <LostFoundPage api={api} canClose={role !== "housekeeping"} />}
           {page === "rates" && <RatesPage api={api} canEdit={role === "owner" || role === null} onChanged={loadHotel} />}
-          {page === "hotelstaff" && <HotelStaffPage api={api} canEdit={role === "owner" || role === null} onHotelChanged={loadHotel} />}
+          {page === "hotelstaff" && <HotelStaffPage api={api} canEdit={role === "owner" || role === null} onHotelChanged={loadHotel} goHelp={() => setPage("help")} />}
           {page === "keys" && <KeysPage api={api} lock={lock} staff={staff} />}
           {page === "reservations" && <Reservations key={resArg ?? "all"} api={api} initial={resArg} lock={lock} staff={staff} />}
         </main>
@@ -293,7 +295,7 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
       {sKeys && <KeysModal api={api} lock={lock} room={sKeys} staff={staff} onClose={() => { setSKeys(null); afterSearch(); }} />}
       {sOut && <CheckOutSheet api={api} stayId={sOut} onClose={() => { setSOut(null); afterSearch(); }} />}
       {sBill && <BillModal api={api} stayId={sBill} onClose={() => { setSBill(null); afterSearch(); }} />}
-      </HotelCtx.Provider>
+      </FeaturesCtx.Provider></HotelCtx.Provider>
       </OfflineCtx.Provider>
     </ToastProvider>
   );

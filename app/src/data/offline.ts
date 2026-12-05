@@ -16,7 +16,7 @@ import type {
   BoardRoom, CheckInInput, Day, FolioInfo, FreeRoom, Hotel, HkTask, HkStaff, CreditNote, NewCreditNote, InvoiceListRow, NewCard, NewCharge, NewPayment, NewReservation, NewGroupBooking, GroupRoomInput, NewRooms,
   ReservationFilter, ReservationRow, RoomType, StayInfo, DayClose, ExportData, NewDayClose,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
-  StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestFlags, Ticket, NewTicket, TicketStatus, LostItem, NewLostItem, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
+  StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestFlags, Ticket, NewTicket, TicketStatus, LostItem, NewLostItem, GuestVisit, SubscriptionInfo, HotelFeatures, Feature, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
   ApprovalRow, CashExpected, CashHandover, OwnerToday, OwnerFlag,
 } from "../domain/types.ts";
 import { DataError, isNetworkError } from "./api.ts";
@@ -570,6 +570,8 @@ export class OfflineApi implements DataApi, OfflineControl {
   listStaff(): Promise<StaffMember[]> { return this.needsInternet("listStaff", "The staff list", []); }
   addStaff(input: NewStaff): Promise<void> { return this.needsInternet("addStaff", "Adding staff", [input]); }
   updateStaff(userId: string, patch: { name: string; role: StaffRole; active: boolean }): Promise<void> { return this.needsInternet("updateStaff", "Changing staff", [userId, patch]); }
+  myFeatures(): Promise<HotelFeatures | null> { return this.needsInternet("myFeatures", "The plan details", []); }
+  adminSetFeatures(hotelId: string, plan: string, features: Feature[]): Promise<void> { return this.needsInternet("adminSetFeatures", "Changing features", [hotelId, plan, features]); }
   getSubscription(): Promise<SubscriptionInfo | null> { return this.needsInternet("getSubscription", "The subscription status", []); }
   isPlatformAdmin(): Promise<boolean> { return this.needsInternet("isPlatformAdmin", "The platform check", []); }
   adminListHotels(): Promise<PlatformHotel[]> { return this.needsInternet("adminListHotels", "The list of hotels", []); }

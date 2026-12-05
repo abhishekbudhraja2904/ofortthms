@@ -1,8 +1,9 @@
 // Level 1: the hotel's own details (printed on invoices) and the people who can sign in.
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useContext, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { Hotel, StaffMember, StaffRole } from "../domain/types.ts";
-import { Modal, PasswordInput, useAction, useIsOffline, useToast } from "./kit.tsx";
+import { FeaturesCtx, Modal, PasswordInput, useAction, useIsOffline, useToast } from "./kit.tsx";
+import { FEATURES } from "../domain/types.ts";
 
 export const ROLES: Array<{ value: StaffRole; label: string; what: string }> = [
   { value: "owner", label: "Owner", what: "Everything, including hotel details and staff." },
@@ -13,7 +14,8 @@ export const ROLES: Array<{ value: StaffRole; label: string; what: string }> = [
 ];
 export const roleLabel = (r: string) => ROLES.find((x) => x.value === r)?.label ?? r;
 
-export function HotelStaffPage({ api, canEdit, onHotelChanged }: { api: DataApi; canEdit: boolean; onHotelChanged: () => void }) {
+export function HotelStaffPage({ api, canEdit, onHotelChanged, goHelp }: { api: DataApi; canEdit: boolean; onHotelChanged: () => void; goHelp?: () => void }) {
+  const feats = useContext(FeaturesCtx);
   const offline = useIsOffline();
   const toast = useToast();
   const hot = useAction();
@@ -67,6 +69,19 @@ export function HotelStaffPage({ api, canEdit, onHotelChanged }: { api: DataApi;
       <div className="top"><div><h1>Hotel and staff</h1><p className="mute">The hotel's details appear on every invoice. Staff sign in with their own email and password.</p></div></div>
       {offline && <div className="banner">This page needs the internet.</div>}
       {loadError && <div className="banner" role="alert">{loadError} <button className="btn sm sec" onClick={load}>Try again</button></div>}
+
+      {feats && (
+        <div className="card" style={{ marginBottom: 14 }}>
+          <h3 style={{ marginTop: 0 }}>Your plan{feats.plan_code ? ": " + feats.plan_code : ""}</h3>
+          <div className="planrow"><span className="planon">✓</span> Rooms, bills and keys</div>
+          {FEATURES.map((f) => feats.features.includes(f.key)
+            ? <div key={f.key} className="planrow"><span className="planon">✓</span> {f.label}</div>
+            : <div key={f.key} className="planrow mute"><span className="planoff" aria-hidden="true">🔒</span> {f.label} <span className="sm">(not in your plan)</span></div>)}
+          {FEATURES.some((f) => !feats.features.includes(f.key)) && (
+            <p className="sm mute" style={{ margin: "8px 0 0" }}>Ask OFORT to add these. {goHelp && <button className="linkbtn" onClick={goHelp}>Help and support</button>}</p>
+          )}
+        </div>
+      )}
 
       <div className="card">
         <h3 style={{ marginTop: 0 }}>Hotel details</h3>

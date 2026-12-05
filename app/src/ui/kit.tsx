@@ -82,3 +82,6 @@ export function PasswordInput({ id, value, onChange, autoComplete, placeholder }
     </div>
   );
 }
+
+/** Plan name and extra features of this hotel (restaurant, banquet). Null until known. */
+export const FeaturesCtx = createContext<import("../domain/types.ts").HotelFeatures | null>(null);

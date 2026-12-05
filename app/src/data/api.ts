@@ -6,7 +6,7 @@ import type { ReportData } from "../domain/report.ts";
 import type {
   BoardRoom, ApprovalRow, CashExpected, CashHandover, OwnerToday, CheckInInput, Day, DayClose, ExportData, FolioInfo, NewDayClose, FreeRoom, NewCharge, NewPayment, Hotel, NewReservation, NewGroupBooking, GroupRoomInput, ReservationFilter, ReservationRow, RoomType, NewCard, StayInfo, HkTask, HkStaff, NewRooms, CreditNote, NewCreditNote, InvoiceListRow,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
- StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestFlags, Ticket, NewTicket, TicketStatus, LostItem, NewLostItem, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
+ StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestFlags, Ticket, NewTicket, TicketStatus, LostItem, NewLostItem, GuestVisit, SubscriptionInfo, HotelFeatures, Feature, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
 } from "../domain/types.ts";
 
 export type DataErrorCode = "ROOM_TAKEN" | "INVALID" | "NOT_ALLOWED" | "NOT_FOUND" | "OFFLINE" | "UNKNOWN" | "APPROVAL_SENT";
@@ -181,6 +181,10 @@ export interface DataApi {
   updateStaff(userId: string, patch: { name: string; role: StaffRole; active: boolean }): Promise<void>;
   /** Where the hotel stands on its subscription (for the reminder banner). Null if unknown. */
   getSubscription(): Promise<SubscriptionInfo | null>;
+  /** Plan name and extra features of the signed-in hotel. */
+  myFeatures(): Promise<HotelFeatures | null>;
+  /** Platform owner: set a hotel's plan name and features. */
+  adminSetFeatures(hotelId: string, plan: string, features: Feature[]): Promise<void>;
   /** True only for the platform owner's login. */
   isPlatformAdmin(): Promise<boolean>;
   /** Platform owner only: every hotel with its subscription. */
