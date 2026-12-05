@@ -27,7 +27,8 @@ import { TapeChartPage } from "./TapeChart.tsx";
 import { TodayPage, ApprovalsPage, CashHandoverPage } from "./Owner.tsx";
 import { MAKER } from "../branding.ts";
 import { SearchBar, type SearchActions } from "./Search.tsx";
-import { CheckInModal, KeysModal } from "./Keys.tsx";
+import { KeysModal } from "./Keys.tsx";
+import { CheckInSheet } from "./CheckIn.tsx";
 import { BillModal } from "./Billing.tsx";
 import type { BoardRoom, ReservationRow } from "../domain/types.ts";
 
@@ -278,7 +279,7 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
         </main>
       </div>
       {pwOpen && <ChangePassword api={api} onClose={() => setPwOpen(false)} />}
-      {sCheckIn && <CheckInModal api={api} lock={lock} arrival={sCheckIn} staff={staff} onClose={() => { setSCheckIn(null); afterSearch(); }} onDone={() => { /* the page redraws when the sheet closes */ }} />}
+      {sCheckIn && <CheckInSheet api={api} lock={lock} arrival={sCheckIn} staff={staff} onClose={() => { setSCheckIn(null); afterSearch(); }} onDone={() => { /* the page redraws when the sheet closes */ }} />}
       {sKeys && <KeysModal api={api} lock={lock} room={sKeys} staff={staff} onClose={() => { setSKeys(null); afterSearch(); }} />}
       {sBill && <BillModal api={api} stayId={sBill} onClose={() => { setSBill(null); afterSearch(); }} />}
       </HotelCtx.Provider>

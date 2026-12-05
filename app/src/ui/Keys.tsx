@@ -9,7 +9,7 @@ import { todayIn } from "../domain/availability.ts";
 import type { LockProvider, LockStatus } from "../../../lock/types.ts";
 import { LockError } from "../../../lock/types.ts";
 import { Modal, fmtDay, useAction, useIsOffline, useToast } from "./kit.tsx";
-import { IdFields, emptyId, idComplete, idLabel, toInput } from "./GuestIds.tsx";
+import { CheckInSheet } from "./CheckIn.tsx";
 import type { IdDraft } from "./GuestIds.tsx";
 
 export const OLD_KEY_NOTE =
@@ -185,82 +185,6 @@ function KeyRow({ c, picked, onPick, onReturned, busy }: { c: CardRow; picked: b
   );
 }
 
-export function CheckInModal({ api, lock, arrival, staff, onClose, onDone }: {
-  api: DataApi; lock?: LockProvider; arrival: ReservationRow; staff: string; onClose: () => void; onDone: () => void;
-}) {
-  const [rooms, setRooms] = useState<FreeRoom[]>([]);
-  const [roomId, setRoomId] = useState(arrival.room_id ?? "");
-  const [dirtyAsk, setDirtyAsk] = useState(false);
-  const [stayId, setStayId] = useState<string | null>(null);
-  const { busy, error, run } = useAction();
-  const [ref] = useState(() => "checkin-" + arrival.id + "-" + Math.random().toString(36).slice(2, 8));
-  // Every guest needs an ID record. Without internet it cannot be saved here; it is added later on the Guest IDs page.
-  const offline = useIsOffline();
-  const [idOnFile, setIdOnFile] = useState<string | null>(null);
-  const [idDraft, setIdDraft] = useState<IdDraft>(emptyId());
-  const [idLater, setIdLater] = useState(false);
-  useEffect(() => {
-    if (offline) return;
-    api.getGuestId(arrival.guest_id).then((g) => setIdOnFile(g.id_number ? idLabel(g.id_type) : null)).catch(() => {});
-  }, [api, arrival.guest_id, offline]);
-  const idStepNeeded = !offline && idOnFile === null;
-
-  useEffect(() => {
-    if (!arrival.room_id) api.availableRooms(arrival.room_type_id, arrival.check_in, arrival.check_out).then(setRooms).catch(() => {});
-  }, [api, arrival]);
-
-  const go = async (allowDirty: boolean) => {
-    const id = await run(async () => {
-      if (idStepNeeded && idComplete(idDraft)) await api.saveGuestId(arrival.guest_id, toInput(idDraft));
-      return api.checkIn({ reservation_id: arrival.id, room_id: roomId || undefined, allow_dirty: allowDirty, client_ref: ref });
-    });
-    if (id) { setStayId(id); onDone(); }
-  };
-  useEffect(() => { setDirtyAsk(/not clean/i.test(error)); }, [error]);
-
-  if (stayId) {
-    return (
-      <Modal title={`${arrival.guest_name} is checked in`} onClose={onClose}>
-        <KeysPanel api={api} lock={lock} stayId={stayId} staff={staff} onChanged={onDone} />
-        <div style={{ textAlign: "right", marginTop: 14 }}><button className="btn sec" onClick={onClose}>Done</button></div>
-      </Modal>
-    );
-  }
-  return (
-    <Modal title={`Check in ${arrival.guest_name}`} onClose={onClose}>
-      <p className="mute">{fmtDay(arrival.check_in)} to {fmtDay(arrival.check_out)} · {arrival.type_name} · {arrival.nights} night{arrival.nights > 1 ? "s" : ""}</p>
-      {arrival.room_id
-        ? <p style={{ margin: "12px 0" }}>Room <b>{arrival.room_number}</b></p>
-        : (
-          <div className="field" style={{ margin: "12px 0" }}>
-            <label className="f" htmlFor="ci-room">Room</label>
-            <select id="ci-room" value={roomId} onChange={(e) => setRoomId(e.target.value)}>
-              <option value="">Choose a room</option>
-              {rooms.map((r) => <option key={r.room_id} value={r.room_id}>{r.number} (floor {r.floor})</option>)}
-            </select>
-          </div>
-        )}
-      {idOnFile && <p className="sm mute" style={{ margin: "0 0 12px" }}>ID on file: {idOnFile}.</p>}
-      {offline && <p className="sm mute" style={{ margin: "0 0 12px" }}>No internet: the guest's ID cannot be saved now. Add it on the Guest IDs page once the connection is back.</p>}
-      {idStepNeeded && (
-        <>
-          <IdFields idp="ci" value={idDraft} onChange={setIdDraft} />
-          <label className="sm" style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}>
-            <input type="checkbox" style={{ width: "auto" }} checked={idLater} onChange={(e) => setIdLater(e.target.checked)} />
-            The guest has no ID with them now. I will take it later.
-          </label>
-        </>
-      )}
-      <div className="err" role="alert">{error}</div>
-      <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 12 }}>
-        <button className="btn sec" onClick={onClose}>Not now</button>
-        {dirtyAsk && <button className="btn red" disabled={busy || (idStepNeeded && !idComplete(idDraft) && !idLater)} onClick={() => go(true)}>Check in anyway</button>}
-        <button className="btn" disabled={busy || (!arrival.room_id && !roomId) || (idStepNeeded && !idComplete(idDraft) && !idLater)} onClick={() => go(false)}>{busy ? "Checking in…" : "Check in"}</button>
-      </div>
-    </Modal>
-  );
-}
-
 export function KeysModal({ api, lock, room, staff, onClose, onChanged }: { api: DataApi; lock?: LockProvider; room: BoardRoom; staff: string; onClose: () => void; onChanged?: () => void }) {
   return (
     <Modal title={`Keys for room ${room.number}`} onClose={onClose}>
@@ -275,7 +199,7 @@ export function KeysPage({ api, lock, staff }: { api: DataApi; lock?: LockProvid
   const [inHouse, setInHouse] = useState<BoardRoom[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState("");
-  const [checkIn, setCheckIn] = useState<ReservationRow | null>(null);
+  const [checkIn, setCheckIn] = useState<ReservationRow | "walkin" | null>(null);
   const [keys, setKeys] = useState<BoardRoom | null>(null);
 
   const load = useCallback(async () => {
@@ -290,7 +214,7 @@ export function KeysPage({ api, lock, staff }: { api: DataApi; lock?: LockProvid
   if (!loaded) return <p className="mute">Loading…</p>;
   return (
     <>
-      <div className="top"><div><h1>Check-in and keys</h1><p className="mute">Check guests in and make their key cards.</p></div><div style={{ display: "flex", gap: 10, alignItems: "center" }}>{!lock && <HelperSetup />}<LockBadge lock={lock} /></div></div>
+      <div className="top"><div><h1>Check-in and keys</h1><p className="mute">Check guests in and make their key cards.</p></div><div style={{ display: "flex", gap: 10, alignItems: "center" }}>{!lock && <HelperSetup />}<LockBadge lock={lock} /><button className="btn" onClick={() => setCheckIn("walkin")}>+ Walk-in</button></div></div>
       <div className="two">
         <div className="card">
           <h2>Arriving today</h2>
@@ -313,7 +237,7 @@ export function KeysPage({ api, lock, staff }: { api: DataApi; lock?: LockProvid
           ))}
         </div>
       </div>
-      {checkIn && <CheckInModal api={api} lock={lock} arrival={checkIn} staff={staff} onClose={() => { setCheckIn(null); load(); }} onDone={load} />}
+      {checkIn && <CheckInSheet api={api} lock={lock} arrival={checkIn === "walkin" ? null : checkIn} staff={staff} onClose={() => { setCheckIn(null); load(); }} onDone={load} />}
       {keys && <KeysModal api={api} lock={lock} room={keys} staff={staff} onClose={() => { setKeys(null); load(); }} onChanged={load} />}
     </>
   );

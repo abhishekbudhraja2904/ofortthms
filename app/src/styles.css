@@ -365,3 +365,29 @@ html[data-theme=dark]{--amberText:#F5C86A}
 [data-theme=dark] .srchrow.on{background:#1C3160}
 @media(max-width:900px){.srch{max-width:none}.srchrow{flex-wrap:wrap}}
 @media print{.srch{display:none}}
+/* One-sheet check-in: a panel from the right */
+.sheetov{display:flex;justify-content:flex-end;align-items:stretch;padding:0;place-items:initial}
+.sheet{background:#fff;width:min(520px,100%);height:100%;display:flex;flex-direction:column;box-shadow:-12px 0 40px rgba(10,31,68,.25);animation:sheetin .22s cubic-bezier(.2,.8,.2,1)}
+@keyframes sheetin{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
+.sheethead{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:18px 22px;border-bottom:1px solid var(--line)}
+.sheethead h3{margin:0}
+.sheetbody{flex:1;overflow:auto;padding:6px 22px 18px}
+.sheetfoot{border-top:1px solid var(--line);padding:12px 22px 16px}
+.shsec{padding:14px 0;border-bottom:1px solid var(--line)}
+.shsec:last-child{border-bottom:0}
+.shlbl{font-size:11.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--mute);margin-bottom:10px}
+.shtick{display:flex;gap:8px;align-items:center;margin-top:10px}
+.rchips{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.rchip{display:flex;flex-direction:column;align-items:center;min-width:72px;padding:8px 12px;border-radius:12px;border:1.5px solid;font-weight:700;font-size:16px;line-height:1.2;background:#fff}
+.rchip small{font-size:11px;font-weight:600}
+.rchip.ok{border-color:#9FD8BC;color:#0A7D52;background:#F0FAF5}
+.rchip.dirty{border-color:#EBCB86;color:#8A5A00;background:#FFF8E8}
+.rchip.on{outline:3px solid var(--blue);outline-offset:1px}
+.tchip{padding:7px 14px;border-radius:999px;border:1.5px solid #C9D5E8;background:#fff;font-weight:600;font-size:13.5px;color:var(--ink)}
+.tchip.on{background:var(--blue);border-color:var(--blue);color:#fff}
+[data-theme=dark] .sheet{background:#16264A;box-shadow:-12px 0 40px rgba(0,0,0,.5)}
+[data-theme=dark] .rchip.ok{background:#12352A;border-color:#2F7A57;color:#7FD6AA}
+[data-theme=dark] .rchip.dirty{background:#3A2E12;border-color:#8A6A22;color:#F5C86A}
+[data-theme=dark] .tchip{background:transparent;border-color:#34497A}
+[data-theme=dark] .tchip.on{background:var(--blue);color:#10200A}
+@media(max-width:600px){.sheethead,.sheetbody,.sheetfoot{padding-left:16px;padding-right:16px}}

@@ -3,7 +3,8 @@ import React, { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { LockProvider } from "../../../lock/types.ts";
 import { BillModal } from "./Billing.tsx";
-import { CheckInModal, KeysModal } from "./Keys.tsx";
+import { KeysModal } from "./Keys.tsx";
+import { CheckInSheet } from "./CheckIn.tsx";
 import type { BoardRoom, ReservationRow } from "../domain/types.ts";
 import { todayIn, inr } from "../domain/availability.ts";
 import { Chip, Modal, STATUS, fmtDay, useAction, useToast } from "./kit.tsx";
@@ -14,7 +15,7 @@ export function FrontDesk({ api, lock, staff, goReservations, canSetLocks = true
   const [rooms, setRooms] = useState<BoardRoom[] | null>(null);
   const [arrivals, setArrivals] = useState<ReservationRow[]>([]);
   const [open, setOpen] = useState<BoardRoom | null>(null);
-  const [checkIn, setCheckIn] = useState<ReservationRow | null>(null);
+  const [checkIn, setCheckIn] = useState<ReservationRow | "walkin" | null>(null);
   const [keysFor, setKeysFor] = useState<BoardRoom | null>(null);
   const [billFor, setBillFor] = useState<string | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -36,7 +37,7 @@ export function FrontDesk({ api, lock, staff, goReservations, canSetLocks = true
   return (
     <>
       <div className="top"><div><h1>Front desk</h1><p className="mute">{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</p></div>
-        <button className="btn" onClick={() => goReservations("new")}>+ New booking</button></div>
+        <div style={{ display: "flex", gap: 10 }}><button className="btn sec" onClick={() => goReservations("new")}>+ New booking</button><button className="btn" onClick={() => setCheckIn("walkin")}>+ Walk-in</button></div></div>
       <div className="stats">
         <div className="stat" style={{ borderTopColor: "#0A7D52", ["--tint" as string]: "#0A7D52" }}><Pic d="M3 12l5 5L21 6" /><div><b><CountUp value={count("ready")} /></b><span>Ready</span></div></div>
         <div className="stat" style={{ borderTopColor: "#1D5FD1" }}><Pic d="M3 18v-6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v6 M3 18h18 M3 21v-3 M21 21v-3 M7 9V6h4v3" /><div><b><CountUp value={count("in_house")} /></b><span>In house</span></div></div>
@@ -79,7 +80,7 @@ export function FrontDesk({ api, lock, staff, goReservations, canSetLocks = true
       </div>
       {open && <RoomModal api={api} canSetLocks={canSetLocks} room={open} onClose={() => setOpen(null)} onChanged={() => { setOpen(null); load(); }} onKeys={() => { setKeysFor(open); setOpen(null); }} onBill={() => { setBillFor(open.stay_id); setOpen(null); }} />}
       {billFor && <BillModal api={api} stayId={billFor} onClose={() => { setBillFor(null); load(); }} onChanged={load} />}
-      {checkIn && <CheckInModal api={api} lock={lock} arrival={checkIn} staff={staff} onClose={() => { setCheckIn(null); load(); }} onDone={load} />}
+      {checkIn && <CheckInSheet api={api} lock={lock} arrival={checkIn === "walkin" ? null : checkIn} staff={staff} onClose={() => { setCheckIn(null); load(); }} onDone={load} />}
       {keysFor && <KeysModal api={api} lock={lock} room={keysFor} staff={staff} onClose={() => { setKeysFor(null); load(); }} onChanged={load} />}
     </>
   );
