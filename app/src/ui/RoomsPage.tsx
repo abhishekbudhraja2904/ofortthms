@@ -93,7 +93,7 @@ export function RoomsPage({ api, onChanged, canSetLocks = true }: { api: DataApi
           <h3 style={{ marginTop: 0 }}>{floorLabel(f)} <span className="sm mute">· {rooms.filter((r) => r.floor === f).length} rooms</span></h3>
           {rooms.filter((r) => r.floor === f).map((r) => (
             <div className="arr" key={r.room_id}>
-              <div><b>Room {r.number}</b>{r.status === "in_house" && <span className="sm mute"> · guest in house</span>}<span className="sm mute"> · {r.lock_no ? `lock ${r.lock_no}` : "no lock number"}</span></div>
+              <div><b>Room {r.number}</b>{r.status === "in_house" && <span className="sm mute"> · guest in house</span>}{!canSetLocks && <span className="sm mute"> · {r.lock_no ? `lock ${r.lock_no}` : "no lock number"}</span>}{canSetLocks && <LockNoEdit api={api} room={r} onSaved={load} />}</div>
               <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 <select aria-label={`Type of room ${r.number}`} style={{ width: 170 }} value={r.room_type_id} disabled={busy} onChange={(e) => retype(r, e.target.value)}>
                   {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -107,5 +107,27 @@ export function RoomsPage({ api, onChanged, canSetLocks = true }: { api: DataApi
         </div>
       ))}
     </>
+  );
+}
+
+/** The lock number of one room, edited in place. Saves only when it changed and is empty or exactly 8 digits. */
+function LockNoEdit({ api, room, onSaved }: { api: DataApi; room: BoardRoom; onSaved: () => void }) {
+  const toast = useToast();
+  const { busy, error, run } = useAction();
+  const [v, setV] = useState(room.lock_no ?? "");
+  useEffect(() => { setV(room.lock_no ?? ""); }, [room.lock_no]);
+  const changed = v !== (room.lock_no ?? "");
+  const valid = v === "" || v.length === 8;
+  const save = async () => {
+    const ok = await run(async () => { await api.setRoomLockNo(room.room_id, v === "" ? null : v); return true; });
+    if (ok) { toast(`Lock number saved for room ${room.number}`); onSaved(); }
+  };
+  return (
+    <span style={{ display: "inline-flex", gap: 6, alignItems: "center", marginLeft: 10, verticalAlign: "middle" }}>
+      <input aria-label={`Lock number of room ${room.number}`} inputMode="numeric" maxLength={8} style={{ width: 130, padding: "6px 10px" }} value={v} placeholder="lock number"
+        onChange={(e) => setV(e.target.value.replace(/\D/g, ""))} onKeyDown={(e) => { if (e.key === "Enter" && changed && valid && !busy) save(); }} />
+      {changed && <button className="btn sm" disabled={busy || !valid} onClick={save}>Save</button>}
+      {error && <span className="sm" role="alert" style={{ color: "var(--red, #e57373)" }}>{error}</span>}
+    </span>
   );
 }
