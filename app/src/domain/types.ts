@@ -337,7 +337,7 @@ export interface HkTask {
   done_by_name: string | null;
 }
 /** A staff member who can be given cleaning work. */
-export interface HkStaff { id: string; name: string; role: string; email?: string | null; active?: boolean }
+export interface HkStaff { id: string; name: string; role: string; email?: string | null; active?: boolean; /** The signed-in person. */ me?: boolean }
 export interface NewRooms { floor: number; count: number; typeId: string }
 
 // ───── Stage 1.8: day close and export ─────

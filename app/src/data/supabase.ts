@@ -486,7 +486,8 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     },
     async listHousekeepers(): Promise<HkStaff[]> {
       const rows = await run<any[]>(sb.from("hotel_members").select("user_id,display_name,role,active"));
-      return rows.filter((r) => r.role === "housekeeping" && r.active !== false).map((r) => ({ id: r.user_id, name: r.display_name, role: r.role }))
+      const me = (await sb.auth.getUser().catch(() => null))?.data?.user?.id ?? null;
+      return rows.filter((r) => r.role === "housekeeping" && r.active !== false).map((r) => ({ id: r.user_id, name: r.display_name, role: r.role, me: r.user_id === me }))
         .sort((a, b) => a.name.localeCompare(b.name));
     },
     async hkAssign(taskId, userId) { await run(sb.rpc("hk_assign", { p_task: taskId, p_user: userId })); },

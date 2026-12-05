@@ -3,6 +3,7 @@
 // After check-in the same panel moves on to making key cards.
 // Wording rule (docs/lock-sdk-notes.md): never say a key is cancelled "instantly" or "at the lock".
 import React, { useContext, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { DataApi } from "../data/api.ts";
 import type { BoardStatus, FreeRoom, PaymentMode, ReservationRow, RoomType } from "../domain/types.ts";
 import { addDays, inr, nightsBetween, todayIn } from "../domain/availability.ts";
@@ -16,19 +17,23 @@ const MODES: { value: PaymentMode; label: string }[] = [{ value: "cash", label: 
 
 /** The side panel frame. Escape or a click on the dark area closes it. */
 export function Sheet({ title, onClose, children, foot }: { title: string; onClose: () => void; children: React.ReactNode; foot?: React.ReactNode }) {
+  const ovRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    // Escape closes only the panel on top.
+    const k = (e: KeyboardEvent) => { if (e.key !== "Escape") return; const all = document.querySelectorAll(".ov"); if (all[all.length - 1] === ovRef.current) onClose(); };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [onClose]);
-  return (
-    <div className="ov sheetov" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+  // Drawn on the page body so it always covers the screen, even when the page is scrolled.
+  return createPortal(
+    <div ref={ovRef} className="ov sheetov" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <aside className="sheet" role="dialog" aria-label={title}>
         <div className="sheethead"><h3>{title}</h3><button className="srchx" aria-label="Close" onClick={onClose}>×</button></div>
         <div className="sheetbody">{children}</div>
         {foot && <div className="sheetfoot">{foot}</div>}
       </aside>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
