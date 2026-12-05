@@ -6,6 +6,7 @@ import { todayIn } from "../domain/availability.ts";
 import { readPricing } from "../domain/pricing.ts";
 import type { Item } from "../domain/pricing.ts";
 import { HotelCtx, Modal, fmtDay, useAction, useIsOffline, useToast } from "./kit.tsx";
+import { CheckOutSheet } from "./CheckOut.tsx";
 
 export const money = (n: number) => "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
@@ -334,6 +335,7 @@ export function BillModal({ api, stayId, onClose, onChanged }: { api: DataApi; s
 export function BillingPage({ api, onChanged }: { api: DataApi; onChanged?: () => void }) {
   const [rooms, setRooms] = useState<BoardRoom[] | null>(null);
   const [loadError, setLoadError] = useState("");
+  const [out, setOut] = useState<string | null>(null);
   const [bill, setBill] = useState<string | null>(null);
   const load = useCallback(async () => {
     try { setRooms((await api.listRoomBoard()).filter((r) => r.status === "in_house")); setLoadError(""); } catch (e) { setLoadError((e as Error).message); }
@@ -353,11 +355,12 @@ export function BillingPage({ api, onChanged }: { api: DataApi; onChanged?: () =
             <div className="arr" key={r.room_id}>
               <div><b>Room {r.number}</b> · {r.guest_name}
                 <div className="sm mute">{r.expected_out_at ? "Check-out " + when(r.expected_out_at) : ""} {leaving && <span className="chip st-arriving">Leaving today</span>}</div></div>
-              <button className="btn sm" onClick={() => setBill(r.stay_id!)}>Open bill</button>
+              <div style={{ display: "flex", gap: 8 }}><button className="btn sm sec" onClick={() => setBill(r.stay_id!)}>Open bill</button><button className="btn sm" onClick={() => setOut(r.stay_id!)}>Check out</button></div>
             </div>);
         })}
       </div>
       {bill && <BillModal api={api} stayId={bill} onClose={() => { setBill(null); load(); }} onChanged={() => { load(); onChanged?.(); }} />}
+      {out && <CheckOutSheet api={api} stayId={out} onClose={() => { setOut(null); load(); }} onDone={() => { load(); onChanged?.(); }} />}
     </>
   );
 }

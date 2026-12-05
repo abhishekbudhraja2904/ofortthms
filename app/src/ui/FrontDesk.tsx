@@ -5,6 +5,7 @@ import type { LockProvider } from "../../../lock/types.ts";
 import { BillModal } from "./Billing.tsx";
 import { KeysModal } from "./Keys.tsx";
 import { CheckInSheet } from "./CheckIn.tsx";
+import { CheckOutSheet } from "./CheckOut.tsx";
 import type { BoardRoom, ReservationRow } from "../domain/types.ts";
 import { todayIn, inr } from "../domain/availability.ts";
 import { Chip, Modal, STATUS, fmtDay, useAction, useToast } from "./kit.tsx";
@@ -18,6 +19,7 @@ export function FrontDesk({ api, lock, staff, goReservations, canSetLocks = true
   const [checkIn, setCheckIn] = useState<ReservationRow | "walkin" | null>(null);
   const [keysFor, setKeysFor] = useState<BoardRoom | null>(null);
   const [billFor, setBillFor] = useState<string | null>(null);
+  const [outFor, setOutFor] = useState<string | null>(null);
   const [loadError, setLoadError] = useState("");
 
   const load = useCallback(async () => {
@@ -78,7 +80,8 @@ export function FrontDesk({ api, lock, staff, goReservations, canSetLocks = true
           ))}
         </div>
       </div>
-      {open && <RoomModal api={api} canSetLocks={canSetLocks} room={open} onClose={() => setOpen(null)} onChanged={() => { setOpen(null); load(); }} onKeys={() => { setKeysFor(open); setOpen(null); }} onBill={() => { setBillFor(open.stay_id); setOpen(null); }} />}
+      {open && <RoomModal api={api} canSetLocks={canSetLocks} room={open} onClose={() => setOpen(null)} onChanged={() => { setOpen(null); load(); }} onKeys={() => { setKeysFor(open); setOpen(null); }} onBill={() => { setBillFor(open.stay_id); setOpen(null); }} onCheckOut={() => { setOutFor(open.stay_id); setOpen(null); }} />}
+      {outFor && <CheckOutSheet api={api} stayId={outFor} onClose={() => { setOutFor(null); load(); }} onDone={load} />}
       {billFor && <BillModal api={api} stayId={billFor} onClose={() => { setBillFor(null); load(); }} onChanged={load} />}
       {checkIn && <CheckInSheet api={api} lock={lock} arrival={checkIn === "walkin" ? null : checkIn} staff={staff} onClose={() => { setCheckIn(null); load(); }} onDone={load} />}
       {keysFor && <KeysModal api={api} lock={lock} room={keysFor} staff={staff} onClose={() => { setKeysFor(null); load(); }} onChanged={load} />}
@@ -86,7 +89,7 @@ export function FrontDesk({ api, lock, staff, goReservations, canSetLocks = true
   );
 }
 
-function RoomModal({ api, canSetLocks, room, onClose, onChanged, onKeys, onBill }: { api: DataApi; canSetLocks: boolean; room: BoardRoom; onClose: () => void; onChanged: () => void; onKeys: () => void; onBill: () => void }) {
+function RoomModal({ api, canSetLocks, room, onClose, onChanged, onKeys, onBill, onCheckOut }: { api: DataApi; canSetLocks: boolean; room: BoardRoom; onClose: () => void; onChanged: () => void; onKeys: () => void; onBill: () => void; onCheckOut: () => void }) {
   const { busy, error, run } = useAction();
   const toast = useToast();
   const ooo = room.status === "out_of_order";
@@ -103,7 +106,7 @@ function RoomModal({ api, canSetLocks, room, onClose, onChanged, onKeys, onBill 
       {!room.lock_no && <p className="sm mute" style={{ margin: "14px 0" }}>No lock number yet. It is set under Hotel setup, Rooms.</p>}
       <div className="err" role="alert">{error}</div>
       <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
-        {room.status === "in_house" && room.stay_id && <button className="btn sec" onClick={onBill}>Bill and check-out</button>}
+        {room.status === "in_house" && room.stay_id && <><button className="btn sec" onClick={onBill}>Bill</button><button className="btn" onClick={onCheckOut}>Check out</button></>}
         {room.status === "in_house" && room.stay_id && <button className="btn" onClick={onKeys}>Keys</button>}
         {canToggle && <button className={"btn " + (ooo ? "green" : "red")} disabled={busy} onClick={toggle}>{ooo ? "Put back in service" : "Mark out of order"}</button>}
         <button className="btn sec" onClick={onClose}>Close</button>

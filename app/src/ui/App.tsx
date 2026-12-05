@@ -30,6 +30,7 @@ import { HomePage } from "./Home.tsx";
 import { SearchBar, type SearchActions } from "./Search.tsx";
 import { KeysModal } from "./Keys.tsx";
 import { CheckInSheet } from "./CheckIn.tsx";
+import { CheckOutSheet } from "./CheckOut.tsx";
 import { BillModal } from "./Billing.tsx";
 import type { BoardRoom, ReservationRow } from "../domain/types.ts";
 
@@ -153,6 +154,7 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
   const [sCheckIn, setSCheckIn] = useState<ReservationRow | null>(null);
   const [sKeys, setSKeys] = useState<BoardRoom | null>(null);
   const [sBill, setSBill] = useState<string | null>(null);
+  const [sOut, setSOut] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState("");
   const net = useOfflineStatus(offline);
@@ -192,7 +194,7 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
 
   const goRes = (q?: string) => { setResArg(q); setPage("reservations"); };
   const searchAct: SearchActions = {
-    checkIn: setSCheckIn, keys: setSKeys, bill: setSBill, booking: goRes,
+    checkIn: setSCheckIn, keys: setSKeys, bill: setSBill, checkOut: setSOut, booking: goRes,
     guest: (name) => { setGuestArg(name); setPage("guests"); }, desk: () => setPage("desk"),
   };
   const afterSearch = () => setRefresh((n) => n + 1);
@@ -289,6 +291,7 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
       {pwOpen && <ChangePassword api={api} onClose={() => setPwOpen(false)} />}
       {sCheckIn && <CheckInSheet api={api} lock={lock} arrival={sCheckIn} staff={staff} onClose={() => { setSCheckIn(null); afterSearch(); }} onDone={() => { /* the page redraws when the sheet closes */ }} />}
       {sKeys && <KeysModal api={api} lock={lock} room={sKeys} staff={staff} onClose={() => { setSKeys(null); afterSearch(); }} />}
+      {sOut && <CheckOutSheet api={api} stayId={sOut} onClose={() => { setSOut(null); afterSearch(); }} />}
       {sBill && <BillModal api={api} stayId={sBill} onClose={() => { setSBill(null); afterSearch(); }} />}
       </HotelCtx.Provider>
       </OfflineCtx.Provider>

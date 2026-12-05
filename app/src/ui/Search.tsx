@@ -10,6 +10,7 @@ export interface SearchActions {
   checkIn: (r: ReservationRow) => void;
   keys: (room: BoardRoom) => void;
   bill: (stayId: string) => void;
+  checkOut: (stayId: string) => void;
   booking: (q: string) => void;
   guest: (name: string) => void;
   desk: () => void;
@@ -88,6 +89,7 @@ export function SearchBar({ api, role, act }: { api: DataApi; role: StaffRole | 
         sub = `In room ${b.room_number ?? "?"} · leaves ${fmtDay(b.check_out)}`;
         if (money && room?.stay_id) acts.push({ label: "Open bill", run: close(() => act.bill(room.stay_id!)) });
         if (desk && room?.stay_id) acts.push({ label: "Keys", run: close(() => act.keys(room)) });
+        if (desk && room?.stay_id) acts.push({ label: "Check out", run: close(() => act.checkOut(room.stay_id!)) });
       } else {
         sub = (b.check_in === today ? "Arriving today" : b.check_in < today ? `Was due ${fmtDay(b.check_in)}` : `Arrives ${fmtDay(b.check_in)}`) + ` · ${b.type_name} · ${b.nights} night${b.nights > 1 ? "s" : ""}`;
         if (desk && b.check_in <= today) acts.push({ label: "Check in", run: close(() => act.checkIn(b)) });
@@ -108,6 +110,7 @@ export function SearchBar({ api, role, act }: { api: DataApi; role: StaffRole | 
         const acts: Hit["acts"] = [];
         if (r.stay_id && money) acts.push({ label: "Open bill", run: close(() => act.bill(r.stay_id!)) });
         if (r.stay_id && desk) acts.push({ label: "Keys", run: close(() => act.keys(r)) });
+        if (r.stay_id && desk) acts.push({ label: "Check out", run: close(() => act.checkOut(r.stay_id!)) });
         if (desk) acts.push({ label: "Front desk", run: close(() => act.desk()) });
         out.push({ key: "r" + r.room_id, group: "Rooms", title: `Room ${r.number}`, sub: `${STATUS[r.status].label}${r.guest_name ? " · " + r.guest_name : ""} · ${r.type_name}`, acts });
       }

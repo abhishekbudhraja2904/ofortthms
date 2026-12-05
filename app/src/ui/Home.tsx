@@ -8,7 +8,7 @@ import { addDays, inr, todayIn } from "../domain/availability.ts";
 import type { LockProvider } from "../../../lock/types.ts";
 import { HotelCtx, fmtDay } from "./kit.tsx";
 import { CheckInSheet } from "./CheckIn.tsx";
-import { BillModal } from "./Billing.tsx";
+import { CheckOutSheet } from "./CheckOut.tsx";
 
 export interface HomeGo { reservations: (q?: string) => void; maintenance: () => void; guestIds: () => void; approvals: () => void; rooms: () => void }
 
@@ -127,7 +127,7 @@ export function HomePage({ api, lock, staff, role, go }: { api: DataApi; lock?: 
         </div>
       </div>
       {checkIn && <CheckInSheet api={api} lock={lock} arrival={checkIn === "walkin" ? null : checkIn} staff={staff} onClose={() => { setCheckIn(null); load(); }} onDone={load} />}
-      {bill && <BillModal api={api} stayId={bill} onClose={() => { setBill(null); load(); }} onChanged={load} />}
+      {bill && <CheckOutSheet api={api} stayId={bill} onClose={() => { setBill(null); load(); }} onDone={load} />}
     </>
   );
 }
