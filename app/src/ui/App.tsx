@@ -26,6 +26,10 @@ import { HelpPage } from "./Help.tsx";
 import { TapeChartPage } from "./TapeChart.tsx";
 import { TodayPage, ApprovalsPage, CashHandoverPage } from "./Owner.tsx";
 import { MAKER } from "../branding.ts";
+import { SearchBar, type SearchActions } from "./Search.tsx";
+import { CheckInModal, KeysModal } from "./Keys.tsx";
+import { BillModal } from "./Billing.tsx";
+import type { BoardRoom, ReservationRow } from "../domain/types.ts";
 
 type Page = "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "rates" | "maintenance" | "lostfound" | "platform";
 
@@ -136,6 +140,12 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
   const [approvalTick, setApprovalTick] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
   const [resArg, setResArg] = useState<string | undefined>();
+  const [guestArg, setGuestArg] = useState<string | undefined>();
+  // Opened from the search bar, on top of whatever page is showing. "refresh" redraws the page behind afterwards.
+  const [sCheckIn, setSCheckIn] = useState<ReservationRow | null>(null);
+  const [sKeys, setSKeys] = useState<BoardRoom | null>(null);
+  const [sBill, setSBill] = useState<string | null>(null);
+  const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState("");
   const net = useOfflineStatus(offline);
   const signOut = async () => {
@@ -173,6 +183,11 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
   }, [role, page]);
 
   const goRes = (q?: string) => { setResArg(q); setPage("reservations"); };
+  const searchAct: SearchActions = {
+    checkIn: setSCheckIn, keys: setSKeys, bill: setSBill, booking: goRes,
+    guest: (name) => { setGuestArg(name); setPage("guests"); }, desk: () => setPage("desk"),
+  };
+  const afterSearch = () => setRefresh((n) => n + 1);
 
   // Lock numbers: the owner always; a manager only when the owner has allowed it. Everyone else can only read them.
   const canSetLocks = role === null || role === "owner" || (role === "manager" && !!hotel?.managers_set_locks);
@@ -224,7 +239,8 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
             <a className="madeby" href={MAKER.site} target="_blank" rel="noreferrer">Built by {MAKER.name}</a>
           </div>
         </aside>
-        <main className="main" key={net.lastSyncAt ?? "never"}>
+        <main className="main" key={(net.lastSyncAt ?? "never") + ":" + refresh}>
+          <SearchBar api={api} role={role} act={searchAct} />
           <OfflineBar control={offline} demo={demo} />
           <SubscriptionBanner sub={sub} role={role} />
           {(TABS[entryOf(page)] ?? []).filter((t) => canSee(role, t.page)).length > 1 && (
@@ -247,7 +263,7 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
           {page === "staffcards" && <StaffCardsPage api={api} lock={lock} staff={staff} />}
           {page === "carddesk" && <CardDeskPage api={api} lock={lock} goBilling={() => setPage("billing")} />}
           {page === "platform" && <PlatformPage api={api} />}
-          {page === "guests" && <GuestsPage api={api} canBlock={role === null || role === "owner" || role === "manager"} />}
+          {page === "guests" && <GuestsPage key={guestArg ?? "all"} api={api} initial={guestArg} canBlock={role === null || role === "owner" || role === "manager"} />}
           {page === "help" && <HelpPage />}
           {page === "tape" && <TapeChartPage api={api} goReservations={goRes} />}
           {page === "today" && <TodayPage api={api} hotelName={hotel?.name ?? ""} goApprovals={() => setPage("approvals")} />}
@@ -262,6 +278,9 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
         </main>
       </div>
       {pwOpen && <ChangePassword api={api} onClose={() => setPwOpen(false)} />}
+      {sCheckIn && <CheckInModal api={api} lock={lock} arrival={sCheckIn} staff={staff} onClose={() => { setSCheckIn(null); afterSearch(); }} onDone={() => { /* the page redraws when the sheet closes */ }} />}
+      {sKeys && <KeysModal api={api} lock={lock} room={sKeys} staff={staff} onClose={() => { setSKeys(null); afterSearch(); }} />}
+      {sBill && <BillModal api={api} stayId={sBill} onClose={() => { setSBill(null); afterSearch(); }} />}
       </HotelCtx.Provider>
       </OfflineCtx.Provider>
     </ToastProvider>

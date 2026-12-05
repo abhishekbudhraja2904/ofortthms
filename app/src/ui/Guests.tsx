@@ -7,8 +7,8 @@ import { money } from "./Billing.tsx";
 
 const STATUS_WORD: Record<string, string> = { booked: "Booked", checked_in: "In house", checked_out: "Stayed", cancelled: "Cancelled", no_show: "Did not arrive" };
 
-export function GuestsPage({ api, canBlock }: { api: DataApi; canBlock: boolean }) {
-  const [q, setQ] = useState("");
+export function GuestsPage({ api, canBlock, initial }: { api: DataApi; canBlock: boolean; initial?: string }) {
+  const [q, setQ] = useState(initial ?? "");
   const [rows, setRows] = useState<GuestSummary[] | null>(null);
   const [error, setError] = useState("");
   const [open, setOpen] = useState<string | null>(null);
