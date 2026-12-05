@@ -507,3 +507,23 @@ html[data-theme=dark]{--amberText:#F5C86A}
 .planrow{display:flex;gap:8px;align-items:center;padding:3px 0}
 .planon{color:#0F6E56;font-weight:700;width:18px;text-align:center}
 .planoff{width:18px;text-align:center;font-size:13px}
+
+/* Restaurant */
+.rgrid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(320px,1fr);gap:16px;align-items:start}
+@media (max-width:900px){.rgrid{grid-template-columns:1fr}}
+.rmenu{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.rdish{display:flex;flex-direction:column;gap:4px;text-align:left;padding:12px;border:1px solid var(--line);border-radius:12px;background:transparent;color:var(--ink);font:inherit;cursor:pointer;min-height:64px}
+.rdish:hover:not(:disabled){border-color:var(--blue)}
+.rdish:disabled{opacity:.45;cursor:not-allowed}
+.rdish span{font-size:13px;color:var(--mute)}
+.rbill{position:sticky;top:12px}
+.rlines{margin:12px 0;display:flex;flex-direction:column;gap:2px}
+.rline{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:7px 4px;border-bottom:1px dashed var(--line)}
+.rline.new{background:#FFF6DD;border-radius:6px;color:#5A4300}
+.rline.menu{grid-template-columns:1fr auto auto}
+.rqty{display:inline-flex;align-items:center;gap:8px}
+.rqty button{width:28px;height:28px;border-radius:999px;border:1px solid var(--line);background:#fff;cursor:pointer;font:inherit}
+.rsum{border-top:1px solid var(--line);padding-top:8px}
+.rsum div{display:flex;justify-content:space-between;padding:2px 0;font-size:14px}
+.rsum .big{font-size:18px;font-weight:700;margin-top:4px}
+.ractions{display:flex;flex-direction:column;gap:8px;margin-top:12px}

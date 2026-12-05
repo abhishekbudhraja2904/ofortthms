@@ -66,6 +66,8 @@ async function run<T>(q: PromiseLike<{ data: T; error: any }>): Promise<T> {
 
 const rupees = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 const num = (v: any) => (v === null || v === undefined ? 0 : Number(v));
+const rbill = (r: any) => ({ id: r.id, order_type: r.order_type, label: r.label ?? "", for_stay: r.for_stay ?? null, room: r.room ?? null, status: r.status, created_at: r.created_at,
+  taxable: Number(r.taxable), tax: Number(r.tax), total: Number(r.total), paid: Number(r.paid), balance: Number(r.balance), invoice_no: r.invoice_no ?? null });
 
 /**
  * `makeLoginClient` gives a separate, throwaway Supabase client used only to create a new staff login, so the
@@ -213,6 +215,65 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
       return rows.map((r) => ({ id: r.id, room_number: r.rooms?.number ?? null, place: r.place ?? null, title: r.title, detail: r.detail ?? null, priority: r.priority, status: r.status, created_at: r.created_at, done_at: r.done_at ?? null, done_note: r.done_note ?? null }))
         .sort((a, b) => Number(a.status === "done") - Number(b.status === "done") || b.created_at.localeCompare(a.created_at));
     },
+    // ───── restaurant ─────
+    async listMenu() {
+      const rows = await run<any[]>(sb.from("menu_items").select("id,section,name,price,gst_rate,available,sort").order("section").order("sort").order("name"));
+      return rows.map((r) => ({ ...r, price: Number(r.price), gst_rate: r.gst_rate === null ? null : Number(r.gst_rate) }));
+    },
+    async saveMenuItem(item) {
+      if (!item.name.trim()) throw new DataError("INVALID", "Enter the dish name.");
+      if (!(item.price >= 0)) throw new DataError("INVALID", "Enter a price.");
+      const row = { section: item.section.trim() || "Other", name: item.name.trim(), price: item.price, gst_rate: item.gst_rate, available: item.available, sort: item.sort };
+      if (item.id) { await run(sb.from("menu_items").update(row).eq("id", item.id)); return item.id; }
+      const m = await mine(); if (!m) throw new DataError("NOT_FOUND", "no hotel");
+      const r = await run<any>(sb.from("menu_items").insert({ hotel_id: m.hotel_id, ...row }).select("id").single());
+      return r.id as string;
+    },
+    async deleteMenuItem(id) { await run(sb.from("menu_items").delete().eq("id", id)); },
+    async listRestaurantBills(filter = {}) {
+      let q = sb.from("restaurant_bills").select("*").order("created_at", { ascending: false });
+      if (filter.open) q = q.eq("status", "open");
+      if (filter.since) q = q.gte("created_at", filter.since);
+      const rows = await run<any[]>(q.limit(300));
+      return rows.map(rbill);
+    },
+    async getRestaurantBill(id) {
+      const [b, ch, pay, invs] = await Promise.all([
+        run<any>(sb.from("restaurant_bills").select("*").eq("id", id).single()),
+        run<any[]>(sb.rpc("bill_charges", { p_folio: id })),
+        run<any[]>(sb.from("payments").select("id,kind,mode,amount,reference,received_at").eq("folio_id", id).order("received_at")),
+        run<any[]>(sb.from("invoices").select("invoice_no,issued_at,customer_name,customer_gstin,lines,taxable,cgst,sgst,total").eq("folio_id", id)),
+      ]);
+      return {
+        ...rbill(b),
+        charges: ch.map((c) => ({ id: c.id, category: c.category, description: c.description, amount: num(c.amount), gst_rate: num(c.gst_rate),
+          tax: Math.round(num(c.amount) * num(c.gst_rate)) / 100, charge_date: c.charge_date, voided: !!c.voided_at, void_reason: c.void_reason })),
+        payments: pay.map((p) => ({ ...p, amount: num(p.amount), reference: p.reference ?? null })),
+        invoice: invs[0] ? { ...invs[0], customer_gstin: invs[0].customer_gstin ?? null, taxable: num(invs[0].taxable), cgst: num(invs[0].cgst), sgst: num(invs[0].sgst), total: num(invs[0].total) } : null,
+      };
+    },
+    async openRestaurantBill(input) { return run<string>(sb.rpc("open_restaurant_bill", { p: input })); },
+    async addRestaurantItems(billId, lines) {
+      for (const l of lines) await run(sb.rpc("add_charge", { p: { folio_id: billId, category: "food", description: l.description, amount: l.amount, gst_rate: l.gst_rate, client_ref: l.client_ref } }));
+    },
+    async removeRestaurantItem(chargeId, reason) {
+      try { await run(sb.rpc("void_charge", { p_charge: chargeId, p_reason: reason })); }
+      catch (e) {
+        if (/NEEDS_APPROVAL/.test((e as Error).message)) throw new DataError("NEEDS_APPROVAL", "Removing an item needs the owner's approval. Ask the owner, or ask them to remove it.");
+        throw e;
+      }
+    },
+    async payRestaurantBill(billId, pay, invoice) {
+      await run(sb.rpc("record_payment", { p: { folio_id: billId, kind: "payment", mode: pay.mode, amount: pay.amount, reference: pay.reference || null, client_ref: pay.client_ref } }));
+      const b = await run<any>(sb.from("restaurant_bills").select("balance").eq("id", billId).single());
+      if (num(b.balance) > 0.009) return null;
+      await run(sb.rpc("issue_invoice", { p_folio: billId, p_series: "RS", p_customer_gstin: invoice?.customerGstin?.trim() || null, p_customer_name: invoice?.customerName?.trim() || null }));
+      const inv = await run<any[]>(sb.from("invoices").select("invoice_no").eq("folio_id", billId));
+      return inv[0]?.invoice_no ?? null;
+    },
+    async restaurantToRoom(billId, stayId) { await run(sb.rpc("restaurant_to_room", { p_bill: billId, p_stay: stayId })); },
+    async closeEmptyRestaurantBill(billId) { await run(sb.rpc("close_empty_restaurant_bill", { p_bill: billId })); },
+
     async createTicket(t: NewTicket) {
       const m = await mine(); if (!m) throw new DataError("NOT_FOUND", "no hotel");
       const r = await run<any>(sb.from("maintenance_tickets").insert({ hotel_id: m.hotel_id, room_id: t.room_id || null, place: t.place?.trim() || null, title: t.title.trim(), detail: t.detail?.trim() || null, priority: t.priority }).select("id").single());
@@ -435,8 +496,8 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
       const rows = await run<any[]>(sb.from("invoices")
         .select("id,invoice_no,issued_at,customer_name,total,folio_id,folios(stay_id,stays(rooms(number))),credit_notes(total)")
         .order("issued_at", { ascending: false }).limit(limit));
-      return rows.map((r) => ({ stay_id: r.folios?.stay_id ?? "", folio_id: r.folio_id, invoice_no: r.invoice_no, issued_at: r.issued_at, customer_name: r.customer_name,
-        room: r.folios?.stays?.rooms?.number ?? "", total: Number(r.total), credited: (r.credit_notes ?? []).reduce((a: number, c: any) => a + Number(c.total), 0) }));
+      return rows.map((r) => ({ restaurant: !r.folios?.stay_id, stay_id: r.folios?.stay_id ?? "", folio_id: r.folio_id, invoice_no: r.invoice_no, issued_at: r.issued_at, customer_name: r.customer_name,
+        room: r.folios?.stays?.rooms?.number ?? (r.folios?.stay_id ? "" : "Restaurant"), total: Number(r.total), credited: (r.credit_notes ?? []).reduce((a: number, c: any) => a + Number(c.total), 0) }));
     },
     async listCreditNotes(folioId: string): Promise<CreditNote[]> {
       const inv = await run<any[]>(sb.from("invoices").select("id,invoice_no").eq("folio_id", folioId));

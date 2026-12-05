@@ -255,7 +255,7 @@ export interface InvoiceRow {
 }
 
 /** One issued GST invoice, for finding a bill again after the guest has left. */
-export interface InvoiceListRow { stay_id: string; folio_id: string; invoice_no: string; issued_at: string; customer_name: string; room: string; total: number; credited: number }
+export interface InvoiceListRow { /** Set for restaurant bills (no room). */ restaurant?: boolean; stay_id: string; folio_id: string; invoice_no: string; issued_at: string; customer_name: string; room: string; total: number; credited: number }
 export interface CreditNoteLine { line: number; description: string; amount: number; gst_rate: number; tax: number }
 /** Reduces an issued GST invoice. Never edits it. Has its own numbers (CN series). */
 export interface CreditNote {
@@ -485,3 +485,16 @@ export interface OwnerToday {
   pending_approvals: number;
   flags: OwnerFlag[];
 }
+
+// ───── Restaurant (feature "restaurant") ─────
+/** price is before GST. gst_rate is null until the hotel sets it; such a dish cannot be billed. */
+export interface MenuItem { id: string; section: string; name: string; price: number; gst_rate: number | null; available: boolean; sort: number }
+export type MenuItemInput = Omit<MenuItem, "id"> & { id?: string };
+export type OrderType = "dine_in" | "parcel" | "room";
+export interface RestaurantBill {
+  id: string; order_type: OrderType; label: string; for_stay: string | null; room: string | null; status: "open" | "closed"; created_at: string;
+  taxable: number; tax: number; total: number; paid: number; balance: number; invoice_no: string | null;
+}
+export interface RestaurantBillDetail extends RestaurantBill { charges: ChargeRow[]; payments: PaymentRow[]; invoice: InvoiceRow | null }
+export interface NewRestaurantBill { order_type: OrderType; label?: string; for_stay?: string | null; client_ref?: string }
+export interface RestaurantLine { description: string; amount: number; gst_rate: number; client_ref?: string }

@@ -16,7 +16,7 @@ import type {
   BoardRoom, CheckInInput, Day, FolioInfo, FreeRoom, Hotel, HkTask, HkStaff, CreditNote, NewCreditNote, InvoiceListRow, NewCard, NewCharge, NewPayment, NewReservation, NewGroupBooking, GroupRoomInput, NewRooms,
   ReservationFilter, ReservationRow, RoomType, StayInfo, DayClose, ExportData, NewDayClose,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
-  StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestFlags, Ticket, NewTicket, TicketStatus, LostItem, NewLostItem, GuestVisit, SubscriptionInfo, HotelFeatures, Feature, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
+  StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestFlags, Ticket, NewTicket, TicketStatus, LostItem, NewLostItem, GuestVisit, SubscriptionInfo, PaymentMode, HotelFeatures, Feature, MenuItem, MenuItemInput, RestaurantBill, RestaurantBillDetail, NewRestaurantBill, RestaurantLine, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
   ApprovalRow, CashExpected, CashHandover, OwnerToday, OwnerFlag,
 } from "../domain/types.ts";
 import { DataError, isNetworkError } from "./api.ts";
@@ -570,6 +570,17 @@ export class OfflineApi implements DataApi, OfflineControl {
   listStaff(): Promise<StaffMember[]> { return this.needsInternet("listStaff", "The staff list", []); }
   addStaff(input: NewStaff): Promise<void> { return this.needsInternet("addStaff", "Adding staff", [input]); }
   updateStaff(userId: string, patch: { name: string; role: StaffRole; active: boolean }): Promise<void> { return this.needsInternet("updateStaff", "Changing staff", [userId, patch]); }
+  listMenu(): Promise<MenuItem[]> { return this.needsInternet("listMenu", "The restaurant", []); }
+  saveMenuItem(item: MenuItemInput): Promise<string> { return this.needsInternet("saveMenuItem", "The restaurant menu", [item]); }
+  deleteMenuItem(id: string): Promise<void> { return this.needsInternet("deleteMenuItem", "The restaurant menu", [id]); }
+  listRestaurantBills(filter?: { open?: boolean; since?: string }): Promise<RestaurantBill[]> { return this.needsInternet("listRestaurantBills", "The restaurant", [filter]); }
+  getRestaurantBill(id: string): Promise<RestaurantBillDetail> { return this.needsInternet("getRestaurantBill", "The restaurant", [id]); }
+  openRestaurantBill(input: NewRestaurantBill): Promise<string> { return this.needsInternet("openRestaurantBill", "The restaurant", [input]); }
+  addRestaurantItems(billId: string, lines: RestaurantLine[]): Promise<void> { return this.needsInternet("addRestaurantItems", "The restaurant", [billId, lines]); }
+  removeRestaurantItem(chargeId: string, reason: string): Promise<void> { return this.needsInternet("removeRestaurantItem", "The restaurant", [chargeId, reason]); }
+  payRestaurantBill(billId: string, pay: { mode: PaymentMode; amount: number; reference?: string; client_ref?: string }, invoice?: { customerName?: string; customerGstin?: string }): Promise<string | null> { return this.needsInternet("payRestaurantBill", "The restaurant", [billId, pay, invoice]); }
+  restaurantToRoom(billId: string, stayId: string): Promise<void> { return this.needsInternet("restaurantToRoom", "The restaurant", [billId, stayId]); }
+  closeEmptyRestaurantBill(billId: string): Promise<void> { return this.needsInternet("closeEmptyRestaurantBill", "The restaurant", [billId]); }
   myFeatures(): Promise<HotelFeatures | null> { return this.needsInternet("myFeatures", "The plan details", []); }
   adminSetFeatures(hotelId: string, plan: string, features: Feature[]): Promise<void> { return this.needsInternet("adminSetFeatures", "Changing features", [hotelId, plan, features]); }
   getSubscription(): Promise<SubscriptionInfo | null> { return this.needsInternet("getSubscription", "The subscription status", []); }

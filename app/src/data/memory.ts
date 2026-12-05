@@ -2,11 +2,12 @@
 // stays, guest matching by phone and name, status priority on the board) so screens can be
 // built and demonstrated without a server. The real rules live in supabase/migrations.
 import { addDays, isActive, nightsBetween, roomIsFree, todayIn } from "../domain/availability.ts";
+type OrderTypeM = import("../domain/types.ts").OrderType;
 import type {
   BoardRoom, BoardStatus, CardRow, ChargeRow, CheckInInput, Day, FolioInfo, FreeRoom, InvoiceRow, NewCharge, NewPayment, PaymentRow, Hotel, NewCard, NewReservation, NewGroupBooking, GroupRoomInput, StayInfo, ReservationFilter, ReservationRow,
   ReservationSource, ReservationStatus, RoomType, HkTask, HkStaff, HkStatus, CreditNote, NewCreditNote, InvoiceListRow, NewRooms, DayClose, NewDayClose, ExportData,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
- StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestFlags, Ticket, NewTicket, TicketStatus, LostItem, NewLostItem, GuestVisit, SubscriptionInfo, HotelFeatures, Feature, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
+ StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestFlags, Ticket, NewTicket, TicketStatus, LostItem, NewLostItem, GuestVisit, SubscriptionInfo, PaymentMode, HotelFeatures, Feature, MenuItem, MenuItemInput, RestaurantBill, RestaurantBillDetail, NewRestaurantBill, RestaurantLine, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
   ApprovalRow, CashExpected, CashHandover, OwnerToday, OwnerFlag,
 } from "../domain/types.ts";
 import { roomNumber } from "../domain/setup.ts";
@@ -915,6 +916,106 @@ export class MemoryDataApi implements DataApi {
     const next = this.staff.map((x) => (x.id === userId ? { ...x, role: patch.role, active: patch.active } : x));
     if (!next.some((x) => x.role === "owner" && x.active !== false)) throw new DataError("INVALID", "The hotel must keep at least one active owner.");
     s.name = patch.name.trim(); s.role = patch.role; s.active = patch.active;
+  }
+
+  // ───── restaurant (demo) ─────
+  private menu: MenuItem[] = [
+    ["Starters", "Paneer tikka", 320], ["Starters", "Veg pakora", 180], ["Main course", "Dal makhani", 280], ["Main course", "Chicken curry", 380],
+    ["Main course", "Shahi paneer", 300], ["Breads", "Butter naan", 60], ["Breads", "Tandoori roti", 30], ["Drinks", "Masala tea", 40], ["Drinks", "Fresh lime soda", 90],
+  ].map(([section, name, price], i) => ({ id: "mi" + i, section: section as string, name: name as string, price: price as number, gst_rate: 5, available: true, sort: i }));
+  private rbills: Array<{ id: string; order_type: OrderTypeM; label: string; for_stay: string | null; status: "open" | "closed"; created_at: string; charges: ChargeRec[]; payments: PayRec[]; invoice: InvoiceRow | null; clientRef: string | null }> = [];
+  private rbillOf(id: string) { const b = this.rbills.find((x) => x.id === id); if (!b) throw new DataError("NOT_FOUND", "restaurant bill not found"); return b; }
+  private rrow(b: MemoryDataApi["rbills"][number]): RestaurantBill {
+    const live = b.charges.filter((c) => !c.voided);
+    const taxable = this.r2(live.reduce((a, c) => a + c.amount, 0)), tax = this.r2(live.reduce((a, c) => a + this.lineTax(c), 0));
+    const paid = this.r2(b.payments.reduce((a, x) => a + (x.kind === "payment" ? x.amount : -x.amount), 0));
+    const room = b.for_stay ? this.describe("stay", b.for_stay).room ?? null : null;
+    return { id: b.id, order_type: b.order_type, label: b.label, for_stay: b.for_stay, room, status: b.status, created_at: b.created_at,
+      taxable, tax, total: this.r2(taxable + tax), paid, balance: this.r2(taxable + tax - paid), invoice_no: b.invoice?.invoice_no ?? null };
+  }
+  async listMenu(): Promise<MenuItem[]> { this.needHotel(); return JSON.parse(JSON.stringify(this.menu)); }
+  async saveMenuItem(item: MenuItemInput): Promise<string> {
+    if (!item.name.trim()) throw new DataError("INVALID", "Enter the dish name.");
+    const row = { ...item, section: item.section.trim() || "Other", name: item.name.trim() };
+    if (this.menu.some((m) => m.id !== item.id && m.section === row.section && m.name.toLowerCase() === row.name.toLowerCase())) throw new DataError("INVALID", "That dish is already on the menu.");
+    if (item.id) { const m = this.menu.find((x) => x.id === item.id); if (!m) throw new DataError("NOT_FOUND", "dish not found"); Object.assign(m, row); return m.id; }
+    const id = this.id("mi"); this.menu.push({ ...row, id } as MenuItem); return id;
+  }
+  async deleteMenuItem(id: string) { this.menu = this.menu.filter((m) => m.id !== id); }
+  async listRestaurantBills(filter: { open?: boolean; since?: string } = {}): Promise<RestaurantBill[]> {
+    return this.rbills.filter((b) => (!filter.open || b.status === "open") && (!filter.since || b.created_at >= filter.since)).map((b) => this.rrow(b)).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  }
+  async getRestaurantBill(id: string): Promise<RestaurantBillDetail> {
+    const b = this.rbillOf(id);
+    return JSON.parse(JSON.stringify({ ...this.rrow(b), charges: b.charges.map(({ clientRef: _c, ...c }) => ({ ...c, tax: this.lineTax(c) })), payments: b.payments.map(({ clientRef: _c, ...x }) => x), invoice: b.invoice }));
+  }
+  async openRestaurantBill(input: NewRestaurantBill): Promise<string> {
+    this.needHotel();
+    if (input.client_ref) { const same = this.rbills.find((b) => b.clientRef === input.client_ref); if (same) return same.id; }
+    let label = input.label?.trim() || "";
+    if (input.order_type === "room") {
+      const st = this.stays.find((x) => x.id === input.for_stay && x.open);
+      if (!st) throw new DataError("INVALID", "that guest is not staying now");
+      label = label || "Room " + (this.describe("stay", st.id).room ?? "");
+    }
+    const id = this.id("rb");
+    this.rbills.push({ id, order_type: input.order_type, label: label || (input.order_type === "parcel" ? "Parcel" : "Table"), for_stay: input.order_type === "room" ? input.for_stay ?? null : null,
+      status: "open", created_at: new Date().toISOString(), charges: [], payments: [], invoice: null, clientRef: input.client_ref ?? null });
+    return id;
+  }
+  async addRestaurantItems(billId: string, lines: RestaurantLine[]) {
+    const b = this.rbillOf(billId);
+    if (b.status !== "open") throw new DataError("INVALID", "bill is already invoiced");
+    for (const l of lines) {
+      if (l.client_ref && b.charges.some((c) => c.clientRef === l.client_ref)) continue;
+      b.charges.push({ id: this.id("chg"), category: "food", description: l.description, amount: l.amount, gst_rate: l.gst_rate, tax: 0, charge_date: this.today(), voided: false, void_reason: null, clientRef: l.client_ref ?? null });
+    }
+  }
+  async removeRestaurantItem(chargeId: string, reason: string) {
+    const b = this.rbills.find((x) => x.charges.some((c) => c.id === chargeId));
+    const c = b?.charges.find((x) => x.id === chargeId);
+    if (!b || !c) throw new DataError("NOT_FOUND", "item not found");
+    if (b.status !== "open") throw new DataError("INVALID", "bill is already invoiced");
+    if (!reason.trim()) throw new DataError("INVALID", "a reason is required");
+    c.voided = true; c.void_reason = reason.trim();
+  }
+  async payRestaurantBill(billId: string, pay: { mode: PaymentMode; amount: number; reference?: string; client_ref?: string }, invoice?: { customerName?: string; customerGstin?: string }): Promise<string | null> {
+    const b = this.rbillOf(billId);
+    if (b.status !== "open") throw new DataError("INVALID", "bill is already invoiced");
+    if (!(pay.amount > 0)) throw new DataError("INVALID", "amount must be more than zero");
+    if (!(pay.client_ref && b.payments.some((x) => x.clientRef === pay.client_ref)))
+      b.payments.push({ id: this.id("pay"), kind: "payment", mode: pay.mode, amount: pay.amount, reference: pay.reference?.trim() || null, received_at: new Date().toISOString(), clientRef: pay.client_ref ?? null });
+    const r = this.rrow(b);
+    if (r.balance > 0.009) return null;
+    if (r.taxable === 0) throw new DataError("INVALID", "nothing to invoice");
+    const d = this.today(), y = Number(d.slice(0, 4)), m = Number(d.slice(5, 7));
+    const fy = m >= 4 ? `${y}-${String((y + 1) % 100).padStart(2, "0")}` : `${y - 1}-${String(y % 100).padStart(2, "0")}`;
+    const key = "RS|" + fy; const n = (this.invoiceCounters.get(key) ?? 0) + 1; this.invoiceCounters.set(key, n);
+    const cg = this.r2(r.tax / 2);
+    b.invoice = { invoice_no: `${this.prefix}/${fy}/RS${String(n).padStart(4, "0")}`, issued_at: new Date().toISOString(),
+      customer_name: invoice?.customerName?.trim() || "Cash customer", customer_gstin: invoice?.customerGstin?.trim() || null,
+      lines: b.charges.filter((c) => !c.voided).map((c) => ({ description: c.description, category: c.category, amount: c.amount, gst_rate: c.gst_rate, tax: this.lineTax(c) })),
+      taxable: r.taxable, cgst: cg, sgst: this.r2(r.tax - cg), total: r.total };
+    b.status = "closed";
+    return b.invoice.invoice_no;
+  }
+  async restaurantToRoom(billId: string, stayId: string) {
+    const b = this.rbillOf(billId);
+    if (b.status !== "open") throw new DataError("INVALID", "this bill is already settled");
+    if (b.payments.length) throw new DataError("INVALID", "money was already taken on this bill; settle it here instead");
+    const f = this.folioOf(stayId);
+    if (f.status !== "open") throw new DataError("INVALID", "that room's bill is already settled");
+    const live = b.charges.filter((c) => !c.voided);
+    if (!live.length) throw new DataError("INVALID", "nothing to move");
+    for (const c of live) f.charges.push({ ...c, description: "Restaurant: " + c.description, billTo: f.payTo ?? null });
+    b.charges = b.charges.filter((c) => c.voided);
+    b.status = "closed"; b.for_stay = stayId;
+  }
+  async closeEmptyRestaurantBill(billId: string) {
+    const b = this.rbillOf(billId);
+    if (b.charges.some((c) => !c.voided)) throw new DataError("INVALID", "remove the items first");
+    if (b.payments.length) throw new DataError("INVALID", "money was taken on this bill");
+    b.status = "closed";
   }
 
   // The demo shows everything.
