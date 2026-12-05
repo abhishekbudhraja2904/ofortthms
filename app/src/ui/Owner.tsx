@@ -162,12 +162,14 @@ export function TodayPage({ api, hotelName, go }: { api: DataApi; hotelName: str
     <div className="owner">
       <div className="top"><div><h1>Today</h1><p className="mute">{hotelName}, {new Date(t.day + "T12:00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}</p></div>
         <a className="btn sec" href={whatsappLink(text)} target="_blank" rel="noreferrer">Share on WhatsApp</a></div>
+      <div className="ogrid"><div className="ocol">
       {!alerts ? <p className="mute">Checking for problems…</p> : needs.length + watch.length === 0 ? (
         <div className="oclear" role="status">All clear. Nothing needs you right now.</div>
       ) : <>
         {needs.length > 0 && <><h3 className="oh">Needs you ({needs.length})</h3><div className="obox red">{needs.map(row)}</div></>}
         {watch.length > 0 && <><h3 className="oh">Keep an eye on</h3><div className="obox">{watch.map(row)}</div></>}
       </>}
+      </div><div className="ocol">
       <h3 className="oh">Today's numbers</h3>
       <div className="otiles">
         {tile("Collected today", inr(total), `cash ${inr(t.money.cash)} · UPI ${inr(t.money.upi)} · card ${inr(t.money.card)}`)}
@@ -186,6 +188,7 @@ export function TodayPage({ api, hotelName, go }: { api: DataApi; hotelName: str
               <b>{f.kind === "cash_difference" ? (f.amount < 0 ? "-" : "+") + inr(Math.abs(f.amount)) : inr(f.amount)}</b>
             </div>))}
         </div>))}
+      </div></div>
     </div>
   );
 }
