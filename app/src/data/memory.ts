@@ -3,6 +3,7 @@
 // built and demonstrated without a server. The real rules live in supabase/migrations.
 import { addDays, isActive, nightsBetween, roomIsFree, todayIn } from "../domain/availability.ts";
 type OrderTypeM = import("../domain/types.ts").OrderType;
+import type { Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetSlot, BanquetStatus } from "../domain/types.ts";
 import type {
   BoardRoom, BoardStatus, CardRow, ChargeRow, CheckInInput, Day, FolioInfo, FreeRoom, InvoiceRow, NewCharge, NewPayment, PaymentRow, Hotel, NewCard, NewReservation, NewGroupBooking, GroupRoomInput, StayInfo, ReservationFilter, ReservationRow,
   ReservationSource, ReservationStatus, RoomType, HkTask, HkStaff, HkStatus, CreditNote, NewCreditNote, InvoiceListRow, NewRooms, DayClose, NewDayClose, ExportData,
@@ -1016,6 +1017,123 @@ export class MemoryDataApi implements DataApi {
     if (b.charges.some((c) => !c.voided)) throw new DataError("INVALID", "remove the items first");
     if (b.payments.length) throw new DataError("INVALID", "money was taken on this bill");
     b.status = "closed";
+  }
+
+  // ───── banquet (demo) ─────
+  private halls: Hall[] = [{ id: "hl1", name: "Crystal hall", capacity: 300, active: true, sort: 0 }, { id: "hl2", name: "Lawn", capacity: 500, active: true, sort: 1 }];
+  private bqEvents: Array<Omit<BanquetEvent, "hall" | "bill_status" | "taxable" | "tax" | "total" | "paid" | "balance" | "invoice_no"> & { charges: ChargeRec[]; payments: PayRec[]; invoice: InvoiceRow | null; clientRef: string | null }> = [];
+  private bqSeeded = false;
+  private bqSeed() {
+    if (this.bqSeeded) return; this.bqSeeded = true;
+    const d = (n: number) => { const x = new Date(this.today() + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+    const mk = (n: number, hall: string, slot: BanquetSlot, start: string, end: string, name: string, cust: string, guests: number, status: BanquetStatus, plate: number, adv: number) => {
+      const ev = { id: this.id("bq"), hall_id: hall, folio_id: this.id("bf"), event_date: d(n), slot, start_time: start, end_time: end, name, event_type: null, customer_name: cust, phone: "98111 11111",
+        guests, status, notes: null, charges: [] as ChargeRec[], payments: [] as PayRec[], invoice: null, clientRef: null };
+      ev.charges.push({ id: this.id("chg"), category: "food", description: `Veg plate × ${guests} @ ₹${plate}`, amount: guests * plate, gst_rate: 5, tax: 0, charge_date: this.today(), voided: false, void_reason: null, clientRef: null } as ChargeRec);
+      if (adv) ev.payments.push({ id: this.id("pay"), kind: "payment", mode: "upi", amount: adv, reference: null, received_at: new Date().toISOString(), clientRef: null } as PayRec);
+      this.bqEvents.push(ev);
+    };
+    mk(2, "hl1", "evening", "19:00", "23:30", "Kapoor birthday", "Anil Kapoor", 80, "confirmed", 900, 30000);
+    mk(3, "hl1", "full_day", "10:00", "23:30", "Sharma wedding", "Ravi Sharma", 300, "confirmed", 1200, 100000);
+    mk(5, "hl2", "morning", "10:00", "15:00", "Gupta engagement", "Neha Gupta", 150, "enquiry", 1000, 0);
+  }
+  private bqOf(id: string) { this.bqSeed(); const e = this.bqEvents.find((x) => x.id === id); if (!e) throw new DataError("NOT_FOUND", "event not found"); return e; }
+  private bqRow(e: MemoryDataApi["bqEvents"][number]): BanquetEvent {
+    const live = e.charges.filter((c) => !c.voided);
+    const taxable = this.r2(live.reduce((a, c) => a + c.amount, 0)), tax = this.r2(live.reduce((a, c) => a + this.lineTax(c), 0));
+    const paid = this.r2(e.payments.reduce((a, x) => a + (x.kind === "payment" ? x.amount : -x.amount), 0));
+    const { charges: _c, payments: _p, invoice, clientRef: _r, ...rest } = e;
+    return { ...rest, hall: this.halls.find((h) => h.id === e.hall_id)?.name ?? "", bill_status: invoice ? "closed" : "open",
+      taxable, tax, total: this.r2(taxable + tax), paid, balance: this.r2(taxable + tax - paid), invoice_no: invoice?.invoice_no ?? null };
+  }
+  async listHalls(): Promise<Hall[]> { this.needHotel(); return JSON.parse(JSON.stringify(this.halls)); }
+  async saveHall(h: HallInput): Promise<string> {
+    const name = h.name.trim(); if (!name) throw new DataError("INVALID", "Enter the hall's name.");
+    if (this.halls.some((x) => x.id !== h.id && x.name.toLowerCase() === name.toLowerCase())) throw new DataError("INVALID", "A hall with that name already exists.");
+    if (h.id) { const x = this.halls.find((y) => y.id === h.id); if (!x) throw new DataError("NOT_FOUND", "hall not found"); Object.assign(x, { ...h, name }); return x.id; }
+    const id = this.id("hl"); this.halls.push({ ...h, name, id } as Hall); return id;
+  }
+  async deleteHall(id: string) {
+    this.bqSeed();
+    if (this.bqEvents.some((e) => e.hall_id === id)) throw new DataError("INVALID", "This hall has events. Mark it not in use instead.");
+    this.halls = this.halls.filter((h) => h.id !== id);
+  }
+  async listBanquetEvents(filter: { from?: Day; to?: Day } = {}): Promise<BanquetEvent[]> {
+    this.bqSeed();
+    return this.bqEvents.filter((e) => (!filter.from || e.event_date >= filter.from) && (!filter.to || e.event_date <= filter.to)).map((e) => this.bqRow(e))
+      .sort((a, b) => (a.event_date + a.start_time).localeCompare(b.event_date + b.start_time));
+  }
+  async getBanquetEvent(id: string): Promise<BanquetEventDetail> {
+    const e = this.bqOf(id);
+    return JSON.parse(JSON.stringify({ ...this.bqRow(e), charges: e.charges.map(({ clientRef: _c, ...c }) => ({ ...c, tax: this.lineTax(c) })), payments: e.payments.map(({ clientRef: _c, ...x }) => x), invoice: e.invoice }));
+  }
+  private bqClash(e: { id?: string; hall_id: string; event_date: Day; start_time: string; end_time: string }) {
+    return this.bqEvents.find((o) => o.id !== e.id && o.status === "confirmed" && o.hall_id === e.hall_id && o.event_date === e.event_date && o.start_time < e.end_time && e.start_time < o.end_time);
+  }
+  async saveBanquetEvent(input: BanquetEventInput): Promise<string> {
+    this.bqSeed(); this.needHotel();
+    if (!this.halls.some((h) => h.id === input.hall_id)) throw new DataError("INVALID", "hall not found");
+    if (!input.name.trim()) throw new DataError("INVALID", "Enter the event's name.");
+    if (!input.customer_name.trim()) throw new DataError("INVALID", "Enter the customer's name.");
+    if (!(input.end_time > input.start_time)) throw new DataError("INVALID", "The end time must be after the start time.");
+    const fields = { hall_id: input.hall_id, event_date: input.event_date, slot: input.slot, start_time: input.start_time, end_time: input.end_time, name: input.name.trim(),
+      event_type: input.event_type?.trim() || null, customer_name: input.customer_name.trim(), phone: input.phone?.trim() || null, guests: input.guests || null, notes: input.notes?.trim() || null };
+    if (input.id) {
+      const e = this.bqOf(input.id);
+      if (e.status === "cancelled") throw new DataError("INVALID", "this event is cancelled");
+      if (e.status === "confirmed") { const c = this.bqClash({ ...fields, id: e.id }); if (c) throw new DataError("INVALID", `The hall is already booked then for ${c.name}.`); }
+      Object.assign(e, fields); return e.id;
+    }
+    if (input.client_ref) { const same = this.bqEvents.find((e) => e.clientRef === input.client_ref); if (same) return same.id; }
+    const id = this.id("bq");
+    this.bqEvents.push({ ...fields, id, folio_id: this.id("bf"), status: "enquiry", charges: [], payments: [], invoice: null, clientRef: input.client_ref ?? null });
+    return id;
+  }
+  async setBanquetStatus(id: string, status: BanquetStatus) {
+    const e = this.bqOf(id);
+    if (status === "cancelled" && e.invoice) throw new DataError("INVALID", "the final bill is already made; issue a credit note instead");
+    if (status === "confirmed") { const c = this.bqClash(e); if (c) throw new DataError("INVALID", `The hall is already booked then for ${c.name}.`); }
+    e.status = status;
+  }
+  async addBanquetItem(eventId: string, l: BanquetLine) {
+    const e = this.bqOf(eventId);
+    if (e.invoice) throw new DataError("INVALID", "bill is already invoiced");
+    if (!l.description.trim()) throw new DataError("INVALID", "description is required");
+    if (!(l.amount > 0)) throw new DataError("INVALID", "amount must be more than zero");
+    if (l.client_ref && e.charges.some((c) => c.clientRef === l.client_ref)) return;
+    e.charges.push({ id: this.id("chg"), category: l.category ?? "service", description: l.description.trim(), amount: l.amount, gst_rate: l.gst_rate, tax: 0, charge_date: this.today(), voided: false, void_reason: null, clientRef: l.client_ref ?? null } as ChargeRec);
+  }
+  async removeBanquetItem(chargeId: string, reason: string) {
+    this.bqSeed();
+    const e = this.bqEvents.find((x) => x.charges.some((c) => c.id === chargeId));
+    const c = e?.charges.find((x) => x.id === chargeId);
+    if (!e || !c) throw new DataError("NOT_FOUND", "item not found");
+    if (e.invoice) throw new DataError("INVALID", "bill is already invoiced");
+    if (!reason.trim()) throw new DataError("INVALID", "a reason is required");
+    c.voided = true; c.void_reason = reason.trim();
+  }
+  async payBanquet(eventId: string, pay: { mode: PaymentMode; amount: number; reference?: string; client_ref?: string }) {
+    const e = this.bqOf(eventId);
+    if (e.invoice) throw new DataError("INVALID", "bill is already invoiced");
+    if (!(pay.amount > 0)) throw new DataError("INVALID", "amount must be more than zero");
+    if (pay.client_ref && e.payments.some((x) => x.clientRef === pay.client_ref)) return;
+    e.payments.push({ id: this.id("pay"), kind: "payment", mode: pay.mode, amount: pay.amount, reference: pay.reference?.trim() || null, received_at: new Date().toISOString(), clientRef: pay.client_ref ?? null } as PayRec);
+  }
+  async finalBanquetBill(eventId: string, invoice?: { customerName?: string; customerGstin?: string }): Promise<string> {
+    const e = this.bqOf(eventId);
+    if (e.invoice) throw new DataError("INVALID", "bill is already invoiced");
+    const r = this.bqRow(e);
+    if (r.taxable === 0) throw new DataError("INVALID", "nothing to invoice");
+    if (r.balance > 0.009) throw new DataError("INVALID", `balance due: ${r.balance}`);
+    const d = this.today(), y = Number(d.slice(0, 4)), m = Number(d.slice(5, 7));
+    const fy = m >= 4 ? `${y}-${String((y + 1) % 100).padStart(2, "0")}` : `${y - 1}-${String(y % 100).padStart(2, "0")}`;
+    const key = "BQ|" + fy; const n = (this.invoiceCounters.get(key) ?? 0) + 1; this.invoiceCounters.set(key, n);
+    const cg = this.r2(r.tax / 2);
+    e.invoice = { invoice_no: `${this.prefix}/${fy}/BQ${String(n).padStart(4, "0")}`, issued_at: new Date().toISOString(),
+      customer_name: invoice?.customerName?.trim() || e.customer_name, customer_gstin: invoice?.customerGstin?.trim() || null,
+      lines: e.charges.filter((c) => !c.voided).map((c) => ({ description: c.description, category: c.category, amount: c.amount, gst_rate: c.gst_rate, tax: this.lineTax(c) })),
+      taxable: r.taxable, cgst: cg, sgst: this.r2(r.tax - cg), total: r.total };
+    return e.invoice.invoice_no;
   }
 
   // The demo shows everything.

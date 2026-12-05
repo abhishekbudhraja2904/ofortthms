@@ -1,6 +1,7 @@
 // What the screens need from the back end. Two implementations:
 //   MemoryDataApi   (memory.ts)   in-browser, for development and demos, same rules as the database
 //   SupabaseDataApi (supabase.ts) the real thing, a thin layer over the functions in supabase/migrations
+import type { Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
 import type { ReportData } from "../domain/report.ts";
 import type {
@@ -194,6 +195,21 @@ export interface DataApi {
   payRestaurantBill(billId: string, pay: { mode: PaymentMode; amount: number; reference?: string; client_ref?: string }, invoice?: { customerName?: string; customerGstin?: string }): Promise<string | null>;
   restaurantToRoom(billId: string, stayId: string): Promise<void>;
   closeEmptyRestaurantBill(billId: string): Promise<void>;
+  // Banquet (needs the internet; the hotel must have the banquet feature)
+  listHalls(): Promise<Hall[]>;
+  saveHall(h: HallInput): Promise<string>;
+  deleteHall(id: string): Promise<void>;
+  listBanquetEvents(filter?: { from?: Day; to?: Day }): Promise<BanquetEvent[]>;
+  getBanquetEvent(id: string): Promise<BanquetEventDetail>;
+  /** New events start as enquiries. Returns the event id. */
+  saveBanquetEvent(input: BanquetEventInput): Promise<string>;
+  /** Confirming fails with HALL_TAKEN when another confirmed event has the hall then. */
+  setBanquetStatus(id: string, status: BanquetStatus): Promise<void>;
+  addBanquetItem(eventId: string, line: BanquetLine): Promise<void>;
+  removeBanquetItem(chargeId: string, reason: string): Promise<void>;
+  payBanquet(eventId: string, pay: { mode: PaymentMode; amount: number; reference?: string; client_ref?: string }): Promise<void>;
+  /** The final GST bill (series BQ). Everything must be paid first. Returns the invoice number. */
+  finalBanquetBill(eventId: string, invoice?: { customerName?: string; customerGstin?: string }): Promise<string>;
   /** Plan name and extra features of the signed-in hotel. */
   myFeatures(): Promise<HotelFeatures | null>;
   /** Platform owner: set a hotel's plan name and features. */

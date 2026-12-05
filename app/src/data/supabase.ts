@@ -66,6 +66,10 @@ async function run<T>(q: PromiseLike<{ data: T; error: any }>): Promise<T> {
 
 const rupees = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 const num = (v: any) => (v === null || v === undefined ? 0 : Number(v));
+const bqrow = (r: any) => ({ id: r.id, hall_id: r.hall_id, hall: r.hall, folio_id: r.folio_id, event_date: r.event_date, slot: r.slot,
+  start_time: String(r.start_time).slice(0, 5), end_time: String(r.end_time).slice(0, 5), name: r.name, event_type: r.event_type ?? null,
+  customer_name: r.customer_name, phone: r.phone ?? null, guests: r.guests ?? null, status: r.status, notes: r.notes ?? null, bill_status: r.bill_status,
+  taxable: Number(r.taxable), tax: Number(r.tax), total: Number(r.total), paid: Number(r.paid), balance: Number(r.balance), invoice_no: r.invoice_no ?? null });
 const rbill = (r: any) => ({ id: r.id, order_type: r.order_type, label: r.label ?? "", for_stay: r.for_stay ?? null, room: r.room ?? null, status: r.status, created_at: r.created_at,
   taxable: Number(r.taxable), tax: Number(r.tax), total: Number(r.total), paid: Number(r.paid), balance: Number(r.balance), invoice_no: r.invoice_no ?? null });
 
@@ -273,6 +277,70 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     },
     async restaurantToRoom(billId, stayId) { await run(sb.rpc("restaurant_to_room", { p_bill: billId, p_stay: stayId })); },
     async closeEmptyRestaurantBill(billId) { await run(sb.rpc("close_empty_restaurant_bill", { p_bill: billId })); },
+
+    async listHalls() {
+      const rows = await run<any[]>(sb.from("halls").select("id,name,capacity,active,sort").order("sort").order("name"));
+      return rows.map((r) => ({ ...r, capacity: r.capacity ?? null }));
+    },
+    async saveHall(h) {
+      const row = { name: h.name.trim(), capacity: h.capacity || null, active: h.active, sort: h.sort };
+      if (!row.name) throw new DataError("INVALID", "Enter the hall's name.");
+      if (h.id) { await run(sb.from("halls").update(row).eq("id", h.id)); return h.id; }
+      const m = await mine(); if (!m) throw new DataError("NOT_FOUND", "no hotel");
+      const r = await run<any>(sb.from("halls").insert({ ...row, hotel_id: m.hotel_id }).select("id").single());
+      return r.id as string;
+    },
+    async deleteHall(id) {
+      try { await run(sb.from("halls").delete().eq("id", id)); }
+      catch (e) { if (/foreign key|violates/.test((e as Error).message)) throw new DataError("INVALID", "This hall has events. Mark it not in use instead."); throw e; }
+    },
+    async listBanquetEvents(filter = {}) {
+      let q = sb.from("banquet_list").select("*").order("event_date").order("start_time");
+      if (filter.from) q = q.gte("event_date", filter.from);
+      if (filter.to) q = q.lte("event_date", filter.to);
+      return (await run<any[]>(q.limit(500))).map(bqrow);
+    },
+    async getBanquetEvent(id) {
+      const e = bqrow(await run<any>(sb.from("banquet_list").select("*").eq("id", id).single()));
+      const [ch, pay, invs] = await Promise.all([
+        run<any[]>(sb.rpc("bill_charges", { p_folio: e.folio_id })),
+        run<any[]>(sb.from("payments").select("id,kind,mode,amount,reference,received_at").eq("folio_id", e.folio_id).order("received_at")),
+        run<any[]>(sb.from("invoices").select("invoice_no,issued_at,customer_name,customer_gstin,lines,taxable,cgst,sgst,total").eq("folio_id", e.folio_id)),
+      ]);
+      return {
+        ...e,
+        charges: ch.map((c) => ({ id: c.id, category: c.category, description: c.description, amount: num(c.amount), gst_rate: num(c.gst_rate),
+          tax: Math.round(num(c.amount) * num(c.gst_rate)) / 100, charge_date: c.charge_date, voided: !!c.voided_at, void_reason: c.void_reason })),
+        payments: pay.map((p) => ({ ...p, amount: num(p.amount), reference: p.reference ?? null })),
+        invoice: invs[0] ? { ...invs[0], customer_gstin: invs[0].customer_gstin ?? null, taxable: num(invs[0].taxable), cgst: num(invs[0].cgst), sgst: num(invs[0].sgst), total: num(invs[0].total) } : null,
+      };
+    },
+    async saveBanquetEvent(input) { return run<string>(sb.rpc("save_banquet_event", { p: input })); },
+    async setBanquetStatus(id, status) {
+      try { await run(sb.rpc("set_banquet_status", { p_event: id, p_status: status })); }
+      catch (e) { const m = (e as Error).message; if (/HALL_TAKEN/.test(m)) throw new DataError("INVALID", m.replace(/^.*HALL_TAKEN:\s*/, "").replace(/^the/, "The") + "."); throw e; }
+    },
+    async addBanquetItem(eventId, l) {
+      const e = await run<any>(sb.from("banquet_events").select("folio_id").eq("id", eventId).single());
+      await run(sb.rpc("add_charge", { p: { folio_id: e.folio_id, category: l.category ?? "service", description: l.description, amount: l.amount, gst_rate: l.gst_rate, client_ref: l.client_ref } }));
+    },
+    async removeBanquetItem(chargeId, reason) {
+      try { await run(sb.rpc("void_charge", { p_charge: chargeId, p_reason: reason })); }
+      catch (e) {
+        if (/NEEDS_APPROVAL/.test((e as Error).message)) throw new DataError("NEEDS_APPROVAL", "Removing an item needs the owner's approval. Ask the owner, or ask them to remove it.");
+        throw e;
+      }
+    },
+    async payBanquet(eventId, pay) {
+      const e = await run<any>(sb.from("banquet_events").select("folio_id").eq("id", eventId).single());
+      await run(sb.rpc("record_payment", { p: { folio_id: e.folio_id, kind: "payment", mode: pay.mode, amount: pay.amount, reference: pay.reference || null, client_ref: pay.client_ref } }));
+    },
+    async finalBanquetBill(eventId, invoice) {
+      const e = await run<any>(sb.from("banquet_events").select("folio_id").eq("id", eventId).single());
+      await run(sb.rpc("issue_invoice", { p_folio: e.folio_id, p_series: "BQ", p_customer_gstin: invoice?.customerGstin?.trim() || null, p_customer_name: invoice?.customerName?.trim() || null }));
+      const inv = await run<any[]>(sb.from("invoices").select("invoice_no").eq("folio_id", e.folio_id));
+      return inv[0]?.invoice_no as string;
+    },
 
     async createTicket(t: NewTicket) {
       const m = await mine(); if (!m) throw new DataError("NOT_FOUND", "no hotel");
@@ -494,10 +562,10 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     async hkStart(taskId) { await run(sb.rpc("hk_start", { p_task: taskId })); },
     async listInvoices(limit = 100): Promise<InvoiceListRow[]> {
       const rows = await run<any[]>(sb.from("invoices")
-        .select("id,invoice_no,issued_at,customer_name,total,folio_id,folios(stay_id,stays(rooms(number))),credit_notes(total)")
+        .select("id,invoice_no,issued_at,customer_name,total,folio_id,folios(stay_id,kind,stays(rooms(number))),credit_notes(total)")
         .order("issued_at", { ascending: false }).limit(limit));
       return rows.map((r) => ({ restaurant: !r.folios?.stay_id, stay_id: r.folios?.stay_id ?? "", folio_id: r.folio_id, invoice_no: r.invoice_no, issued_at: r.issued_at, customer_name: r.customer_name,
-        room: r.folios?.stays?.rooms?.number ?? (r.folios?.stay_id ? "" : "Restaurant"), total: Number(r.total), credited: (r.credit_notes ?? []).reduce((a: number, c: any) => a + Number(c.total), 0) }));
+        room: r.folios?.stays?.rooms?.number ?? (r.folios?.stay_id ? "" : r.folios?.kind === "banquet" ? "Banquet" : "Restaurant"), total: Number(r.total), credited: (r.credit_notes ?? []).reduce((a: number, c: any) => a + Number(c.total), 0) }));
     },
     async listCreditNotes(folioId: string): Promise<CreditNote[]> {
       const inv = await run<any[]>(sb.from("invoices").select("id,invoice_no").eq("folio_id", folioId));

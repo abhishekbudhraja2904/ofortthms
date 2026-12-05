@@ -6,6 +6,7 @@ import { FrontDesk } from "./FrontDesk.tsx";
 import { BillingPage, InvoicesPage } from "./Billing.tsx";
 import { HousekeepingPage } from "./Housekeeping.tsx";
 import { RestaurantPage } from "./Restaurant.tsx";
+import { BanquetPage } from "./Banquet.tsx";
 import { ReportsPage } from "./Reports.tsx";
 import { DayClosePage } from "./DayClose.tsx";
 import { StaffCardsPage } from "./StaffCards.tsx";
@@ -35,7 +36,7 @@ import { CheckOutSheet } from "./CheckOut.tsx";
 import { BillModal } from "./Billing.tsx";
 import type { BoardRoom, ReservationRow } from "../domain/types.ts";
 
-type Page = "home" | "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "rates" | "maintenance" | "lostfound" | "platform" | "restaurant";
+type Page = "home" | "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "rates" | "maintenance" | "lostfound" | "platform" | "restaurant" | "banquet";
 
 /** Menu entries that hold several pages show them as tabs at the top, so the menu stays short. The first page is where the entry opens. */
 const TABS: Partial<Record<Page, { page: Page; label: string }[]>> = {
@@ -57,6 +58,7 @@ const NAV: { group: string; items: { page: Page; label: string; icon: string }[]
     { page: "guests", label: "Guests", icon: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M23 21v-2a4 4 0 0 0-3-3.9 M16 3.1a4 4 0 0 1 0 7.8" },
     { page: "housekeeping", label: "Housekeeping", icon: "M22 11.1V12a10 10 0 1 1-5.9-9.1 M22 4L12 14l-3-3" },
     { page: "restaurant", label: "Restaurant", icon: "M7 2v20 M4 2v6a3 3 0 0 0 6 0V2 M17 2c-2 0-3 3-3 7s1 5 3 5v8" },
+    { page: "banquet", label: "Banquet", icon: "M3 4h18v18H3z M3 10h18 M8 2v4 M16 2v4" },
   ] },
   { group: "Money", items: [
     { page: "billing", label: "Billing", icon: "M2 5h20v14H2z M2 10h20" },
@@ -73,8 +75,8 @@ const PLATFORM_NAV = { group: "Platform", items: [{ page: "platform" as Page, la
 /** Which menu pages each job sees. This only tidies the menu; the database enforces the real rules. */
 const ROLE_PAGES: Record<StaffRole, Page[] | "all"> = {
   owner: "all",
-  manager: ["home", "desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "reports", "rooms", "guestids", "staffcards", "hotelstaff", "restaurant"],
-  front_desk: ["home", "desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "guestids", "restaurant"],
+  manager: ["home", "desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "reports", "rooms", "guestids", "staffcards", "hotelstaff", "restaurant", "banquet"],
+  front_desk: ["home", "desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "guestids", "restaurant", "banquet"],
   housekeeping: ["housekeeping", "maintenance", "lostfound"],
   accountant: ["billing", "invoices", "dayclose", "reports"],
 };
@@ -232,7 +234,7 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
           <div className="brand"><img src="logo-dark.svg" alt="OFORTT" /><small>HMS</small></div>
           <div className="hotelbox"><span>Hotel</span>{hotel.name}</div>
           <nav className="nav">
-            {(admin ? [...NAV, PLATFORM_NAV] : NAV).map((g) => ({ ...g, items: g.items.filter((it) => canSee(role, it.page) && (it.page !== "restaurant" || !!feats?.features.includes("restaurant"))) })).filter((g) => g.items.length > 0).map((g) => (
+            {(admin ? [...NAV, PLATFORM_NAV] : NAV).map((g) => ({ ...g, items: g.items.filter((it) => canSee(role, it.page) && (!(it.page === "restaurant" || it.page === "banquet") || !!feats?.features.includes(it.page))) })).filter((g) => g.items.length > 0).map((g) => (
               <React.Fragment key={g.group}>
                 <div className="grp">{g.group}</div>
                 {g.items.map((it) => (
@@ -272,6 +274,7 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
           {page === "invoices" && <InvoicesPage api={api} />}
           {page === "housekeeping" && <HousekeepingPage api={api} role={role} />}
           {page === "restaurant" && <RestaurantPage api={api} role={role} />}
+          {page === "banquet" && <BanquetPage api={api} role={role} />}
           {page === "rooms" && <RoomsPage api={api} canSetLocks={canSetLocks} />}
           {page === "reports" && <ReportsPage api={api} />}
           {page === "dayclose" && <DayClosePage api={api} />}

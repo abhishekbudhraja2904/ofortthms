@@ -10,6 +10,7 @@
 //    example, another PC booked the same room) is put on a "needs attention" list and is never lost.
 //  * A bill printed offline is a PROVISIONAL bill. The real GST invoice is numbered by the server when
 //    the PC reconnects, so invoice numbers stay in sequence. The list of provisional-to-real numbers is kept.
+import type { Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
 import type { ReportData } from "../domain/report.ts";
 import type {
@@ -581,6 +582,17 @@ export class OfflineApi implements DataApi, OfflineControl {
   payRestaurantBill(billId: string, pay: { mode: PaymentMode; amount: number; reference?: string; client_ref?: string }, invoice?: { customerName?: string; customerGstin?: string }): Promise<string | null> { return this.needsInternet("payRestaurantBill", "The restaurant", [billId, pay, invoice]); }
   restaurantToRoom(billId: string, stayId: string): Promise<void> { return this.needsInternet("restaurantToRoom", "The restaurant", [billId, stayId]); }
   closeEmptyRestaurantBill(billId: string): Promise<void> { return this.needsInternet("closeEmptyRestaurantBill", "The restaurant", [billId]); }
+  listHalls(): Promise<Hall[]> { return this.needsInternet("listHalls", "Banquet bookings", []); }
+  saveHall(h: HallInput): Promise<string> { return this.needsInternet("saveHall", "Banquet bookings", [h]); }
+  deleteHall(id: string): Promise<void> { return this.needsInternet("deleteHall", "Banquet bookings", [id]); }
+  listBanquetEvents(filter?: { from?: Day; to?: Day }): Promise<BanquetEvent[]> { return this.needsInternet("listBanquetEvents", "Banquet bookings", [filter]); }
+  getBanquetEvent(id: string): Promise<BanquetEventDetail> { return this.needsInternet("getBanquetEvent", "Banquet bookings", [id]); }
+  saveBanquetEvent(input: BanquetEventInput): Promise<string> { return this.needsInternet("saveBanquetEvent", "Banquet bookings", [input]); }
+  setBanquetStatus(id: string, status: BanquetStatus): Promise<void> { return this.needsInternet("setBanquetStatus", "Banquet bookings", [id, status]); }
+  addBanquetItem(eventId: string, line: BanquetLine): Promise<void> { return this.needsInternet("addBanquetItem", "Banquet bookings", [eventId, line]); }
+  removeBanquetItem(chargeId: string, reason: string): Promise<void> { return this.needsInternet("removeBanquetItem", "Banquet bookings", [chargeId, reason]); }
+  payBanquet(eventId: string, pay: { mode: PaymentMode; amount: number; reference?: string; client_ref?: string }): Promise<void> { return this.needsInternet("payBanquet", "Banquet bookings", [eventId, pay]); }
+  finalBanquetBill(eventId: string, invoice?: { customerName?: string; customerGstin?: string }): Promise<string> { return this.needsInternet("finalBanquetBill", "Banquet bookings", [eventId, invoice]); }
   myFeatures(): Promise<HotelFeatures | null> { return this.needsInternet("myFeatures", "The plan details", []); }
   adminSetFeatures(hotelId: string, plan: string, features: Feature[]): Promise<void> { return this.needsInternet("adminSetFeatures", "Changing features", [hotelId, plan, features]); }
   getSubscription(): Promise<SubscriptionInfo | null> { return this.needsInternet("getSubscription", "The subscription status", []); }

@@ -498,3 +498,24 @@ export interface RestaurantBill {
 export interface RestaurantBillDetail extends RestaurantBill { charges: ChargeRow[]; payments: PaymentRow[]; invoice: InvoiceRow | null }
 export interface NewRestaurantBill { order_type: OrderType; label?: string; for_stay?: string | null; client_ref?: string }
 export interface RestaurantLine { description: string; amount: number; gst_rate: number; client_ref?: string }
+
+// ───── banquet ─────
+export interface Hall { id: string; name: string; capacity: number | null; active: boolean; sort: number }
+export type HallInput = Omit<Hall, "id"> & { id?: string };
+export type BanquetSlot = "morning" | "evening" | "full_day";
+export type BanquetStatus = "enquiry" | "confirmed" | "cancelled";
+export const SLOTS: { value: BanquetSlot; label: string; start: string; end: string }[] = [
+  { value: "morning", label: "Morning", start: "10:00", end: "15:00" },
+  { value: "evening", label: "Evening", start: "19:00", end: "23:30" },
+  { value: "full_day", label: "Full day", start: "10:00", end: "23:30" },
+];
+export interface BanquetEventInput {
+  id?: string; hall_id: string; event_date: Day; slot: BanquetSlot; start_time: string; end_time: string;
+  name: string; event_type?: string | null; customer_name: string; phone?: string | null; guests?: number | null; notes?: string | null; client_ref?: string;
+}
+export interface BanquetEvent extends Required<Omit<BanquetEventInput, "client_ref" | "id">> {
+  id: string; hall: string; folio_id: string; status: BanquetStatus; bill_status: "open" | "closed";
+  taxable: number; tax: number; total: number; paid: number; balance: number; invoice_no: string | null;
+}
+export interface BanquetEventDetail extends BanquetEvent { charges: ChargeRow[]; payments: PaymentRow[]; invoice: InvoiceRow | null }
+export interface BanquetLine { description: string; amount: number; gst_rate: number; category?: "food" | "service" | "other"; client_ref?: string }
