@@ -13,7 +13,7 @@
 import type { Pricing } from "../domain/pricing.ts";
 import type { ReportData } from "../domain/report.ts";
 import type {
-  BoardRoom, CheckInInput, Day, FolioInfo, FreeRoom, Hotel, HkTask, HkStaff, CreditNote, NewCreditNote, InvoiceListRow, NewCard, NewCharge, NewPayment, NewReservation, NewRooms,
+  BoardRoom, CheckInInput, Day, FolioInfo, FreeRoom, Hotel, HkTask, HkStaff, CreditNote, NewCreditNote, InvoiceListRow, NewCard, NewCharge, NewPayment, NewReservation, NewGroupBooking, GroupRoomInput, NewRooms,
   ReservationFilter, ReservationRow, RoomType, StayInfo, DayClose, ExportData, NewDayClose,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
   StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestFlags, Ticket, NewTicket, TicketStatus, LostItem, NewLostItem, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
@@ -504,6 +504,11 @@ export class OfflineApi implements DataApi, OfflineControl {
   createReservation(input: NewReservation): Promise<string> { return this.write("createReservation", [input]); }
   assignRoom(reservationId: string, roomId: string | null): Promise<void> { return this.write("assignRoom", [reservationId, roomId]); }
   cancelReservation(reservationId: string, reason?: string): Promise<void> { return this.write("cancelReservation", [reservationId, reason]); }
+  changeBookingDates(id: string, checkIn: Day, checkOut: Day): Promise<void> { return this.needsInternet("changeBookingDates", "Changing booking dates", [id, checkIn, checkOut]) as Promise<void>; }
+  createGroupBooking(input: NewGroupBooking): Promise<string> { return this.needsInternet("createGroupBooking", "Booking a group", [input]) as Promise<string>; }
+  addGroupRoom(groupId: string, room: GroupRoomInput): Promise<string> { return this.needsInternet("addGroupRoom", "Adding a room to a group", [groupId, room]) as Promise<string>; }
+  changeGroupDates(groupId: string, ids: string[], checkIn: Day, checkOut: Day): Promise<number> { return this.needsInternet("changeGroupDates", "Changing group dates", [groupId, ids, checkIn, checkOut]) as Promise<number>; }
+  cancelGroupRooms(groupId: string, ids: string[], reason?: string): Promise<number> { return this.needsInternet("cancelGroupRooms", "Cancelling group rooms", [groupId, ids, reason]) as Promise<number>; }
   checkIn(input: CheckInInput): Promise<string> { return this.write("checkIn", [input]); }
   rekeyStay(stayId: string, dai?: number): Promise<number> { return this.write("rekeyStay", dai === undefined ? [stayId] : [stayId, dai]); }
   recordCard(card: NewCard): Promise<string> { return this.write("recordCard", [card]); }

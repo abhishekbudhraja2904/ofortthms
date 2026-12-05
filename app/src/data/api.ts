@@ -4,7 +4,7 @@
 import type { Pricing } from "../domain/pricing.ts";
 import type { ReportData } from "../domain/report.ts";
 import type {
-  BoardRoom, ApprovalRow, CashExpected, CashHandover, OwnerToday, CheckInInput, Day, DayClose, ExportData, FolioInfo, NewDayClose, FreeRoom, NewCharge, NewPayment, Hotel, NewReservation, ReservationFilter, ReservationRow, RoomType, NewCard, StayInfo, HkTask, HkStaff, NewRooms, CreditNote, NewCreditNote, InvoiceListRow,
+  BoardRoom, ApprovalRow, CashExpected, CashHandover, OwnerToday, CheckInInput, Day, DayClose, ExportData, FolioInfo, NewDayClose, FreeRoom, NewCharge, NewPayment, Hotel, NewReservation, NewGroupBooking, GroupRoomInput, ReservationFilter, ReservationRow, RoomType, NewCard, StayInfo, HkTask, HkStaff, NewRooms, CreditNote, NewCreditNote, InvoiceListRow,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
  StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestFlags, Ticket, NewTicket, TicketStatus, LostItem, NewLostItem, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
 } from "../domain/types.ts";
@@ -56,6 +56,14 @@ export interface DataApi {
   createReservation(input: NewReservation): Promise<string>;
   assignRoom(reservationId: string, roomId: string | null): Promise<void>;
   cancelReservation(reservationId: string, reason?: string): Promise<void>;
+  /** A booking that has not arrived gets new dates. A clash names the room. */
+  changeBookingDates(reservationId: string, checkIn: Day, checkOut: Day): Promise<void>;
+  /** Group bookings (SQL 0026). Each call is all or nothing. */
+  createGroupBooking(input: NewGroupBooking): Promise<string>;
+  addGroupRoom(groupId: string, room: GroupRoomInput): Promise<string>;
+  /** Rooms not arrived move to the new dates; rooms checked in get the new check-out. Returns rooms changed. */
+  changeGroupDates(groupId: string, reservationIds: string[], checkIn: Day, checkOut: Day): Promise<number>;
+  cancelGroupRooms(groupId: string, reservationIds: string[], reason?: string): Promise<number>;
 
   /** Opens the stay and its bill and picks the stay's dai. Returns the stay id. */
   checkIn(input: CheckInInput): Promise<string>;

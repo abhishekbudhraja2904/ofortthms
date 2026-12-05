@@ -101,6 +101,16 @@ export interface ReservationRow {
   type_name: string;
   room_id: string | null;
   room_number: string | null;
+  /** Set when the booking is one room of a group (SQL 0026). */
+  group_id?: string | null;
+  group_name?: string | null;
+}
+
+/** One room line of a group booking. Each room keeps its own rate. */
+export interface GroupRoomInput { room_type_id: string; room_id?: string | null; nightly_rate: number; adults?: number; client_ref?: string }
+export interface NewGroupBooking {
+  name: string; guest: { name: string; phone?: string }; check_in: Day; check_out: Day;
+  source?: ReservationSource; notes?: string; advance_expected?: number; client_ref?: string; rooms: GroupRoomInput[];
 }
 
 export interface FreeRoom {
@@ -132,6 +142,8 @@ export interface ReservationFilter {
   arrivingOn?: Day;
   /** Only bookings that arrive after this day. */
   arrivingAfter?: Day;
+  /** Only the rooms of this group. */
+  groupId?: string;
   /** Only bookings that arrive from this day to that day, both included. */
   arrivingFrom?: Day;
   arrivingTo?: Day;

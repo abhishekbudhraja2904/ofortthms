@@ -6,18 +6,23 @@ import { readBookingText, whatWasFound } from "../domain/pasteBooking.ts";
 import { addDays, inr, nightsBetween, todayIn } from "../domain/availability.ts";
 import { quote, quoteSummary, readPricing } from "../domain/pricing.ts";
 import { ImportBookings } from "./ImportBookings.tsx";
+import { ChangeDates, GroupSheet, NewGroupSheet } from "./Groups.tsx";
+import type { LockProvider } from "../../../lock/types.ts";
 import { HotelCtx, Modal, fmtDay, useAction, useToast } from "./kit.tsx";
 
 type Tab = "upcoming" | "today" | "cancelled";
 
-export function Reservations({ api, initial }: { api: DataApi; initial?: string }) {
+export function Reservations({ api, initial, lock, staff = "" }: { api: DataApi; initial?: string; lock?: LockProvider; staff?: string }) {
   const [tab, setTab] = useState<Tab>("upcoming");
-  const [q, setQ] = useState(initial && initial !== "new" ? initial : "");
+  const [q, setQ] = useState(initial && initial !== "new" && !initial.startsWith("group:") ? initial : "");
   const [rows, setRows] = useState<ReservationRow[] | null>(null);
   const [creating, setCreating] = useState(initial === "new");
   const [importing, setImporting] = useState(false);
   const [assign, setAssign] = useState<ReservationRow | null>(null);
   const [cancel, setCancel] = useState<ReservationRow | null>(null);
+  const [dates, setDates] = useState<ReservationRow | null>(null);
+  const [newGroup, setNewGroup] = useState(false);
+  const [group, setGroup] = useState<string | null>(initial?.startsWith("group:") ? initial.slice(6) : null);
   const [loadError, setLoadError] = useState("");
 
   const load = useCallback(async () => {
@@ -33,7 +38,7 @@ export function Reservations({ api, initial }: { api: DataApi; initial?: string 
   return (
     <>
       <div className="top"><div><h1>Reservations</h1><p className="mute">Bookings made by phone, walk-in or online.</p></div>
-        <div style={{ display: "flex", gap: 8 }}><button className="btn sec" onClick={() => setImporting(true)}>Import from file</button><button className="btn" onClick={() => setCreating(true)}>+ New booking</button></div></div>
+        <div style={{ display: "flex", gap: 8 }}><button className="btn sec" onClick={() => setImporting(true)}>Import from file</button><button className="btn sec" onClick={() => setNewGroup(true)}>+ Group booking</button><button className="btn" onClick={() => setCreating(true)}>+ New booking</button></div></div>
       <div className="card">
         <div className="row" style={{ alignItems: "center", marginBottom: 14 }}>
           <div className="pick" style={{ flex: "none" }}>
@@ -51,7 +56,7 @@ export function Reservations({ api, initial }: { api: DataApi; initial?: string 
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id} style={{ borderTop: "1px solid #E1E8F3" }}>
-                    <td style={{ padding: 10 }}><b>{r.guest_name}</b><div className="sm mute">{r.guest_phone ?? "no phone"}</div><div className="sm mute">{sourceLabel(r.source)}{r.external_ref ? " · " + r.external_ref : ""}{r.notes?.startsWith("[Paid by") ? " · paid by site" : ""}</div></td>
+                    <td style={{ padding: 10 }}><b>{r.guest_name}</b>{r.group_id && <button className="gchip" onClick={() => setGroup(r.group_id!)}>Group: {r.group_name}</button>}<div className="sm mute">{r.guest_phone ?? "no phone"}</div><div className="sm mute">{sourceLabel(r.source)}{r.external_ref ? " · " + r.external_ref : ""}{r.notes?.startsWith("[Paid by") ? " · paid by site" : ""}</div></td>
                     <td style={{ padding: 10 }}>{fmtDay(r.check_in)} to {fmtDay(r.check_out)}<div className="sm mute">{r.nights} night{r.nights > 1 ? "s" : ""} · {r.type_name}</div></td>
                     <td style={{ padding: 10 }}>{r.room_number ?? <span className="mute">Not assigned</span>}</td>
                     <td style={{ padding: 10 }}>{inr(r.nightly_rate)}</td>
@@ -59,6 +64,7 @@ export function Reservations({ api, initial }: { api: DataApi; initial?: string 
                     <td style={{ padding: 10, whiteSpace: "nowrap" }}>
                       {r.status === "booked" && <>
                         <button className="btn sec sm" onClick={() => setAssign(r)}>{r.room_number ? "Change room" : "Assign room"}</button>{" "}
+                        <button className="btn sec sm" onClick={() => setDates(r)}>Change dates</button>{" "}
                         <button className="btn red sm" onClick={() => setCancel(r)}>Cancel</button></>}
                       {r.status === "cancelled" && <span className="chip st-cancelled">Cancelled</span>}
                     </td>
@@ -72,6 +78,9 @@ export function Reservations({ api, initial }: { api: DataApi; initial?: string 
       {importing && <ImportBookings api={api} onClose={() => setImporting(false)} onDone={load} />}
       {creating && <NewBooking api={api} onClose={() => setCreating(false)} onSaved={() => { setCreating(false); load(); }} />}
       {assign && <AssignRoom api={api} res={assign} onClose={() => setAssign(null)} onSaved={() => { setAssign(null); load(); }} />}
+      {dates && <ChangeDates api={api} res={dates} onClose={() => setDates(null)} onSaved={() => { setDates(null); load(); }} />}
+      {newGroup && <NewGroupSheet api={api} onClose={() => setNewGroup(false)} onSaved={(id) => { setNewGroup(false); load(); setGroup(id); }} />}
+      {group && <GroupSheet api={api} groupId={group} lock={lock} staff={staff} onClose={() => setGroup(null)} onChanged={load} />}
       {cancel && <CancelBooking api={api} res={cancel} onClose={() => setCancel(null)} onSaved={() => { setCancel(null); load(); }} />}
     </>
   );

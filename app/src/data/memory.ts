@@ -3,7 +3,7 @@
 // built and demonstrated without a server. The real rules live in supabase/migrations.
 import { addDays, isActive, nightsBetween, roomIsFree, todayIn } from "../domain/availability.ts";
 import type {
-  BoardRoom, BoardStatus, CardRow, ChargeRow, CheckInInput, Day, FolioInfo, FreeRoom, InvoiceRow, NewCharge, NewPayment, PaymentRow, Hotel, NewCard, NewReservation, StayInfo, ReservationFilter, ReservationRow,
+  BoardRoom, BoardStatus, CardRow, ChargeRow, CheckInInput, Day, FolioInfo, FreeRoom, InvoiceRow, NewCharge, NewPayment, PaymentRow, Hotel, NewCard, NewReservation, NewGroupBooking, GroupRoomInput, StayInfo, ReservationFilter, ReservationRow,
   ReservationSource, ReservationStatus, RoomType, HkTask, HkStaff, HkStatus, CreditNote, NewCreditNote, InvoiceListRow, NewRooms, DayClose, NewDayClose, ExportData,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
  StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestFlags, Ticket, NewTicket, TicketStatus, LostItem, NewLostItem, GuestVisit, SubscriptionInfo, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
@@ -30,7 +30,7 @@ export interface GuestRec {
 export interface ResRec {
   id: string; guestId: string; typeId: string; roomId: string | null; status: ReservationStatus;
   source: ReservationSource; externalRef?: string | null; checkIn: Day; checkOut: Day; adults: number; rate: number; advance: number;
-  notes: string | null; seq: number;
+  notes: string | null; seq: number; groupId?: string | null;
 }
 
 export interface HkRec { id: string; roomId: string; status: HkStatus; note: string | null; createdAt: string; doneAt: string | null; assignedTo?: string | null; doneBy?: string | null }
@@ -259,6 +259,7 @@ export class MemoryDataApi implements DataApi {
       nights: nightsBetween(r.checkIn, r.checkOut), adults: r.adults, nightly_rate: r.rate, advance_expected: r.advance,
       notes: r.notes, guest_id: g.id, guest_name: g.name, guest_phone: g.phone, room_type_id: t.id, type_name: t.name,
       room_id: room ? room.id : null, room_number: room ? room.number : null,
+      group_id: r.groupId ?? null, group_name: r.groupId ? this.groups.find((x) => x.id === r.groupId)?.name ?? null : null,
     };
   }
 
@@ -272,8 +273,9 @@ export class MemoryDataApi implements DataApi {
       .filter((r) => !f.arrivingAfter || r.checkIn > f.arrivingAfter)
       .filter((r) => !f.arrivingFrom || r.checkIn >= f.arrivingFrom)
       .filter((r) => !f.arrivingTo || r.checkIn <= f.arrivingTo)
+      .filter((r) => !f.groupId || r.groupId === f.groupId)
       .map((r) => this.toRow(r))
-      .filter((r) => !q || r.guest_name.toLowerCase().includes(q) || (r.guest_phone ?? "").includes(q) || (r.room_number ?? "").includes(q))
+      .filter((r) => !q || r.guest_name.toLowerCase().includes(q) || (r.guest_phone ?? "").includes(q) || (r.room_number ?? "").includes(q) || (r.group_name ?? "").toLowerCase().includes(q))
       .sort((a, b) => a.check_in.localeCompare(b.check_in) || a.guest_name.localeCompare(b.guest_name));
   }
 
@@ -323,6 +325,81 @@ export class MemoryDataApi implements DataApi {
     if (!r || r.status !== "booked") throw new DataError("NOT_FOUND", "booking not found, or it is no longer open");
     if (roomId) this.requireFree(roomId, r.checkIn, r.checkOut, r.id);
     r.roomId = roomId;
+  }
+
+  // ───── W5: group bookings (same rules as 0026_group_bookings.sql) ─────
+  groups: { id: string; name: string; contactGuestId: string | null; ref: string | null }[] = [];
+
+  /** Runs fn; if it throws, every booking and stay goes back to how it was (all or nothing, like the SQL). */
+  private allOrNothing<T>(fn: () => Promise<T>): Promise<T> {
+    const snap = JSON.stringify({ res: this.res, groups: this.groups, guests: this.guests });
+    const stays = this.stays.map((s) => ({ ...s }));
+    return fn().catch((e) => {
+      const o = JSON.parse(snap); this.res.splice(0, this.res.length, ...o.res); this.groups = o.groups; this.guests.splice(0, this.guests.length, ...o.guests);
+      this.stays.splice(0, this.stays.length, ...stays);
+      throw e;
+    });
+  }
+
+  async createGroupBooking(p: NewGroupBooking): Promise<string> {
+    this.needHotel();
+    if (!p.rooms.length) throw new DataError("INVALID", "add at least one room to the group");
+    if (!p.name.trim()) throw new DataError("INVALID", "the group needs a name");
+    const again = p.client_ref ? this.groups.find((g) => g.ref === p.client_ref) : undefined;
+    if (again) return again.id;
+    return this.allOrNothing(async () => {
+      const g = { id: crypto.randomUUID(), name: p.name.trim(), contactGuestId: null as string | null, ref: p.client_ref ?? null };
+      this.groups.push(g);
+      for (const [i, x] of p.rooms.entries()) {
+        const id = await this.createReservation({
+          guest_id: g.contactGuestId ?? undefined, guest: g.contactGuestId ? undefined : p.guest, room_type_id: x.room_type_id, room_id: x.room_id ?? undefined,
+          check_in: p.check_in, check_out: p.check_out, nightly_rate: x.nightly_rate, adults: x.adults ?? 1,
+          advance_expected: i === 0 ? p.advance_expected ?? 0 : 0, source: p.source ?? "phone", notes: i === 0 ? p.notes : undefined,
+        } as NewReservation);
+        const r = this.res.find((y) => y.id === id)!; r.groupId = g.id; g.contactGuestId = r.guestId;
+      }
+      return g.id;
+    });
+  }
+
+  async addGroupRoom(groupId: string, x: GroupRoomInput): Promise<string> {
+    const g = this.groups.find((y) => y.id === groupId);
+    if (!g) throw new DataError("NOT_FOUND", "group not found");
+    const mine = this.res.filter((r) => r.groupId === groupId && (r.status === "booked" || r.status === "checked_in"));
+    if (!mine.length) throw new DataError("INVALID", "this group has no open rooms");
+    const ci = mine.map((r) => r.checkIn).sort()[0], co = mine.map((r) => r.checkOut).sort().slice(-1)[0];
+    const id = await this.createReservation({ guest_id: g.contactGuestId ?? undefined, room_type_id: x.room_type_id, room_id: x.room_id ?? undefined, check_in: ci, check_out: co, nightly_rate: x.nightly_rate, adults: x.adults ?? 1 } as NewReservation);
+    this.res.find((r) => r.id === id)!.groupId = groupId;
+    return id;
+  }
+
+  async changeBookingDates(reservationId: string, ci: Day, co: Day) {
+    const r = this.res.find((x) => x.id === reservationId);
+    if (!r || r.status !== "booked") throw new DataError("NOT_FOUND", "booking not found, or the guest has already arrived");
+    if (co <= ci) throw new DataError("INVALID", "check-out must be after check-in");
+    if (ci < this.today()) throw new DataError("INVALID", "check-in cannot be in the past");
+    if (r.roomId) this.requireFree(r.roomId, ci, co, r.id);
+    r.checkIn = ci; r.checkOut = co;
+  }
+
+  async changeGroupDates(groupId: string, ids: string[], ci: Day, co: Day): Promise<number> {
+    if (!this.groups.some((g) => g.id === groupId)) throw new DataError("NOT_FOUND", "group not found");
+    return this.allOrNothing(async () => {
+      let n = 0;
+      for (const r of this.res.filter((x) => x.groupId === groupId && ids.includes(x.id))) {
+        if (r.status === "booked") { await this.changeBookingDates(r.id, ci, co); n++; }
+        else if (r.status === "checked_in") { const st = this.stays.find((s) => s.resId === r.id && s.open); if (st) { await this.changeCheckout(st.id, co); n++; } }
+      }
+      if (!n) throw new DataError("INVALID", "none of the ticked rooms can be changed");
+      return n;
+    });
+  }
+
+  async cancelGroupRooms(groupId: string, ids: string[], reason?: string): Promise<number> {
+    let n = 0;
+    for (const r of this.res.filter((x) => x.groupId === groupId && ids.includes(x.id) && x.status === "booked")) { await this.cancelReservation(r.id, reason); n++; }
+    if (!n) throw new DataError("INVALID", "none of the ticked rooms are open bookings");
+    return n;
   }
 
   async cancelReservation(reservationId: string, reason?: string) {

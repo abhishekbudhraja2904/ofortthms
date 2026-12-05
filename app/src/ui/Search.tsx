@@ -81,7 +81,10 @@ export function SearchBar({ api, role, act }: { api: DataApi; role: StaffRole | 
     const close = (f: () => void) => () => { setOpen(false); setQ(""); f(); };
     const roomOf = (id: string | null) => (id && board ? board.find((x) => x.room_id === id) ?? null : null);
     const out: Hit[] = [];
+    const seenGroup = new Set<string>();
     for (const b of bookings) {
+      // A group's booked rooms show once; rooms already in the hotel still show one by one.
+      if (b.group_id && b.status !== "checked_in") { if (seenGroup.has(b.group_id)) continue; seenGroup.add(b.group_id); }
       const room = roomOf(b.room_id);
       const acts: Hit["acts"] = [];
       let sub: string;
@@ -94,7 +97,9 @@ export function SearchBar({ api, role, act }: { api: DataApi; role: StaffRole | 
         sub = (b.check_in === today ? "Arriving today" : b.check_in < today ? `Was due ${fmtDay(b.check_in)}` : `Arrives ${fmtDay(b.check_in)}`) + ` · ${b.type_name} · ${b.nights} night${b.nights > 1 ? "s" : ""}`;
         if (desk && b.check_in <= today) acts.push({ label: "Check in", run: close(() => act.checkIn(b)) });
       }
-      if (desk) acts.push({ label: "Open", run: close(() => act.booking(b.guest_name)) });
+      if (b.group_id) sub = `Group: ${b.group_name ?? ""} · ` + sub;
+      if (desk && b.group_id) acts.push({ label: "Group", run: close(() => act.booking("group:" + b.group_id)) });
+      else if (desk) acts.push({ label: "Open", run: close(() => act.booking(b.guest_name)) });
       out.push({ key: "b" + b.id, group: "Bookings", title: b.guest_name + (b.guest_phone ? ` · ${b.guest_phone}` : ""), sub, acts });
     }
     // A guest already shown with a booking above is not repeated.

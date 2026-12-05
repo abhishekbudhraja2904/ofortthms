@@ -285,7 +285,7 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
           {page === "rates" && <RatesPage api={api} canEdit={role === "owner" || role === null} onChanged={loadHotel} />}
           {page === "hotelstaff" && <HotelStaffPage api={api} canEdit={role === "owner" || role === null} onHotelChanged={loadHotel} />}
           {page === "keys" && <KeysPage api={api} lock={lock} staff={staff} />}
-          {page === "reservations" && <Reservations key={resArg ?? "all"} api={api} initial={resArg} />}
+          {page === "reservations" && <Reservations key={resArg ?? "all"} api={api} initial={resArg} lock={lock} staff={staff} />}
         </main>
       </div>
       {pwOpen && <ChangePassword api={api} onClose={() => setPwOpen(false)} />}

@@ -424,3 +424,18 @@ html[data-theme=dark]{--amberText:#F5C86A}
 [data-theme=dark] .conum{background:#22345C;color:#A5B1CC}
 [data-theme=dark] .costep.done .conum{background:#12352A;color:#7FD6AA}
 @media(max-width:600px){.cobody{margin-left:0}}
+
+/* W5 group bookings */
+.gline{display:grid;grid-template-columns:24px 1.2fr 1.2fr 96px 32px;gap:8px;align-items:center;margin-bottom:8px}
+.gpanel .gline{grid-template-columns:1.2fr 1.2fr 96px}
+.gline select,.gline input{width:100%;min-width:0}
+.gnum{font-weight:600;color:var(--mute,#6b7280);text-align:center}
+.grow{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid var(--line,#e5e7eb)}
+.grow.ghead{padding-top:4px}
+.groom{min-width:38px;font-size:16px}
+.gpanel{margin-top:12px;padding:12px;border:1px solid var(--line,#e5e7eb);border-radius:10px;background:var(--soft,#f8fafc)}
+.gchip{display:inline-block;margin:3px 0 2px;padding:2px 8px;border-radius:999px;border:1px solid #c7d2fe;background:#eef2ff;color:#3730a3;font-size:12px;cursor:pointer}
+.gchip:hover{background:#e0e7ff}
+[data-theme="dark"] .gpanel{background:#111827;border-color:#374151}
+[data-theme="dark"] .gchip{background:#1e1b4b;border-color:#3730a3;color:#c7d2fe}
+@media (max-width:560px){.gline{grid-template-columns:20px 1fr 1fr;}.gline input{grid-column:2}.gline .srchx{grid-column:3;justify-self:end}}

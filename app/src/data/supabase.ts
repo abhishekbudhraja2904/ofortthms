@@ -275,9 +275,10 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
       if (f.arrivingAfter) q = q.gt("check_in", f.arrivingAfter);
       if (f.arrivingFrom) q = q.gte("check_in", f.arrivingFrom);
       if (f.arrivingTo) q = q.lte("check_in", f.arrivingTo);
+      if (f.groupId) q = q.eq("group_id", f.groupId);
       if (f.q?.trim()) {
         const s = f.q.trim().replace(/[%,()]/g, " ");
-        q = q.or(`guest_name.ilike.%${s}%,guest_phone.ilike.%${s}%,room_number.ilike.%${s}%`);
+        q = q.or(`guest_name.ilike.%${s}%,guest_phone.ilike.%${s}%,room_number.ilike.%${s}%,group_name.ilike.%${s}%`);
       }
       const rows = await run<any[]>(q.order("check_in").order("guest_name"));
       return rows.map((r) => ({ ...r, nights: num(r.nights), adults: num(r.adults), nightly_rate: num(r.nightly_rate), advance_expected: num(r.advance_expected) }));
@@ -297,6 +298,17 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
 
     async cancelReservation(reservationId, reason) {
       await run(sb.rpc("cancel_reservation", { p_res: reservationId, p_reason: reason ?? null }));
+    },
+    async changeBookingDates(reservationId, checkIn, checkOut) {
+      await run(sb.rpc("change_booking_dates", { p_res: reservationId, p_in: checkIn, p_out: checkOut }));
+    },
+    async createGroupBooking(input) { return run<string>(sb.rpc("create_group_booking", { p: input })); },
+    async addGroupRoom(groupId, room) { return run<string>(sb.rpc("add_group_room", { p_group: groupId, p: room })); },
+    async changeGroupDates(groupId, ids, checkIn, checkOut) {
+      return num(await run<any>(sb.rpc("change_group_dates", { p_group: groupId, p_res: ids, p_in: checkIn, p_out: checkOut })));
+    },
+    async cancelGroupRooms(groupId, ids, reason) {
+      return num(await run<any>(sb.rpc("cancel_group_rooms", { p_group: groupId, p_res: ids, p_reason: reason ?? null })));
     },
 
     async checkIn(input: CheckInInput) {
