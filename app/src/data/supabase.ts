@@ -1,6 +1,7 @@
 // The real back end: a thin layer over the views and functions in supabase/migrations.
 // Takes a supabase-js client (v2) so this file does not need the package itself.
 // NOT TESTED AGAINST A LIVE SUPABASE PROJECT. The database side (0001 to 0004) is tested; see docs/stage-1-2.md.
+import type { AdvanceRow, GroupBilling } from "../domain/types.ts";
 import type { AuthApi, DataApi } from "./api.ts";
 import { DataError, isNetworkError, checkHotelPatch } from "./api.ts";
 import { roomNumber } from "../domain/setup.ts";
@@ -69,7 +70,7 @@ const num = (v: any) => (v === null || v === undefined ? 0 : Number(v));
 const bqrow = (r: any) => ({ id: r.id, hall_id: r.hall_id, hall: r.hall, folio_id: r.folio_id, event_date: r.event_date, slot: r.slot,
   start_time: String(r.start_time).slice(0, 5), end_time: String(r.end_time).slice(0, 5), name: r.name, event_type: r.event_type ?? null,
   customer_name: r.customer_name, phone: r.phone ?? null, guests: r.guests ?? null, status: r.status, notes: r.notes ?? null, bill_status: r.bill_status,
-  taxable: Number(r.taxable), tax: Number(r.tax), total: Number(r.total), paid: Number(r.paid), balance: Number(r.balance), invoice_no: r.invoice_no ?? null });
+  taxable: Number(r.taxable), tax: Number(r.tax), total: Number(r.total), paid: Number(r.paid), balance: Number(r.balance), invoice_no: r.invoice_no ?? null, group_id: r.group_id ?? null });
 const rbill = (r: any) => ({ id: r.id, order_type: r.order_type, label: r.label ?? "", for_stay: r.for_stay ?? null, room: r.room ?? null, status: r.status, created_at: r.created_at,
   taxable: Number(r.taxable), tax: Number(r.tax), total: Number(r.total), paid: Number(r.paid), balance: Number(r.balance), invoice_no: r.invoice_no ?? null });
 
@@ -436,7 +437,44 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     async changeBookingDates(reservationId, checkIn, checkOut) {
       await run(sb.rpc("change_booking_dates", { p_res: reservationId, p_in: checkIn, p_out: checkOut }));
     },
-    async createGroupBooking(input) { return run<string>(sb.rpc("create_group_booking", { p: input })); },
+    async createGroupBooking(input) {
+      const { billing, ...rest } = input;
+      const id = await run<string>(sb.rpc("create_group_booking", { p: rest }));
+      if (billing === "lead") await run(sb.rpc("set_group_billing", { p_group: id, p_billing: "lead", p_lead_res: null }));
+      return id;
+    },
+    async getGroup(groupId) {
+      const g = await run<any>(sb.from("booking_groups").select("id,name,billing,lead_reservation_id").eq("id", groupId).single());
+      return { id: g.id, name: g.name, billing: g.billing, lead_reservation_id: g.lead_reservation_id ?? null };
+    },
+    async setGroupBilling(groupId, billing, leadReservationId) { await run(sb.rpc("set_group_billing", { p_group: groupId, p_billing: billing, p_lead_res: leadReservationId ?? null })); },
+    async takeAdvance(target, pay) {
+      return run<string>(sb.rpc("take_advance", { p: { ...target, mode: pay.mode, amount: pay.amount, reference: pay.reference || null, client_ref: pay.client_ref } }));
+    },
+    async getAdvances(target) {
+      const q = sb.from("advances").select("id,kind,mode,amount,reference,receipt_no,note,received_at").order("received_at");
+      const rows = await run<any[]>("reservation_id" in target ? q.eq("reservation_id", target.reservation_id) : q.eq("group_id", target.group_id));
+      const list: AdvanceRow[] = rows.map((r) => ({ ...r, amount: num(r.amount), mode: r.mode ?? null, reference: r.reference ?? null, receipt_no: r.receipt_no ?? null, note: r.note ?? null }));
+      return { held: Math.round(list.reduce((a, r) => a + (r.kind === "advance" ? r.amount : -r.amount), 0) * 100) / 100, rows: list };
+    },
+    async heldAdvances() {
+      const rows = await run<any[]>(sb.from("advance_held").select("reservation_id,group_id,held").gt("held", 0));
+      const out: Record<string, number> = {};
+      for (const r of rows) out[(r.reservation_id ? "r:" + r.reservation_id : "g:" + r.group_id)] = num(r.held);
+      return out;
+    },
+    async settleAdvance(target, amount, how) {
+      try {
+        await run(sb.rpc("settle_advance", { p_res: "reservation_id" in target ? target.reservation_id : null, p_group: "group_id" in target ? target.group_id : null,
+          p_amount: amount, p_keep: how.keep, p_mode: how.keep ? "cash" : how.mode, p_reference: how.keep ? null : how.reference ?? null, p_note: how.keep ? how.note ?? null : null }));
+      } catch (e) {
+        if (/NEEDS_APPROVAL/.test((e as Error).message)) throw new DataError("NEEDS_APPROVAL", "Giving back or keeping an advance needs the owner's approval. Ask the owner to do it.");
+        throw e;
+      }
+    },
+    async applyAdvances(stayId) { return num(await run<any>(sb.rpc("apply_advances_for_stay", { p_stay: stayId }))); },
+    async applyGroupAdvance(groupId, stayId, amount) { await run(sb.rpc("apply_group_advance", { p_group: groupId, p_stay: stayId, p_amount: amount })); },
+    async linkEventGroup(eventId, groupId) { await run(sb.rpc("link_event_group", { p_event: eventId, p_group: groupId })); },
     async addGroupRoom(groupId, room) { return run<string>(sb.rpc("add_group_room", { p_group: groupId, p: room })); },
     async changeGroupDates(groupId, ids, checkIn, checkOut) {
       return num(await run<any>(sb.rpc("change_group_dates", { p_group: groupId, p_res: ids, p_in: checkIn, p_out: checkOut })));
@@ -446,7 +484,10 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     },
 
     async checkIn(input: CheckInInput) {
-      return run<string>(sb.rpc("check_in", { p: input }));
+      const stay = await run<string>(sb.rpc("check_in", { p: input }));
+      // Money taken before arrival moves onto the bill. If this fails the check-in still stands; the checkout screen tries again.
+      try { await run(sb.rpc("apply_advances_for_stay", { p_stay: stay })); } catch { /* retried at check-out */ }
+      return stay;
     },
 
     async getStay(stayId: string): Promise<StayInfo> {
@@ -663,7 +704,7 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
       const [board, arrivals, pays, charges, invs] = await Promise.all([
         this.listRoomBoard(),
         run<any[]>(sb.from("reservation_list").select("id").eq("status", "booked").eq("check_in", today)),
-        run<any[]>(sb.from("payments").select("kind,mode,amount,received_at").gte("received_at", start).lt("received_at", end)),
+        run<any[]>(sb.from("money_events").select("kind,mode,amount,received_at").gte("received_at", start).lt("received_at", end)),
         run<any[]>(sb.from("folio_charges").select("category,amount,charge_date").gte("charge_date", from).lte("charge_date", to).is("voided_at", null)),
         run<any[]>(sb.from("invoices").select("invoice_no,customer_name,taxable,cgst,sgst,igst,total,issued_at").gte("issued_at", start).lt("issued_at", end)),
       ]);

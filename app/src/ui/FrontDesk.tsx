@@ -39,7 +39,7 @@ export function FrontDesk({ api, lock, staff, goReservations, canSetLocks = true
   return (
     <>
       <div className="top"><div><h1>Front desk</h1><p className="mute">{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</p></div>
-        <div style={{ display: "flex", gap: 10 }}><button className="btn sec" onClick={() => goReservations("new")}>+ New booking</button><button className="btn" onClick={() => setCheckIn("walkin")}>+ Walk-in</button></div></div>
+        <div style={{ display: "flex", gap: 10 }}><button className="btn sec" onClick={() => goReservations("new")}>+ New booking</button><button className="btn sec" onClick={() => goReservations("newgroup")}>+ Group booking</button><button className="btn" onClick={() => setCheckIn("walkin")}>+ Walk-in</button></div></div>
       <div className="stats">
         <div className="stat" style={{ borderTopColor: "#0A7D52", ["--tint" as string]: "#0A7D52" }}><Pic d="M3 12l5 5L21 6" /><div><b><CountUp value={count("ready")} /></b><span>Ready</span></div></div>
         <div className="stat" style={{ borderTopColor: "#1D5FD1" }}><Pic d="M3 18v-6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v6 M3 18h18 M3 21v-3 M21 21v-3 M7 9V6h4v3" /><div><b><CountUp value={count("in_house")} /></b><span>In house</span></div></div>

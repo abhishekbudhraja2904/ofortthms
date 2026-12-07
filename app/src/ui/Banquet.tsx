@@ -7,6 +7,9 @@ import { todayIn } from "../domain/availability.ts";
 import { Modal, useAction, useToast } from "./kit.tsx";
 import { InvoiceView, money } from "./Billing.tsx";
 import { Sheet } from "./CheckIn.tsx";
+import { NewGroupSheet, GroupSheet } from "./Groups.tsx";
+import { AdvancePanel } from "./Advance.tsx";
+import type { GroupInfo } from "../domain/types.ts";
 
 const newKey = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -220,6 +223,8 @@ function EventSheet({ api, id, onClose, onEdit }: { api: DataApi; id: string; on
       {e.status === "cancelled" && !closed && <p className="sm"><button className="btn sec sm" disabled={busy} onClick={() => status("enquiry")}>Bring back as enquiry</button></p>}
       {error && <div className="banner" role="alert">{error}</div>}
 
+      {e.status !== "cancelled" && !closed && <RoomsForEvent api={api} e={e} onChanged={load} />}
+
       <div className="shlbl" style={{ marginTop: 12 }}>Price</div>
       {live.length === 0 && <p className="mute sm">No price yet. Add the plates and anything extra.</p>}
       <div className="rlines">
@@ -386,5 +391,68 @@ function HallsEditor({ api }: { api: DataApi }) {
         </Sheet>
       )}
     </div>
+  );
+}
+
+/** Guests of the event who stay in the hotel: the rooms live in a group, linked to this event. */
+function RoomsForEvent({ api, e, onChanged }: { api: DataApi; e: BanquetEventDetail; onChanged: () => void }) {
+  const [info, setInfo] = useState<GroupInfo | null>(null);
+  const [booking, setBooking] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [combined, setCombined] = useState(false);
+  const toast = useToast();
+  useEffect(() => { if (e.group_id) api.getGroup(e.group_id).then(setInfo).catch(() => {}); else setInfo(null); }, [api, e.group_id]);
+  return (
+    <>
+      <div className="shlbl" style={{ marginTop: 12 }}>Rooms for this event</div>
+      {!e.group_id ? (
+        <>
+          <p className="mute sm" style={{ marginTop: 0 }}>Guests staying over? Book their rooms here and keep it all together.</p>
+          <button className="btn sec sm" onClick={() => setBooking(true)}>Book rooms for this event</button>
+        </>
+      ) : (
+        <>
+          <p className="sm" style={{ marginTop: 0 }}><b>{info?.name ?? "Rooms"}</b> · {info?.billing === "lead" ? "one person pays for all" : "each room pays for itself"}</p>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button className="btn sec sm" onClick={() => setOpen(true)}>Open the rooms</button>
+            <button className="btn sec sm" onClick={() => setCombined(true)}>One advance for hall and rooms</button>
+          </div>
+          <div style={{ marginTop: 8 }}><AdvancePanel api={api} target={{ group_id: e.group_id }} who={info?.name ?? e.name} /></div>
+        </>
+      )}
+      {booking && <NewGroupSheet api={api} prefill={{ name: e.name, guest: e.customer_name, phone: e.phone ?? undefined, checkIn: e.event_date, checkOut: addD(e.event_date, 1), eventId: e.id }}
+        onClose={() => setBooking(false)} onSaved={() => { setBooking(false); onChanged(); }} />}
+      {open && e.group_id && <GroupSheet api={api} groupId={e.group_id} staff="" onClose={() => setOpen(false)} onChanged={onChanged} />}
+      {combined && e.group_id && <CombinedAdvance api={api} e={e} groupId={e.group_id} onClose={() => setCombined(false)} onDone={() => { setCombined(false); toast("Advance received"); onChanged(); }} />}
+    </>
+  );
+}
+
+/** One amount from the customer, split between the hall and the rooms. */
+function CombinedAdvance({ api, e, groupId, onClose, onDone }: { api: DataApi; e: BanquetEventDetail; groupId: string; onClose: () => void; onDone: () => void }) {
+  const { busy, error, run } = useAction();
+  const [mode, setMode] = useState<PaymentMode>("cash");
+  const [total, setTotal] = useState("");
+  const [hall, setHall] = useState("");
+  const [ref, setRef] = useState("");
+  const [k1] = useState(newKey); const [k2] = useState(newKey);
+  const t = Number(total) || 0; const h = Math.min(Number(hall) || 0, t); const rooms = r2(t - h);
+  const go = () => run(async () => {
+    if (!(t > 0)) throw new Error("Enter the amount received.");
+    if (h > 0) await api.payBanquet(e.id, { mode, amount: h, reference: ref || undefined, client_ref: k1 });
+    if (rooms > 0) await api.takeAdvance({ group_id: groupId }, { mode, amount: rooms, reference: ref || undefined, client_ref: k2 });
+    if (h > 0 && e.status === "enquiry") await api.setBanquetStatus(e.id, "confirmed").catch(() => {});
+    onDone();
+  });
+  return (
+    <Modal title="One advance for hall and rooms" onClose={onClose}>
+      <div className="hkchips">{(["cash", "upi", "card"] as PaymentMode[]).map((m) => <button key={m} className={"hkchip" + (mode === m ? " on" : "")} onClick={() => setMode(m)}>{m === "upi" ? "UPI" : m[0].toUpperCase() + m.slice(1)}</button>)}</div>
+      <div className="field"><label className="f" htmlFor="ca-t">Total received (₹)</label><input id="ca-t" inputMode="decimal" value={total} onChange={(x) => setTotal(x.target.value)} autoFocus /></div>
+      <div className="field"><label className="f" htmlFor="ca-h">Of this, for the hall (₹)</label><input id="ca-h" inputMode="decimal" value={hall} onChange={(x) => setHall(x.target.value)} /></div>
+      <p className="sm">Hall {money(h)} · Rooms {money(rooms)}</p>
+      {mode !== "cash" && <div className="field"><label className="f" htmlFor="ca-r">Reference (optional)</label><input id="ca-r" value={ref} onChange={(x) => setRef(x.target.value)} /></div>}
+      {error && <div className="banner" role="alert">{error}</div>}
+      <button className="btn" disabled={busy || t <= 0} onClick={go}>Receive {money(t)}</button>
+    </Modal>
   );
 }

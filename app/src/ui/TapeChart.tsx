@@ -39,6 +39,7 @@ export function TapeChartPage({ api, goReservations }: { api: DataApi; goReserva
     <>
       <div className="top"><div><h1>Tape chart</h1><p className="mute">Every room against the days. Click an empty space to make a booking, or a bar to open it.</p></div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <button className="btn sec sm" onClick={() => goReservations("newgroup")}>+ Group booking</button>
           <button className="btn sec sm" onClick={() => setFrom(addDays(from, -7))} aria-label="Back a week">‹ Week</button>
           <button className="btn sec sm" onClick={() => setFrom(addDays(todayIn(), -1))}>Today</button>
           <button className="btn sec sm" onClick={() => setFrom(addDays(from, 7))} aria-label="Forward a week">Week ›</button>

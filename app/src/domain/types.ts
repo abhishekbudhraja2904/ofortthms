@@ -111,6 +111,8 @@ export interface GroupRoomInput { room_type_id: string; room_id?: string | null;
 export interface NewGroupBooking {
   name: string; guest: { name: string; phone?: string }; check_in: Day; check_out: Day;
   source?: ReservationSource; notes?: string; advance_expected?: number; client_ref?: string; rooms: GroupRoomInput[];
+  /** "lead": one room pays for all (the first room checked in unless chosen later). Default: each room pays for itself. */
+  billing?: GroupBilling;
 }
 
 export interface FreeRoom {
@@ -234,7 +236,7 @@ export interface ChargeRow {
 export interface PaymentRow {
   id: string;
   kind: "payment" | "refund";
-  mode: PaymentMode;
+  mode: PaymentMode | "advance";
   amount: number;
   reference: string | null;
   received_at: string;
@@ -514,8 +516,15 @@ export interface BanquetEventInput {
   name: string; event_type?: string | null; customer_name: string; phone?: string | null; guests?: number | null; notes?: string | null; client_ref?: string;
 }
 export interface BanquetEvent extends Required<Omit<BanquetEventInput, "client_ref" | "id">> {
-  id: string; hall: string; folio_id: string; status: BanquetStatus; bill_status: "open" | "closed";
+  id: string; hall: string; folio_id: string; status: BanquetStatus; bill_status: "open" | "closed"; group_id: string | null;
   taxable: number; tax: number; total: number; paid: number; balance: number; invoice_no: string | null;
 }
 export interface BanquetEventDetail extends BanquetEvent { charges: ChargeRow[]; payments: PaymentRow[]; invoice: InvoiceRow | null }
 export interface BanquetLine { description: string; amount: number; gst_rate: number; category?: "food" | "service" | "other"; client_ref?: string }
+
+// ───── advances (money taken before check-in) and group billing ─────
+export type GroupBilling = "each" | "lead";
+export interface GroupInfo { id: string; name: string; billing: GroupBilling; lead_reservation_id: string | null }
+export type AdvanceTarget = { reservation_id: string } | { group_id: string };
+export interface AdvanceRow { id: string; kind: "advance" | "refund" | "applied" | "kept"; mode: PaymentMode | null; amount: number; reference: string | null; receipt_no: string | null; note: string | null; received_at: string }
+export interface AdvanceInfo { held: number; rows: AdvanceRow[] }

@@ -58,6 +58,8 @@ export function CheckOutSheet({ api, stayId, onClose, onDone }: { api: DataApi; 
       api.getStay(stayId).then((s) => setCards(s.cards.filter((c) => c.status === "active").length)).catch(() => setCards(null));
     } catch (e) { setLoadErr((e as Error).message); }
   }, [api, stayId]);
+  // Safety net: if an advance did not move onto the bill at check-in (offline check-in, a hiccup), do it now.
+  useEffect(() => { api.applyAdvances(stayId).then((n) => { if (n > 0) load(); }).catch(() => load()); }, [api, stayId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [load]);
 
   const act = async (fn: () => Promise<unknown>, ok?: string) => {
@@ -102,23 +104,14 @@ export function CheckOutSheet({ api, stayId, onClose, onDone }: { api: DataApi; 
     );
   }
 
-  // A room whose whole bill is paid on another room: nothing to take here.
-  if (f.pay_to && !closed) {
-    return (
-      <Sheet title={`Check out room ${f.room_number}`} onClose={onClose}>
-        {head}
-        <p style={{ marginTop: 12 }}>This room's whole bill goes to <b>room {f.pay_to.room}</b>. Take the payment and issue the invoice on that room's bill.</p>
-        <p className="sm mute">If everything is already moved, open the full bill to close this one, then check out here.</p>
-        <button className="btn sec" onClick={() => setFull(true)}>Open full bill</button>
-      </Sheet>
-    );
-  }
+  // A room whose whole bill is paid on another room: nothing to take here, only keys and check-out.
+  const redirected = !!f.pay_to && !closed;
 
   const paid = f.balance <= 0;
   const step1 = closed || (chargesDone && !editCharges);
   const step2 = closed || (step1 && paid);
   const step3 = closed;
-  const now = !step1 ? 1 : !step2 ? 2 : !step3 ? 3 : 4;
+  const now = redirected ? 4 : !step1 ? 1 : !step2 ? 2 : !step3 ? 3 : 4;
 
   const addCharge = () => {
     if (!desc.trim() || !(Number(amt) > 0)) { setErr("Enter what it is and the amount."); return; }
@@ -156,7 +149,9 @@ export function CheckOutSheet({ api, stayId, onClose, onDone }: { api: DataApi; 
       foot={err ? <div className="err" role="alert" style={{ margin: 0 }}>{err}</div> : undefined}>
       {head}
       {!inHouse && <p className="note" style={{ marginTop: 12 }}>This guest is already checked out.</p>}
+      {redirected && f.pay_to && <p className="note" role="status" style={{ marginTop: 12 }}>Nothing to pay here. <b>Room {f.pay_to.room}</b> pays for this room, so its bill is settled there. You only need to collect the keys and check the guest out.</p>}
 
+      {!redirected && <>
       <Step n={1} title="Last charges" done={step1} open={now === 1}
         summary={added.length ? added.join(", ") + " added" : "nothing added"} onEdit={closed ? undefined : () => setEditCharges(true)}>
         {items.length > 0 && (
@@ -207,6 +202,8 @@ export function CheckOutSheet({ api, stayId, onClose, onDone }: { api: DataApi; 
           <button className="btn green" disabled={busy || f.taxable === 0} onClick={invoice}>{offline ? "Make provisional bill" : "Issue GST invoice"}</button>
         </div>
       </Step>
+
+      </>}
 
       <Step n={4} title="Keys and check out" done={false} open={now === 4 && inHouse} summary={cards === null ? undefined : cards === 0 ? "no key cards made" : `collect ${cards} card${cards === 1 ? "" : "s"}`}>
         {f.invoice && <p className="sm" style={{ marginBottom: 10 }}>Invoice {f.invoice.invoice_no} is ready. <button className="linkbtn sm" onClick={() => setFull(true)}>View or print it</button></p>}

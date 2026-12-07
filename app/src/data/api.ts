@@ -1,7 +1,7 @@
 // What the screens need from the back end. Two implementations:
 //   MemoryDataApi   (memory.ts)   in-browser, for development and demos, same rules as the database
 //   SupabaseDataApi (supabase.ts) the real thing, a thin layer over the functions in supabase/migrations
-import type { Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
+import type { AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
 import type { ReportData } from "../domain/report.ts";
 import type {
@@ -61,6 +61,21 @@ export interface DataApi {
   changeBookingDates(reservationId: string, checkIn: Day, checkOut: Day): Promise<void>;
   /** Group bookings (SQL 0026). Each call is all or nothing. */
   createGroupBooking(input: NewGroupBooking): Promise<string>;
+  getGroup(groupId: string): Promise<GroupInfo>;
+  /** "lead": one room pays for all. Leave leadReservationId empty and the first room checked in pays. */
+  setGroupBilling(groupId: string, billing: GroupBilling, leadReservationId?: string | null): Promise<void>;
+  // Advances: money taken before check-in. It moves onto the bill at check-in. Needs the internet.
+  takeAdvance(target: AdvanceTarget, pay: { mode: PaymentMode; amount: number; reference?: string; client_ref?: string }): Promise<string>;
+  getAdvances(target: AdvanceTarget): Promise<AdvanceInfo>;
+  /** Held advance per booking ("r:ID") and per group ("g:ID"), only where something is held. */
+  heldAdvances(): Promise<Record<string, number>>;
+  /** Gives held money back, or keeps it after a cancellation. Follows the owner-approval rule. */
+  settleAdvance(target: AdvanceTarget, amount: number, how: { keep: true; note?: string } | { keep: false; mode: PaymentMode; reference?: string }): Promise<void>;
+  /** Moves what is held for this stay's booking (and the group's, for the paying room) onto its bill. Returns the amount moved. */
+  applyAdvances(stayId: string): Promise<number>;
+  /** For a group where each room pays for itself: moves some of the group's held advance onto one room. */
+  applyGroupAdvance(groupId: string, stayId: string, amount: number): Promise<void>;
+  linkEventGroup(eventId: string, groupId: string | null): Promise<void>;
   addGroupRoom(groupId: string, room: GroupRoomInput): Promise<string>;
   /** Rooms not arrived move to the new dates; rooms checked in get the new check-out. Returns rooms changed. */
   changeGroupDates(groupId: string, reservationIds: string[], checkIn: Day, checkOut: Day): Promise<number>;

@@ -2,12 +2,13 @@
 // Each room is still its own booking, so check-in, keys and bills work as for any guest.
 import React, { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { DataApi } from "../data/api.ts";
-import type { BoardRoom, FreeRoom, ReservationRow, ReservationSource, RoomType } from "../domain/types.ts";
+import type { BoardRoom, FreeRoom, GroupBilling, GroupInfo, ReservationRow, ReservationSource, RoomType } from "../domain/types.ts";
 import { addDays, inr, nightsBetween, todayIn } from "../domain/availability.ts";
 import { quote, readPricing } from "../domain/pricing.ts";
 import type { LockProvider } from "../../../lock/types.ts";
 import { HotelCtx, Modal, fmtDay, useToast } from "./kit.tsx";
 import { Sheet } from "./CheckIn.tsx";
+import { AdvancePanel } from "./Advance.tsx";
 import { CheckInSheet } from "./CheckIn.tsx";
 
 const ref = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
@@ -27,13 +28,15 @@ function useRate() {
 
 interface Line { key: string; typeId: string; roomId: string; rate: number; touched: boolean; adults: number }
 
-export function NewGroupSheet({ api, onClose, onSaved }: { api: DataApi; onClose: () => void; onSaved: (groupId: string) => void }) {
+export interface GroupPrefill { name?: string; guest?: string; phone?: string; checkIn?: string; checkOut?: string; eventId?: string }
+export function NewGroupSheet({ api, onClose, onSaved, prefill }: { api: DataApi; onClose: () => void; onSaved: (groupId: string) => void; prefill?: GroupPrefill }) {
   const today = todayIn();
   const toast = useToast();
   const rateFor = useRate();
   const [types, setTypes] = useState<RoomType[]>([]);
-  const [name, setName] = useState(""); const [guest, setGuest] = useState(""); const [phone, setPhone] = useState("");
-  const [ci, setCi] = useState(today); const [co, setCo] = useState(addDays(today, 1));
+  const [name, setName] = useState(prefill?.name ?? ""); const [guest, setGuest] = useState(prefill?.guest ?? ""); const [phone, setPhone] = useState(prefill?.phone ?? "");
+  const [ci, setCi] = useState(prefill?.checkIn && prefill.checkIn >= today ? prefill.checkIn : today); const [co, setCo] = useState(prefill?.checkOut && prefill.checkOut > (prefill.checkIn ?? today) ? prefill.checkOut : addDays(today, 1));
+  const [billing, setBilling] = useState<GroupBilling>("lead");
   const [source, setSource] = useState<ReservationSource>("phone");
   const [advance, setAdvance] = useState(0); const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<Line[]>([]);
@@ -78,9 +81,10 @@ export function NewGroupSheet({ api, onClose, onSaved }: { api: DataApi; onClose
     try {
       const id = await api.createGroupBooking({
         name: name.trim(), guest: { name: guest.trim(), phone: phone.trim() || undefined }, check_in: ci, check_out: co, source,
-        notes: notes.trim() || undefined, advance_expected: advance || 0, client_ref: "group-" + key,
+        notes: notes.trim() || undefined, advance_expected: advance || 0, client_ref: "group-" + key, billing,
         rooms: lines.map((l) => ({ room_type_id: l.typeId, room_id: l.roomId || null, nightly_rate: l.rate, adults: l.adults })),
       });
+      if (prefill?.eventId) await api.linkEventGroup(prefill.eventId, id).catch(() => toast("Rooms booked, but could not link them to the event."));
       toast(`${name.trim()}: ${lines.length} rooms booked`);
       onSaved(id);
     } catch (e) { setErr(msg(e)); } finally { setBusy(false); }
@@ -106,6 +110,15 @@ export function NewGroupSheet({ api, onClose, onSaved }: { api: DataApi; onClose
           <div className="field"><label className="f" htmlFor="gb-out">Leaves</label><input id="gb-out" type="date" min={addDays(ci, 1)} value={co} onChange={(e) => e.target.value && setCo(e.target.value)} /></div>
         </div>
         <p className="sm mute">{nights > 0 ? `${nights} night${nights > 1 ? "s" : ""} · ${fmtDay(ci)} to ${fmtDay(co)}` : "Choose a later leaving date."}</p>
+      </section>
+
+      <section className="shsec">
+        <div className="shlbl">Who pays</div>
+        <div className="hkchips">
+          <button className={"hkchip" + (billing === "lead" ? " on" : "")} onClick={() => setBilling("lead")}>One person pays for all</button>
+          <button className={"hkchip" + (billing === "each" ? " on" : "")} onClick={() => setBilling("each")}>Each room pays for itself</button>
+        </div>
+        <p className="sm mute">{billing === "lead" ? "The first room that checks in becomes the paying room. Later rooms go on its bill by themselves." : "Every room gets its own bill at check-out."}</p>
       </section>
 
       <section className="shsec">
@@ -174,7 +187,7 @@ export function ChangeDates({ api, res, onClose, onSaved }: { api: DataApi; res:
   );
 }
 
-type Panel = null | "dates" | "add" | "bill" | "cancel";
+type Panel = null | "dates" | "add" | "bill" | "adv" | "cancel";
 
 /** The group sheet: every room of the group, tick boxes, and actions on the ticked rooms. */
 export function GroupSheet({ api, groupId, lock, staff, onClose, onChanged }: {
@@ -190,8 +203,10 @@ export function GroupSheet({ api, groupId, lock, staff, onClose, onChanged }: {
   const [panel, setPanel] = useState<Panel>(null);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [note, setNote] = useState("");
   const [checkIn, setCheckIn] = useState<ReservationRow | null>(null);
+  const [info, setInfo] = useState<GroupInfo | null>(null);
 
   const load = useCallback(async () => {
+    api.getGroup(groupId).then(setInfo).catch(() => {});
     try {
       const [r, b] = await Promise.all([api.listReservations({ groupId, statuses: ["booked", "checked_in", "checked_out", "cancelled"] }), api.listRoomBoard().catch(() => [])]);
       setRows(r); setBoard(b);
@@ -213,7 +228,7 @@ export function GroupSheet({ api, groupId, lock, staff, onClose, onChanged }: {
   const [dIn, setDIn] = useState(""); const [dOut, setDOut] = useState("");
   const [aType, setAType] = useState(""); const [aRoom, setARoom] = useState(""); const [aRate, setARate] = useState(0); const [aFree, setAFree] = useState<FreeRoom[]>([]);
   const [lead, setLead] = useState(""); const [why, setWhy] = useState("");
-  useEffect(() => { setErr(""); if (panel === "dates") { setDIn(ci0 < today ? today : ci0); setDOut(co0); } if (panel === "add" && types[0]) { setAType(types[0].id); } if (panel === "bill") setLead(""); }, [panel]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setErr(""); if (panel === "dates") { setDIn(ci0 < today ? today : ci0); setDOut(co0); } if (panel === "add" && types[0]) { setAType(types[0].id); } if (panel === "bill") { setLead(info?.lead_reservation_id ?? ""); setBBilling(info?.billing ?? "lead"); } }, [panel]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (panel !== "add" || !aType) return;
     setARoom(""); setARate(rateFor(types.find((t) => t.id === aType), ci0, co0));
@@ -230,13 +245,10 @@ export function GroupSheet({ api, groupId, lock, staff, onClose, onChanged }: {
     anyIn ? "Rooms already checked in kept their arrival and got the new check-out. Keys already made keep their old end time, so make new keys for those rooms if the stay got longer." : "");
   const addRoom = () => run(() => api.addGroupRoom(groupId, { room_type_id: aType, room_id: aRoom || null, nightly_rate: aRate, client_ref: "gadd-" + ref() }), "Room added to the group");
   const inHouse = open.filter((r) => stayOf(r));
-  const oneBill = () => {
-    const target = inHouse.find((r) => r.id === lead); const to = target && stayOf(target);
-    if (!to) { setErr("Pick the room that pays."); return; }
-    const others = sel.filter((r) => r.id !== lead && stayOf(r));
-    if (!others.length) { setErr("Tick at least one other checked-in room."); return; }
-    run(async () => { for (const r of others) await api.setPayTo(stayOf(r)!, to); }, `${others.length} bill${others.length === 1 ? "" : "s"} now go to room ${target.room_number}`,
-      `Charges of ${others.map((r) => "room " + r.room_number).join(", ")} now go to room ${target.room_number}'s bill. Rooms that check in later can be added the same way.`);
+  const [bBilling, setBBilling] = useState<GroupBilling>("lead");
+  const setBill = () => {
+    const lr = bBilling === "lead" && lead ? lead : undefined;
+    run(() => api.setGroupBilling(groupId, bBilling, lr), bBilling === "lead" ? "One person pays for all" : "Each room pays for itself");
   };
   const cancel = () => run(() => api.cancelGroupRooms(groupId, sel.filter((r) => r.status === "booked").map((r) => r.id), why), "Rooms cancelled");
 
@@ -273,7 +285,8 @@ export function GroupSheet({ api, groupId, lock, staff, onClose, onChanged }: {
 
         <div className="rchips" style={{ marginTop: 14 }}>
           <button className={"btn sm" + (panel === "dates" ? "" : " sec")} disabled={!sel.length} onClick={() => setPanel(panel === "dates" ? null : "dates")}>Change dates</button>
-          <button className={"btn sm" + (panel === "bill" ? "" : " sec")} disabled={inHouse.length < 2} title={inHouse.length < 2 ? "Needs two or more rooms checked in" : undefined} onClick={() => setPanel(panel === "bill" ? null : "bill")}>One bill</button>
+          <button className={"btn sm" + (panel === "bill" ? "" : " sec")} onClick={() => setPanel(panel === "bill" ? null : "bill")}>Who pays</button>
+          <button className={"btn sm" + (panel === "adv" ? "" : " sec")} onClick={() => setPanel(panel === "adv" ? null : "adv")}>Advance</button>
           <button className={"btn sm" + (panel === "add" ? "" : " sec")} disabled={!open.length} onClick={() => setPanel(panel === "add" ? null : "add")}>Add a room</button>
           <button className={"btn sm" + (panel === "cancel" ? " red" : " sec")} disabled={!sel.some((r) => r.status === "booked")} onClick={() => setPanel(panel === "cancel" ? null : "cancel")}>Cancel ticked</button>
         </div>
@@ -303,11 +316,22 @@ export function GroupSheet({ api, groupId, lock, staff, onClose, onChanged }: {
         )}
         {panel === "bill" && (
           <div className="gpanel">
-            <b className="sm">Send the ticked checked-in rooms' bills to one room</b>
-            <div className="field" style={{ marginTop: 8 }}><label className="f" htmlFor="gb-lead">Room that pays</label>
-              <select id="gb-lead" value={lead} onChange={(e) => setLead(e.target.value)}><option value="">Choose a room</option>{inHouse.map((r) => <option key={r.id} value={r.id}>Room {r.room_number}</option>)}</select></div>
-            <p className="sm mute">Their charges, now and later, go on that room's bill. Each can be taken back from its own bill.</p>
-            <div style={{ display: "flex", justifyContent: "flex-end" }}><button className="btn" disabled={busy || !lead} onClick={oneBill}>Put on one bill</button></div>
+            <b className="sm">Who pays for this group?</b>
+            <div className="hkchips" style={{ marginTop: 8 }}>
+              <button className={"hkchip" + (bBilling === "lead" ? " on" : "")} onClick={() => setBBilling("lead")}>One person pays for all</button>
+              <button className={"hkchip" + (bBilling === "each" ? " on" : "")} onClick={() => setBBilling("each")}>Each room pays for itself</button>
+            </div>
+            {bBilling === "lead" && <div className="field" style={{ marginTop: 8 }}><label className="f" htmlFor="gb-lead">Paying room</label>
+              <select id="gb-lead" value={lead} onChange={(e) => setLead(e.target.value)}><option value="">First room that checks in</option>{open.map((r) => <option key={r.id} value={r.id}>{r.room_number ? "Room " + r.room_number : r.type_name}</option>)}</select>
+              <p className="sm mute">All rooms, now and later, go on this room's bill. Other rooms show "Nothing to pay here" at check-out.</p></div>}
+            <div style={{ display: "flex", justifyContent: "flex-end" }}><button className="btn" disabled={busy} onClick={setBill}>Save</button></div>
+          </div>
+        )}
+        {panel === "adv" && (
+          <div className="gpanel">
+            <p className="sm mute" style={{ marginTop: 0 }}>{info?.billing === "lead" ? "Advance for the whole group. It goes on the paying room's bill when it checks in." : "Advance for the whole group. Put it on a room's bill from here."}</p>
+            <AdvancePanel api={api} target={{ group_id: groupId }} who={info ? info.name : "Group"} onChanged={() => { load(); onChanged?.(); }} />
+            {info?.billing === "each" && inHouse.length > 0 && <ApplyToRoom api={api} groupId={groupId} rooms={inHouse.map((r) => ({ id: r.id, label: "Room " + r.room_number, stay: stayOf(r)! }))} onDone={() => { setPanel(null); toast("Advance put on the bill"); }} />}
           </div>
         )}
         {panel === "cancel" && (
@@ -321,5 +345,21 @@ export function GroupSheet({ api, groupId, lock, staff, onClose, onChanged }: {
       </>}
       {checkIn && <CheckInSheet api={api} lock={lock} arrival={checkIn} staff={staff} onClose={() => { setCheckIn(null); load(); }} onDone={() => { load(); onChanged?.(); }} />}
     </Sheet>
+  );
+}
+
+function ApplyToRoom({ api, groupId, rooms, onDone }: { api: DataApi; groupId: string; rooms: { id: string; label: string; stay: string }[]; onDone: () => void }) {
+  const [stay, setStay] = useState(rooms[0]?.stay ?? ""); const [amt, setAmt] = useState(0); const [e, setE] = useState("");
+  const go = async () => { try { await api.applyGroupAdvance(groupId, stay, amt); onDone(); } catch (x) { setE(msg(x)); } };
+  return (
+    <div style={{ marginTop: 12, borderTop: "1px solid rgba(127,127,127,.25)", paddingTop: 10 }}>
+      <b className="sm">Put some of it on one room's bill</b>
+      <div className="row" style={{ marginTop: 6 }}>
+        <select aria-label="Room" value={stay} onChange={(x) => setStay(x.target.value)}>{rooms.map((r) => <option key={r.id} value={r.stay}>{r.label}</option>)}</select>
+        <input aria-label="Amount" type="number" min={0} value={amt || ""} onChange={(x) => setAmt(Number(x.target.value))} placeholder="Amount" />
+        <button className="btn sm" disabled={amt <= 0} onClick={go}>Apply</button>
+      </div>
+      <div className="err" role="alert">{e}</div>
+    </div>
   );
 }

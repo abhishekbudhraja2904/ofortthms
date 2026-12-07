@@ -82,7 +82,7 @@ export function HomePage({ api, lock, staff, role, go }: { api: DataApi; lock?: 
   return (
     <>
       <div className="top"><div><h1>{hello}</h1><p className="mute">{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</p></div>
-        <div style={{ display: "flex", gap: 10 }}><button className="btn sec" onClick={() => go.reservations("new")}>+ New booking</button><button className="btn" onClick={() => setCheckIn("walkin")}>+ Walk-in</button></div></div>
+        <div style={{ display: "flex", gap: 10 }}><button className="btn sec" onClick={() => go.reservations("new")}>+ New booking</button><button className="btn sec" onClick={() => go.reservations("newgroup")}>+ Group booking</button><button className="btn" onClick={() => setCheckIn("walkin")}>+ Walk-in</button></div></div>
       <div className="hgrid">
         <div className="card">
           <h2>Do now</h2>

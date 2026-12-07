@@ -8,20 +8,23 @@ import { quote, quoteSummary, readPricing } from "../domain/pricing.ts";
 import { ImportBookings } from "./ImportBookings.tsx";
 import { ChangeDates, GroupSheet, NewGroupSheet } from "./Groups.tsx";
 import type { LockProvider } from "../../../lock/types.ts";
+import { AdvancePanel } from "./Advance.tsx";
 import { HotelCtx, Modal, fmtDay, useAction, useToast } from "./kit.tsx";
 
 type Tab = "upcoming" | "today" | "cancelled";
 
 export function Reservations({ api, initial, lock, staff = "" }: { api: DataApi; initial?: string; lock?: LockProvider; staff?: string }) {
   const [tab, setTab] = useState<Tab>("upcoming");
-  const [q, setQ] = useState(initial && initial !== "new" && !initial.startsWith("group:") ? initial : "");
+  const [q, setQ] = useState(initial && initial !== "new" && initial !== "newgroup" && !initial.startsWith("group:") ? initial : "");
   const [rows, setRows] = useState<ReservationRow[] | null>(null);
   const [creating, setCreating] = useState(initial === "new");
   const [importing, setImporting] = useState(false);
   const [assign, setAssign] = useState<ReservationRow | null>(null);
   const [cancel, setCancel] = useState<ReservationRow | null>(null);
   const [dates, setDates] = useState<ReservationRow | null>(null);
-  const [newGroup, setNewGroup] = useState(false);
+  const [newGroup, setNewGroup] = useState(initial === "newgroup");
+  const [held, setHeld] = useState<Record<string, number>>({});
+  const [adv, setAdv] = useState<ReservationRow | null>(null);
   const [group, setGroup] = useState<string | null>(initial?.startsWith("group:") ? initial.slice(6) : null);
   const [loadError, setLoadError] = useState("");
 
@@ -31,6 +34,7 @@ export function Reservations({ api, initial, lock, staff = "" }: { api: DataApi;
       const r = await api.listReservations(
         tab === "cancelled" ? { statuses: ["cancelled"], q } : tab === "today" ? { arrivingOn: today, q } : { q });
       setRows(r); setLoadError("");
+      api.heldAdvances().then(setHeld).catch(() => {});
     } catch (e) { setLoadError((e as Error).message); }
   }, [api, tab, q]);
   useEffect(() => { load(); }, [load]);
@@ -60,13 +64,14 @@ export function Reservations({ api, initial, lock, staff = "" }: { api: DataApi;
                     <td style={{ padding: 10 }}>{fmtDay(r.check_in)} to {fmtDay(r.check_out)}<div className="sm mute">{r.nights} night{r.nights > 1 ? "s" : ""} · {r.type_name}</div></td>
                     <td style={{ padding: 10 }}>{r.room_number ?? <span className="mute">Not assigned</span>}</td>
                     <td style={{ padding: 10 }}>{inr(r.nightly_rate)}</td>
-                    <td style={{ padding: 10 }}>{r.advance_expected ? inr(r.advance_expected) : "–"}</td>
+                    <td style={{ padding: 10 }}>{held["r:" + r.id] ? <b>{inr(held["r:" + r.id])} held</b> : r.advance_expected ? <span className="mute">{inr(r.advance_expected)} expected</span> : "–"}</td>
                     <td style={{ padding: 10, whiteSpace: "nowrap" }}>
                       {r.status === "booked" && <>
+                        <button className="btn sec sm" onClick={() => setAdv(r)}>Advance</button>{" "}
                         <button className="btn sec sm" onClick={() => setAssign(r)}>{r.room_number ? "Change room" : "Assign room"}</button>{" "}
                         <button className="btn sec sm" onClick={() => setDates(r)}>Change dates</button>{" "}
                         <button className="btn red sm" onClick={() => setCancel(r)}>Cancel</button></>}
-                      {r.status === "cancelled" && <span className="chip st-cancelled">Cancelled</span>}
+                      {r.status === "cancelled" && <><span className="chip st-cancelled">Cancelled</span>{(held["r:" + r.id] ?? 0) > 0 && <>{" "}<button className="btn sec sm" onClick={() => setAdv(r)}>Advance</button></>}</>}
                     </td>
                   </tr>
                 ))}
@@ -81,7 +86,8 @@ export function Reservations({ api, initial, lock, staff = "" }: { api: DataApi;
       {dates && <ChangeDates api={api} res={dates} onClose={() => setDates(null)} onSaved={() => { setDates(null); load(); }} />}
       {newGroup && <NewGroupSheet api={api} onClose={() => setNewGroup(false)} onSaved={(id) => { setNewGroup(false); load(); setGroup(id); }} />}
       {group && <GroupSheet api={api} groupId={group} lock={lock} staff={staff} onClose={() => setGroup(null)} onChanged={load} />}
-      {cancel && <CancelBooking api={api} res={cancel} onClose={() => setCancel(null)} onSaved={() => { setCancel(null); load(); }} />}
+      {adv && <Modal title={"Advance: " + adv.guest_name} onClose={() => { setAdv(null); load(); }}><AdvancePanel api={api} target={{ reservation_id: adv.id }} who={adv.guest_name} cancelled={adv.status === "cancelled"} onChanged={load} /></Modal>}
+      {cancel && <CancelBooking api={api} res={cancel} heldAmt={held["r:" + cancel.id] ?? 0} onClose={() => setCancel(null)} onSaved={() => { setCancel(null); load(); }} />}
     </>
   );
 }
@@ -284,7 +290,7 @@ function AssignRoom({ api, res, onClose, onSaved }: { api: DataApi; res: Reserva
   );
 }
 
-function CancelBooking({ api, res, onClose, onSaved }: { api: DataApi; res: ReservationRow; onClose: () => void; onSaved: () => void }) {
+function CancelBooking({ api, res, heldAmt, onClose, onSaved }: { api: DataApi; res: ReservationRow; heldAmt: number; onClose: () => void; onSaved: () => void }) {
   const [why, setWhy] = useState("");
   const { busy, error, run } = useAction();
   const toast = useToast();
@@ -296,7 +302,7 @@ function CancelBooking({ api, res, onClose, onSaved }: { api: DataApi; res: Rese
     <Modal title="Cancel this booking?" onClose={onClose}>
       <p>{res.guest_name}, {fmtDay(res.check_in)} to {fmtDay(res.check_out)}{res.room_number ? ", room " + res.room_number : ""}.</p>
       <div className="field" style={{ marginTop: 12 }}><label className="f" htmlFor="cx-why">Reason (optional)</label><input id="cx-why" value={why} onChange={(e) => setWhy(e.target.value)} /></div>
-      {res.advance_expected > 0 && <p className="note">An advance of {inr(res.advance_expected)} was expected. Money handling comes with billing in a later stage.</p>}
+      {heldAmt > 0 && <p className="note">{inr(heldAmt)} advance is held. After cancelling, choose to give it back or keep it.</p>}
       <div className="err" role="alert">{error}</div>
       <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 8 }}>
         <button className="btn sec" onClick={onClose}>Keep booking</button>

@@ -3,6 +3,7 @@
 // built and demonstrated without a server. The real rules live in supabase/migrations.
 import { addDays, isActive, nightsBetween, roomIsFree, todayIn } from "../domain/availability.ts";
 type OrderTypeM = import("../domain/types.ts").OrderType;
+import type { AdvanceInfo, AdvanceRow, AdvanceTarget, GroupBilling, GroupInfo } from "../domain/types.ts";
 import type { Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetSlot, BanquetStatus } from "../domain/types.ts";
 import type {
   BoardRoom, BoardStatus, CardRow, ChargeRow, CheckInInput, Day, FolioInfo, FreeRoom, InvoiceRow, NewCharge, NewPayment, PaymentRow, Hotel, NewCard, NewReservation, NewGroupBooking, GroupRoomInput, StayInfo, ReservationFilter, ReservationRow,
@@ -330,7 +331,7 @@ export class MemoryDataApi implements DataApi {
   }
 
   // ───── W5: group bookings (same rules as 0026_group_bookings.sql) ─────
-  groups: { id: string; name: string; contactGuestId: string | null; ref: string | null }[] = [];
+  groups: { id: string; name: string; contactGuestId: string | null; ref: string | null; billing?: "each" | "lead"; leadRes?: string | null }[] = [];
 
   /** Runs fn; if it throws, every booking and stay goes back to how it was (all or nothing, like the SQL). */
   private allOrNothing<T>(fn: () => Promise<T>): Promise<T> {
@@ -350,7 +351,7 @@ export class MemoryDataApi implements DataApi {
     const again = p.client_ref ? this.groups.find((g) => g.ref === p.client_ref) : undefined;
     if (again) return again.id;
     return this.allOrNothing(async () => {
-      const g = { id: crypto.randomUUID(), name: p.name.trim(), contactGuestId: null as string | null, ref: p.client_ref ?? null };
+      const g = { id: crypto.randomUUID(), name: p.name.trim(), contactGuestId: null as string | null, ref: p.client_ref ?? null, billing: p.billing ?? "each", leadRes: null as string | null };
       this.groups.push(g);
       for (const [i, x] of p.rooms.entries()) {
         const id = await this.createReservation({
@@ -447,6 +448,7 @@ export class MemoryDataApi implements DataApi {
     if (room.id !== res.roomId) this.requireFree(room.id, res.checkIn, res.checkOut, res.id);
     const st = this.openStay(res, room, p.client_ref ?? null, p.dai, p.at);
     res.status = "checked_in"; res.roomId = room.id;
+    await this.applyAdvances(st.id);
     return st.id;
   }
 
@@ -868,9 +870,14 @@ export class MemoryDataApi implements DataApi {
   async getOwnerToday(day?: Day): Promise<OwnerToday> {
     const d = day ?? this.today(); const sums = { cash: 0, upi: 0, card: 0, other: 0, refunds: 0 };
     for (const p of this.folios.flatMap((f) => f.payments)) {
-      if (istDay(p.received_at) !== d) continue;
+      if (istDay(p.received_at) !== d || p.mode === "advance") continue;
       const v = p.kind === "payment" ? p.amount : -p.amount; sums[p.mode as "cash" | "upi" | "card" | "other"] += v;
       if (p.kind === "refund") sums.refunds += p.amount;
+    }
+    for (const a of this.advs) {
+      if ((a.kind !== "advance" && a.kind !== "refund") || istDay(a.received_at) !== d) continue;
+      sums[a.mode as "cash" | "upi" | "card" | "other"] += a.kind === "advance" ? a.amount : -a.amount;
+      if (a.kind === "refund") sums.refunds += a.amount;
     }
     const flags: OwnerFlag[] = [];
     for (const f of this.folios) {
@@ -917,6 +924,97 @@ export class MemoryDataApi implements DataApi {
     const next = this.staff.map((x) => (x.id === userId ? { ...x, role: patch.role, active: patch.active } : x));
     if (!next.some((x) => x.role === "owner" && x.active !== false)) throw new DataError("INVALID", "The hotel must keep at least one active owner.");
     s.name = patch.name.trim(); s.role = patch.role; s.active = patch.active;
+  }
+
+  // ───── advances and group billing (demo) ─────
+  private advs: Array<AdvanceRow & { resId: string | null; groupId: string | null; clientRef: string | null }> = [];
+  private advKey(t: AdvanceTarget) { return "reservation_id" in t ? { resId: t.reservation_id, groupId: null } : { resId: null, groupId: t.group_id }; }
+  private heldOf(resId: string | null, groupId: string | null) {
+    return this.r2(this.advs.filter((a) => a.resId === resId && a.groupId === groupId).reduce((n, a) => n + (a.kind === "advance" ? a.amount : -a.amount), 0));
+  }
+  async getGroup(groupId: string): Promise<GroupInfo> {
+    const g = this.groups.find((x) => x.id === groupId); if (!g) throw new DataError("NOT_FOUND", "group not found");
+    return { id: g.id, name: g.name, billing: g.billing ?? "each", lead_reservation_id: g.leadRes ?? null };
+  }
+  async setGroupBilling(groupId: string, billing: GroupBilling, leadReservationId?: string | null) {
+    const g = this.groups.find((x) => x.id === groupId); if (!g) throw new DataError("NOT_FOUND", "group not found");
+    if (leadReservationId && !this.res.some((r) => r.id === leadReservationId && r.groupId === groupId)) throw new DataError("INVALID", "that booking is not in this group");
+    g.billing = billing; g.leadRes = billing === "lead" ? leadReservationId ?? null : null;
+    if (billing === "lead" && g.leadRes) {
+      const lead = this.stays.find((s) => s.resId === g.leadRes && s.open);
+      if (lead) for (const s of this.stays) if (s.open && s.id !== lead.id && this.res.find((r) => r.id === s.resId)?.groupId === groupId) await this.setPayTo(s.id, lead.id);
+    }
+  }
+  async takeAdvance(target: AdvanceTarget, pay: { mode: PaymentMode; amount: number; reference?: string; client_ref?: string }): Promise<string> {
+    this.needHotel();
+    const k = this.advKey(target);
+    if (k.resId) { const r = this.res.find((x) => x.id === k.resId); if (!r) throw new DataError("NOT_FOUND", "booking not found"); if (r.status !== "booked") throw new DataError("INVALID", `advances are taken before check-in; this booking is ${r.status}`); }
+    else if (!this.res.some((r) => r.groupId === k.groupId && r.status === "booked")) throw new DataError("INVALID", "no open rooms in this group");
+    if (pay.client_ref) { const same = this.advs.find((a) => a.clientRef === pay.client_ref); if (same) return same.receipt_no!; }
+    if (!(pay.amount > 0)) throw new DataError("INVALID", "amount must be more than zero");
+    const d = this.today(), y = Number(d.slice(0, 4)), m = Number(d.slice(5, 7));
+    const fy = m >= 4 ? `${y}-${String((y + 1) % 100).padStart(2, "0")}` : `${y - 1}-${String(y % 100).padStart(2, "0")}`;
+    const key = "ADV|" + fy; const n = (this.invoiceCounters.get(key) ?? 0) + 1; this.invoiceCounters.set(key, n);
+    const rno = `${this.prefix}/${fy}/ADV${String(n).padStart(4, "0")}`;
+    this.advs.push({ id: this.id("adv"), kind: "advance", mode: pay.mode, amount: pay.amount, reference: pay.reference?.trim() || null, receipt_no: rno, note: null, received_at: new Date().toISOString(), ...k, clientRef: pay.client_ref ?? null });
+    return rno;
+  }
+  async getAdvances(target: AdvanceTarget): Promise<AdvanceInfo> {
+    const k = this.advKey(target);
+    const rows = this.advs.filter((a) => a.resId === k.resId && a.groupId === k.groupId).map(({ resId: _a, groupId: _b, clientRef: _c, ...r }) => r);
+    return { held: this.heldOf(k.resId, k.groupId), rows: JSON.parse(JSON.stringify(rows)) };
+  }
+  async heldAdvances(): Promise<Record<string, number>> {
+    const out: Record<string, number> = {};
+    for (const a of this.advs) { const key = a.resId ? "r:" + a.resId : "g:" + a.groupId; if (!(key in out)) { const h = this.heldOf(a.resId, a.groupId); if (h > 0) out[key] = h; } }
+    return out;
+  }
+  async settleAdvance(target: AdvanceTarget, amount: number, how: { keep: true; note?: string } | { keep: false; mode: PaymentMode; reference?: string }) {
+    const k = this.advKey(target);
+    if (!(amount > 0)) throw new DataError("INVALID", "amount must be more than zero");
+    const held = this.heldOf(k.resId, k.groupId);
+    if (amount > held) throw new DataError("INVALID", `only ${held} is held`);
+    this.advs.push({ id: this.id("adv"), kind: how.keep ? "kept" : "refund", mode: how.keep ? null : how.mode, amount, reference: how.keep ? null : how.reference ?? null, receipt_no: null,
+      note: how.keep ? how.note ?? null : null, received_at: new Date().toISOString(), ...k, clientRef: null });
+  }
+  private moveAdv(resId: string | null, groupId: string | null, amount: number, f: FolioRec): number {
+    if (!(amount > 0)) return 0;
+    const refs = this.advs.filter((a) => a.kind === "advance" && a.resId === resId && a.groupId === groupId).map((a) => a.receipt_no).join(", ");
+    f.payments.push({ id: this.id("pay"), kind: "payment", mode: "advance", amount, reference: "Advance " + refs, received_at: new Date().toISOString(), clientRef: null });
+    this.advs.push({ id: this.id("adv"), kind: "applied", mode: null, amount, reference: null, receipt_no: null, note: null, received_at: new Date().toISOString(), resId, groupId, clientRef: null });
+    return amount;
+  }
+  async applyAdvances(stayId: string): Promise<number> {
+    const st = this.stays.find((s) => s.id === stayId); if (!st || !st.open) return 0;
+    const res = this.res.find((r) => r.id === st.resId)!;
+    const g = res.groupId ? this.groups.find((x) => x.id === res.groupId) : undefined;
+    let f = this.folioOf(st.id);
+    if (g && g.billing === "lead") {
+      if (g.leadRes && g.leadRes !== res.id && !this.stays.some((s) => s.resId === g.leadRes && s.open)) g.leadRes = null;
+      if (!g.leadRes) g.leadRes = res.id;
+      if (g.leadRes !== res.id && !f.payTo) { const lead = this.stays.find((s) => s.resId === g.leadRes && s.open)!; await this.setPayTo(st.id, lead.id); }
+    }
+    this.postRoom(st, f);
+    const target = f.payTo ? this.folioById(f.payTo) : f;
+    if (target.status !== "open") return 0;
+    let moved = this.moveAdv(res.id, null, this.heldOf(res.id, null), target);
+    if (g && g.billing === "lead" && g.leadRes === res.id) moved += this.moveAdv(null, g.id, this.heldOf(null, g.id), target);
+    return moved;
+  }
+  async applyGroupAdvance(groupId: string, stayId: string, amount: number) {
+    const st = this.stays.find((s) => s.id === stayId && s.open);
+    if (!st || this.res.find((r) => r.id === st.resId)?.groupId !== groupId) throw new DataError("INVALID", "that room is not checked in from this group");
+    const f0 = this.folioOf(st.id); this.postRoom(st, f0);
+    const f = f0.payTo ? this.folioById(f0.payTo) : f0;
+    if (f.status !== "open") throw new DataError("INVALID", "that bill is already invoiced");
+    const held = this.heldOf(null, groupId);
+    if (!(amount > 0) || amount > held) throw new DataError("INVALID", `only ${held} is held`);
+    this.moveAdv(null, groupId, amount, f);
+  }
+  async linkEventGroup(eventId: string, groupId: string | null) {
+    const e = this.bqOf(eventId);
+    if (groupId && !this.groups.some((g) => g.id === groupId)) throw new DataError("NOT_FOUND", "group not found");
+    e.group_id = groupId;
   }
 
   // ───── restaurant (demo) ─────
@@ -1028,7 +1126,7 @@ export class MemoryDataApi implements DataApi {
     const d = (n: number) => { const x = new Date(this.today() + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
     const mk = (n: number, hall: string, slot: BanquetSlot, start: string, end: string, name: string, cust: string, guests: number, status: BanquetStatus, plate: number, adv: number) => {
       const ev = { id: this.id("bq"), hall_id: hall, folio_id: this.id("bf"), event_date: d(n), slot, start_time: start, end_time: end, name, event_type: null, customer_name: cust, phone: "98111 11111",
-        guests, status, notes: null, charges: [] as ChargeRec[], payments: [] as PayRec[], invoice: null, clientRef: null };
+        guests, status, notes: null, group_id: null as string | null, charges: [] as ChargeRec[], payments: [] as PayRec[], invoice: null, clientRef: null };
       ev.charges.push({ id: this.id("chg"), category: "food", description: `Veg plate × ${guests} @ ₹${plate}`, amount: guests * plate, gst_rate: 5, tax: 0, charge_date: this.today(), voided: false, void_reason: null, clientRef: null } as ChargeRec);
       if (adv) ev.payments.push({ id: this.id("pay"), kind: "payment", mode: "upi", amount: adv, reference: null, received_at: new Date().toISOString(), clientRef: null } as PayRec);
       this.bqEvents.push(ev);
@@ -1086,7 +1184,7 @@ export class MemoryDataApi implements DataApi {
     }
     if (input.client_ref) { const same = this.bqEvents.find((e) => e.clientRef === input.client_ref); if (same) return same.id; }
     const id = this.id("bq");
-    this.bqEvents.push({ ...fields, id, folio_id: this.id("bf"), status: "enquiry", charges: [], payments: [], invoice: null, clientRef: input.client_ref ?? null });
+    this.bqEvents.push({ ...fields, id, folio_id: this.id("bf"), status: "enquiry", group_id: null, charges: [], payments: [], invoice: null, clientRef: input.client_ref ?? null });
     return id;
   }
   async setBanquetStatus(id: string, status: BanquetStatus) {
@@ -1298,7 +1396,8 @@ export class MemoryDataApi implements DataApi {
     return buildReport({
       from, to, board,
       arrivalsToday: this.res.filter((r) => r.status === "booked" && r.checkIn === today).length,
-      payments: this.folios.flatMap((f) => f.payments.map((p) => ({ kind: p.kind, mode: p.mode, amount: p.amount, day: istDay(p.received_at) }))),
+      payments: [...this.folios.flatMap((f) => f.payments.filter((p) => p.mode !== "advance").map((p) => ({ kind: p.kind, mode: p.mode as PaymentMode, amount: p.amount, day: istDay(p.received_at) }))),
+        ...this.advs.filter((a) => a.kind === "advance" || a.kind === "refund").map((a) => ({ kind: (a.kind === "advance" ? "payment" : "refund") as "payment" | "refund", mode: a.mode as PaymentMode, amount: a.amount, day: istDay(a.received_at) }))],
       charges: this.folios.flatMap((f) => f.charges.filter((c) => !c.voided).map((c) => ({ category: c.category, amount: c.amount, day: c.charge_date }))),
       invoices: this.folios.flatMap((f) => (f.invoice ? [{ ...f.invoice, igst: 0, day: istDay(f.invoice.issued_at) }] : [])),
       dues,
@@ -1356,7 +1455,7 @@ export class MemoryDataApi implements DataApi {
     for (const f of this.folios) {
       const d = this.describe("stay", f.stayId);
       const base = { room: d.room ?? "", guest: d.guest ?? "" };
-      for (const p of f.payments) {
+      for (const p of f.payments.filter((x) => x.mode !== "advance")) {
         const day = istDay(p.received_at);
         if (day >= from && day <= to) out.payments.push({ day, time: ist(p.received_at).slice(11, 16), ...base, kind: p.kind, mode: p.mode, amount: p.amount, reference: p.reference ?? "", staff: "Front desk" });
       }
