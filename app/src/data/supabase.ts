@@ -779,6 +779,12 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     async setStaffCardStatus(id, status, note) {
       await run(sb.from("staff_cards").update({ status, status_note: note?.trim() || null }).eq("id", id));
     },
+    async markBlockCardMade(id) {
+      await run(sb.from("staff_cards").update({ block_card_made_at: new Date().toISOString() }).eq("id", id));
+    },
+    async setBlockedDoors(id, doors) {
+      await run(sb.from("staff_cards").update({ blocked_doors: [...new Set(doors)] }).eq("id", id));
+    },
     async getGuestId(guestId) {
       const g = await run<any>(sb.from("guests").select("id,name,id_type,id_number,is_foreign,nationality,retain_until").eq("id", guestId).single());
       return { guest_id: g.id, guest_name: g.name, id_type: g.id_type, id_number: g.id_number, is_foreign: !!g.is_foreign, nationality: g.nationality, retain_until: g.retain_until };

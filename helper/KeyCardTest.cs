@@ -27,6 +27,9 @@ static class Dll
     public static extern int BuildingCard(byte fUSB, int coID, byte cardNo, byte dai, byte llock, byte pdoors, int x7, string a8, string a9, string a10, string a11, StringBuilder cardHex);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)]
     public static extern int MasterCard(byte fUSB, int coID, byte cardNo, byte dai, byte llock, byte pdoors, int x7, string a8, string a9, string a10, StringBuilder cardHex);
+    // Lost card: the lock maker's VB6 sample declares it (docs/vendor-sample-Module1.bas.txt). LCardNo is the ID of the card to forget,
+    // the same number typed in the "Card No." box of OFORT's Lost Card screen. Confirmed by OFORT's software at a door, 7 Dec 2026.
+    [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int LimitCard(byte fUSB, int coID, int cardNo, int dai, string bTime, string lCardNo, StringBuilder cardHex);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int CardErase(byte fUSB, int coID, StringBuilder cardHex);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int GetCardTypeByCardDataStr(string cardHex, StringBuilder cardType);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int GetGuestLockNoByCardDataStr(int coID, string cardHex, StringBuilder lockNo);
@@ -59,6 +62,7 @@ static class Program
             Console.WriteLine("  8  EXPERIMENT: write a MASTER card (spare card, test door only, erase it afterwards)");
             Console.WriteLine("  9  Show what is written on a card (hotel number is hidden)");
             Console.WriteLine("  10 Encoder detection test (shows the codes the library gives back)");
+            Console.WriteLine("  11 EXPERIMENT: write a LOST-CARD card (spare card; makes a lock forget a named card)");
             Console.WriteLine("  0  Quit");
             Console.WriteLine("  Hotel number: " + (coID == 0 ? "not learned yet" : "learned"));
             Console.Write("Choose: ");
@@ -75,6 +79,7 @@ static class Program
                 else if (c == "8") WriteStaff("master");
                 else if (c == "9") ShowRaw();
                 else if (c == "10") DetectTest();
+                else if (c == "11") WriteLost();
                 else if (c == "0") break;
             }
             catch (DllNotFoundException)
@@ -317,6 +322,35 @@ static class Program
             : "NOT VERIFIED: the card does not carry what was asked. Do not use it.");
         if (!ok) Console.WriteLine("Read back: lock number '" + ln.ToString().Trim() + "' (code " + a + "), expiry '" + et.ToString().Trim() + "' (code " + b + "). Asked for: lock '" + lockNo + "', expiry '" + end + "'.");
         if (ok) Console.WriteLine("Now take the card to the test door and try it. Tell me whether it opened, and which lock number you used.");
+    }
+
+    // EXPERIMENT. A lost-card card: shown at a door, it makes the lock forget the card whose ID is on it (guest key or master card).
+    static void WriteLost()
+    {
+        if (coID == 0) { Console.WriteLine("Learn the hotel number first (menu 2)."); return; }
+        if (!Open()) return;
+        Console.WriteLine("EXPERIMENT. Use a SPARE card and a TEST door. The lost card is only forgotten at doors where this card is shown.");
+        Console.Write("ID of the card to forget (menu 3 shows the Card ID of a card; 8 characters): ");
+        string lost = (Console.ReadLine() ?? "").Trim().ToUpperInvariant();
+        if (lost.Length < 4 || lost.Length > 16) { Console.WriteLine("That does not look like a card ID."); return; }
+        int dai = AskNumber("Dai (0 to 255). For a master card, try 0", 0, 0, 255);
+        int slot = AskNumber("Card slot (0 to 15)", 0, 0, 15);
+        string begin = DateTime.Now.ToString("yyMMddHHmm");
+        Console.WriteLine("About to write a LOST-CARD card for card " + lost + ", dai " + dai + ", slot " + slot + ", time " + begin + ".");
+        if (!Ask("Go ahead? This REPLACES whatever is on the card now.", false)) { Console.WriteLine("Cancelled."); return; }
+        Console.Write("Put the spare card on the encoder and press Enter...");
+        Console.ReadLine();
+        if (ReadRaw() == null) return;
+        StringBuilder hex = new StringBuilder(256);
+        int st = Dll.LimitCard(USB, coID, slot, dai, begin, lost, hex);
+        Dll.Buzzer(USB, 20);
+        if (st != 0) { Console.WriteLine("The encoder refused. Code " + st + ". Nothing was confirmed; try a different card."); return; }
+        Thread.Sleep(1000);
+        string raw = ReadRaw();
+        if (raw == null) { Console.WriteLine("Written, but the card could not be read back. Do not trust this card."); return; }
+        Console.WriteLine("Card ID: " + CardId(raw));
+        Console.WriteLine("Kind of card now: " + TypeName(raw));
+        Console.WriteLine("Test: 1) the lost card opens the test door. 2) show THIS card at the door. 3) the lost card should now be refused. Tell me what happened.");
     }
 
     // EXPERIMENT. Floor, building and master cards. The lock maker has not documented these calls, so the meaning of the

@@ -37,6 +37,9 @@ static class Dll
     public static extern int MasterCard(byte fUSB, int coID, byte cardNo, byte dai, byte llock, byte pdoors, int x7, string a8, string a9, string a10, StringBuilder cardHex);
     // EXPERIMENTAL, undocumented: 6 details read from the DLL. Guessed: card slot, dai, the time from which older guest cards stop, output card text.
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int CheckOutCard(byte fUSB, int coID, byte cardNo, byte dai, string a5, StringBuilder cardHex);
+    // Lost card: the lock maker's VB6 sample declares it (docs/vendor-sample-Module1.bas.txt). LCardNo is the ID of the card to forget,
+    // the same number typed in the "Card No." box of OFORT's Lost Card screen. Confirmed by OFORT's software at a door, 7 Dec 2026.
+    [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int LimitCard(byte fUSB, int coID, int cardNo, int dai, string bTime, string lCardNo, StringBuilder cardHex);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int CardErase(byte fUSB, int coID, StringBuilder cardHex);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int GetCardTypeByCardDataStr(string cardHex, StringBuilder cardType);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int GetGuestLockNoByCardDataStr(int coID, string cardHex, StringBuilder lockNo);
@@ -338,8 +341,7 @@ static class Helper
             if (path == "/v1/cards/replace") return Replace(b);
             if (path == "/v1/cards/read") return ReadCardInfo();
             if (path == "/v1/cards/erase") return EraseCard();
-            if (path == "/v1/cards/lost")
-                throw new ApiError(501, "LOCK_SOFTWARE_ERROR", "Lost-card cards are not available in this version of the helper yet. Make a new key for the stay instead (it gets a new dai), and use it at the door.");
+            if (path == "/v1/cards/lost") return WriteLost(b);
         }
         throw new ApiError(404, "INVALID_REQUEST", "Unknown route");
     }
@@ -768,6 +770,72 @@ static class Helper
         string id = Str(b, "cardId");
         if (string.IsNullOrEmpty(id)) throw new ApiError(400, "INVALID_REQUEST", "cardId is required");
         return CancelRecord(id, Str(b, "reason"));
+    }
+
+    // A lost-card card: shown at a door, it makes that lock forget the card named on it (a guest key or a master card).
+    // The DLL takes ONE card ID per card. The lock only learns it when the card is used at that door, so the answer is never "blocked".
+    static Dictionary<string, object> WriteLost(Dictionary<string, object> b)
+    {
+        string reference = Str(b, "reference");
+        if (string.IsNullOrEmpty(reference)) throw new ApiError(400, "INVALID_REQUEST", "reference is required");
+        Dictionary<string, object> existing = FindByRef(reference);
+        if (existing != null) return existing;   // a retry never writes a second card
+        List<string> ids = new List<string>();
+        object rawIds;
+        if (b.TryGetValue("lostCardIds", out rawIds) && rawIds is System.Collections.IEnumerable && !(rawIds is string))
+            foreach (object o in (System.Collections.IEnumerable)rawIds) if (o != null && o.ToString().Trim() != "") ids.Add(o.ToString().Trim().ToUpperInvariant());
+        if (ids.Count == 0) throw new ApiError(400, "INVALID_REQUEST", "lostCardIds is required");
+        if (ids.Count > 1) throw new ApiError(400, "INVALID_REQUEST", "A lost-card card names one card. Write one lost-card card for each lost card.");
+        string lostId = ids[0];
+        if (lostId.Length < 4 || lostId.Length > 16) throw new ApiError(400, "INVALID_REQUEST", "The lost card's ID must be 4 to 16 characters");
+        int dai = 0; object dv;
+        if (b.TryGetValue("dai", out dv) && dv != null) { try { dai = Convert.ToInt32(dv, CultureInfo.InvariantCulture); } catch (Exception) { throw new ApiError(400, "INVALID_REQUEST", "dai must be a whole number from 0 to 255"); } }
+        if (dai < 0 || dai > 255) throw new ApiError(400, "INVALID_REQUEST", "dai must be a whole number from 0 to 255");
+        int? slotIn = null; object sv;
+        if (b.TryGetValue("cardSlot", out sv) && sv != null) { try { slotIn = Convert.ToInt32(sv, CultureInfo.InvariantCulture); } catch (Exception) { throw new ApiError(400, "INVALID_REQUEST", "cardSlot must be 0 to 15"); } }
+        if (slotIn != null && (slotIn < 0 || slotIn > 15)) throw new ApiError(400, "INVALID_REQUEST", "cardSlot must be 0 to 15");
+        if (coID == 0) throw new ApiError(409, "HOTEL_NUMBER_UNKNOWN", "The hotel number is not known yet. Set up the helper first.");
+
+        DateTime now = DateTime.Now;
+        recentWrites.RemoveAll(delegate(DateTime t) { return (now - t).TotalSeconds > 60; });
+        if (recentWrites.Count >= 16) throw new ApiError(429, "RATE_LIMITED", "The encoder takes at most 16 cards a minute");
+        if (!Open()) throw new ApiError(409, "ENCODER_NOT_CONNECTED", "Card encoder is not connected. Plug it in, and make sure OFORT's lock software is installed and logged in.");
+        string raw = ReadRaw();
+        if (raw == null) { opened = false; throw new ApiError(409, "NO_CARD_ON_ENCODER", "No card on the encoder. Put a blank card on it and try again."); }
+        char have = KindOf(raw);
+        if (have != 'F') throw new ApiError(400, "INVALID_REQUEST", "The card on the encoder is not a blank card (kind '" + have + "'). Put a blank card on it. Nothing was written.");
+        if (raw.Substring(24, 8).ToUpperInvariant() == lostId) throw new ApiError(400, "INVALID_REQUEST", "That is the lost card itself. Use a different blank card.");
+
+        int slot = slotIn.HasValue ? slotIn.Value : (nextSlot++ % 16);
+        string begin = Ist(DateTimeOffset.Now.ToString("o", CultureInfo.InvariantCulture));
+        StringBuilder hex = new StringBuilder(256);
+        int st = Dll.LimitCard(USB, coID, slot, dai, begin, lostId, hex);
+        recentWrites.Add(DateTime.Now);
+        Dll.Buzzer(USB, 20);
+        if (st != 0) throw new ApiError(502, "LOCK_SOFTWARE_ERROR", "The encoder refused (code " + st + "). Nothing was recorded; try a different card.");
+
+        Thread.Sleep(1000);
+        string raw2 = ReadRaw();
+        if (raw2 == null) throw new ApiError(502, "CARD_VERIFY_FAILED", "The card was written but could not be read back. Do not use it; try a fresh card.");
+        if (KindOf(raw2) != '4') throw new ApiError(502, "CARD_VERIFY_FAILED", "The card did not come out as a lost card. Do not use it; try a fresh card.");
+
+        Dictionary<string, object> card = new Dictionary<string, object>();
+        card["cardId"] = Guid.NewGuid().ToString();
+        card["reference"] = reference;
+        card["cardType"] = "lost";
+        card["lockEnforcement"] = "unconfirmed";
+        card["dai"] = dai;
+        card["cardSlot"] = slot;
+        card["holder"] = "Lost-card card";
+        card["area"] = "Forgets card " + lostId;
+        card["lostCardIds"] = new List<object>(new object[] { lostId });
+        card["issuedAt"] = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
+        card["encoderCardId"] = raw2.Substring(24, 8);
+        card["verified"] = true;
+        card["status"] = "active";
+        cards.Add(card);
+        SaveCards();
+        return card;
     }
 
     static Dictionary<string, object> Replace(Dictionary<string, object> b)

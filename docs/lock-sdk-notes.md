@@ -211,3 +211,8 @@ Questions for OFORT: how is the 8-digit lock number on a guest card matched at t
 - Confirmed by the user: (1) like a guest replacement, a door only learns about the override when the new master card is used at that door; until then the lost card may still open it. (2) The override cancels ALL earlier master cards, so every other master card must be re-made.
 - Still unknown: whether the DLL used by the HMS helper can set this tick box (otherwise it is done in OFORT's software and the HMS only records it); which software version has it; whether old locks need updating. Test on a door where nothing important depends on it.
 - HMS must keep showing the lost master card as "not confirmed blocked" until the new card has been used at the doors.
+
+## Lost master card: the user found a way (7 Dec 2026)
+- In OFORT's software, Card Key for Staffs > Lost Card button: type the lost card's ID in the "Card No." box, issue the card, show it at a door. The user tested it at a door and the lock forgot the card. It works for a lost master card as well as a guest key. This is what the DLL's `LimitCard(fUSB, coID, cardNo, dai, bTime, LCardNo, outHex)` does (LCardNo = the ID).
+- This supersedes the "override" tick box idea (that box needs the newer software, which we do not have).
+- Built: helper `POST /v1/cards/lost` and test tool menu 11 (one lost card ID per card; UNTESTED through the helper, dai 0 is a guess for a master card). HMS: Staff cards > lost card > "Block this lost card at the doors" with a checklist of doors where the lost-card card was shown (SQL 0031). A door not ticked still accepts the lost card.

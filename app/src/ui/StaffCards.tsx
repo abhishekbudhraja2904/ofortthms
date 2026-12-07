@@ -2,7 +2,7 @@
 // cards, and it cannot block a card at the doors. Cards are made in OFORT's lock software.
 import React, { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
-import type { NewStaffCard, StaffCard, StaffCardStatus, StaffCardType } from "../domain/types.ts";
+import type { BoardRoom, NewStaffCard, StaffCard, StaffCardStatus, StaffCardType } from "../domain/types.ts";
 import { fmtDay, Modal, useAction, useIsOffline, useToast } from "./kit.tsx";
 import type { LockProvider } from "../../../lock/types.ts";
 
@@ -102,6 +102,7 @@ export function StaffCardsPage({ api, lock, staff }: { api: DataApi; lock?: Lock
             {c.card_id ? ` · card ${c.card_id}` : ""}
           </div>
           {c.memo && <div className="sm">{c.memo}</div>}
+          {c.status === "lost" && <BlockLost api={api} lock={lock} card={c} offline={offline} onChanged={load} />}
           {c.status !== "active" && c.status_changed_at && <div className="sm mute">{c.status === "lost" ? "Marked lost" : "Returned"} on {new Date(c.status_changed_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}{c.status_note ? `: ${c.status_note}` : ""}</div>}
         </div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
@@ -127,13 +128,13 @@ export function StaffCardsPage({ api, lock, staff }: { api: DataApi; lock?: Lock
           <button className="btn" disabled={offline} onClick={() => { setEdit({ id: null, draft: blank() }); act.setError(""); }}>Add a card</button>
         </div>
       </div>
-      <div className="banner">Master, floor and building cards can be made here with Make card. This page cannot block a card at the doors. Only the owner and managers can see this page.</div>
+      <div className="banner">Master, floor and building cards can be made here with Make card. A lost card is blocked by a lost-card card shown at each door; see the lost card below. Only the owner and managers can see this page.</div>
       {act.error && !edit && !making && <div className="banner bad" role="alert">{act.error}</div>}
       {offline && <div className="banner">The register needs the internet. It will work again once the connection is back.</div>}
       {loadError && <div className="banner" role="alert">{loadError} <button className="btn sm sec" onClick={load}>Try again</button></div>}
       {lostMasters.length > 0 && (
         <div className="banner bad" role="alert">
-          <b>{lostMasters.length === 1 ? "A master card is lost." : `${lostMasters.length} master cards are lost.`}</b> Until it is blocked, whoever finds it can open every door it was made for. OFORT's newest software can make a new master card with "Override all of the previous Master Cards" ticked. That stops every older master card, so re-make the other master cards too. A door only learns this when the new card is used at it, so use it at every door. Until then this card may still work: {lostMasters.map((c) => c.holder).join(", ")}.
+          <b>{lostMasters.length === 1 ? "A master card is lost." : `${lostMasters.length} master cards are lost.`}</b> Until a door has been shown the lost-card card, whoever finds it can open that door. Make the lost-card card below, then carry it to every door and tick each door off: {lostMasters.map((c) => c.holder).join(", ")}.
         </div>
       )}
 
@@ -220,5 +221,49 @@ export function StaffCardsPage({ api, lock, staff }: { api: DataApi; lock?: Lock
         </Modal>
       )}
     </>
+  );
+}
+
+/** Makes a lost-card card for a lost staff card and keeps a checklist of the doors where it has been shown. */
+function BlockLost({ api, lock, card, offline, onChanged }: { api: DataApi; lock?: LockProvider; card: StaffCard; offline: boolean; onChanged: () => void }) {
+  const { busy, error, run } = useAction();
+  const toast = useToast();
+  const [rooms, setRooms] = useState<BoardRoom[]>([]);
+  const [open, setOpen] = useState(false);
+  const [extra, setExtra] = useState("");
+  const doors = card.blocked_doors ?? [];
+  useEffect(() => { if (open) api.listRoomBoard().then(setRooms).catch(() => {}); }, [api, open]);
+  const make = () => run(async () => {
+    if (!lock || !card.card_id) return;
+    await lock.writeLostCard({ reference: `lostcard-${card.id}-${Date.now()}`, dai: 0, validFrom: new Date().toISOString(), lostCardIds: [card.card_id] });
+    await api.markBlockCardMade(card.id);
+    toast("Lost-card card made");
+    onChanged();
+  });
+  const toggle = (d: string) => run(async () => { await api.setBlockedDoors(card.id, doors.includes(d) ? doors.filter((x) => x !== d) : [...doors, d]); onChanged(); });
+  const addExtra = () => run(async () => { const d = extra.trim(); if (!d) return; await api.setBlockedDoors(card.id, [...doors, d]); setExtra(""); onChanged(); });
+  const extras = doors.filter((d) => !rooms.some((r) => "Room " + r.number === d));
+  return (
+    <div style={{ marginTop: 8, padding: 10, border: "1px solid var(--line)", borderRadius: 8 }}>
+      <b className="sm">Block this lost card at the doors</b>
+      {!card.card_id ? <p className="sm mute" style={{ margin: "4px 0 0" }}>Add this card's ID first (Edit). The encoder shows it as "Card ID" when the card is read.</p> : <>
+        <p className="sm" style={{ margin: "4px 0" }}>
+          {card.block_card_made_at ? `Lost-card card made ${new Date(card.block_card_made_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}. ` : "Not made yet. "}
+          A door forgets this card only when the lost-card card is shown at it. Not confirmed blocked at {doors.length ? "any door not ticked below" : "any door yet"}.
+        </p>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <button className="btn sm" disabled={offline || busy || !lock} title={lock ? "Put a blank card on the encoder first" : "The key-card helper is not connected"} onClick={make}>{card.block_card_made_at ? "Make another lost-card card" : "Make lost-card card"}</button>
+          <button className="btn sm sec" onClick={() => setOpen(!open)}>{open ? "Hide doors" : `Doors shown (${doors.length})`}</button>
+        </div>
+        {open && <div style={{ marginTop: 8 }}>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {rooms.map((r) => { const d = "Room " + r.number; return <label key={r.room_id} className="sm" style={{ display: "flex", gap: 4, alignItems: "center" }}><input type="checkbox" checked={doors.includes(d)} disabled={busy || offline} onChange={() => toggle(d)} />{r.number}</label>; })}
+          </div>
+          {extras.length > 0 && <div className="sm" style={{ marginTop: 6 }}>Other doors: {extras.map((d) => <span key={d}>{d} <button className="srchx" aria-label={"Remove " + d} onClick={() => toggle(d)}>×</button> </span>)}</div>}
+          <div style={{ display: "flex", gap: 6, marginTop: 6 }}><input aria-label="Another door" placeholder="Another door, like Store room" value={extra} onChange={(e) => setExtra(e.target.value)} /><button className="btn sm sec" disabled={busy || !extra.trim()} onClick={addExtra}>Add</button></div>
+        </div>}
+      </>}
+      <div className="err" role="alert">{error}</div>
+    </div>
   );
 }

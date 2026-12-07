@@ -1495,7 +1495,7 @@ export class MemoryDataApi implements DataApi {
       id: this.id("sc"), holder: (input.holder ?? "").trim(), card_type: input.card_type, label: input.label?.trim() || null,
       card_id: input.card_id?.trim() || null, floor: input.floor ?? null, valid_until: input.valid_until || null,
       hours_from: input.hours_from || null, hours_to: input.hours_to || null, public_doors: !!input.public_doors, deadbolt: !!input.deadbolt,
-      memo: input.memo?.trim() || null, status: "active", status_note: null, status_changed_at: new Date().toISOString(), created_at: new Date().toISOString(),
+      memo: input.memo?.trim() || null, status: "active", status_note: null, status_changed_at: new Date().toISOString(), block_card_made_at: null, blocked_doors: [], created_at: new Date().toISOString(),
     };
     this.checkCard(card);
     this.staffCards.push(card);
@@ -1523,6 +1523,20 @@ export class MemoryDataApi implements DataApi {
     if (status !== c.status) c.status_changed_at = new Date().toISOString();
     c.status = status;
     c.status_note = note?.trim() || null;
+  }
+
+  async markBlockCardMade(id: string): Promise<void> {
+    this.needHotel();
+    const c = this.staffCards.find((x) => x.id === id);
+    if (!c) throw new DataError("NOT_FOUND", "card not found");
+    c.block_card_made_at = new Date().toISOString();
+  }
+
+  async setBlockedDoors(id: string, doors: string[]): Promise<void> {
+    this.needHotel();
+    const c = this.staffCards.find((x) => x.id === id);
+    if (!c) throw new DataError("NOT_FOUND", "card not found");
+    c.blocked_doors = [...new Set(doors)];
   }
 
   async getGuestId(guestId: string): Promise<GuestIdInfo> {

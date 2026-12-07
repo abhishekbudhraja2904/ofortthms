@@ -551,6 +551,8 @@ export class OfflineApi implements DataApi, OfflineControl {
   addStaffCard(input: NewStaffCard): Promise<string> { return this.needsInternet("addStaffCard", "Adding a staff card", [input]); }
   updateStaffCard(id: string, patch: Partial<NewStaffCard>): Promise<void> { return this.needsInternet("updateStaffCard", "Changing a staff card", [id, patch]); }
   setStaffCardStatus(id: string, status: StaffCardStatus, note?: string): Promise<void> { return this.needsInternet("setStaffCardStatus", "Changing a staff card's status", [id, status, note]); }
+  markBlockCardMade(id: string): Promise<void> { return this.needsInternet("markBlockCardMade", "Recording a lost-card card", [id]); }
+  setBlockedDoors(id: string, doors: string[]): Promise<void> { return this.needsInternet("setBlockedDoors", "Recording the doors", [id, doors]); }
   getGuestId(guestId: string): Promise<GuestIdInfo> { return this.needsInternet("getGuestId", "Guest ID details", [guestId]); }
   saveGuestId(guestId: string, input: GuestIdInput): Promise<void> { return this.needsInternet("saveGuestId", "Saving a guest's ID", [guestId, input]); }
   listGuestIdStatus(): Promise<GuestIdStatusRow[]> { return this.needsInternet("listGuestIdStatus", "Guest IDs", []); }

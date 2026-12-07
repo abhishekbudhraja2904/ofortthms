@@ -11,7 +11,7 @@ helper is paired with a hotel. The helper listens on localhost only.
 |---|---|
 | `GET /v1/status` | Helper version, encoder connected, lock software reachable |
 | `POST /v1/cards/issue` | Write a guest card, read it back, return it. Idempotent on `reference`. Needs `room`, `lockNo` (8 digits), `dai` (0-255); optional `cardSlot` (0-15, the helper picks one if left out), `deadbolt`, `publicDoors`. The reply has `encoderCardId` and `verified: true` |
-| `POST /v1/cards/lost` | Write a lost-card card: `{ reference, dai, validFrom, lostCardIds[] }`. Idempotent on `reference`. Reply carries `lockEnforcement: "unconfirmed"` |
+| `POST /v1/cards/lost` | Write a lost-card card: `{ reference, dai, validFrom, lostCardIds[] }` (exactly ONE id per card: the DLL names one card). Works for guest keys and master cards. Needs a blank card. Idempotent on `reference`. Reply carries `lockEnforcement: "unconfirmed"` |
 | `POST /v1/cards/cancel` | Mark a card cancelled |
 | `POST /v1/cards/replace` | Issue a new card and cancel the old one in one step |
 | `GET /v1/cards?since=<iso>` | Cards the helper has issued; used to sync the card log to the cloud |
@@ -30,7 +30,7 @@ The client adds `HELPER_UNREACHABLE` when nothing answers.
   The same caution applies to early check-out.
 - The real helper is helper/KeyCardHelper.cs (C# 5, 32-bit, built with the compiler that ships with Windows, see helper/build.bat). It calls the lock maker's proRFL.DLL directly, which is the route eZee uses. Proven on a real lock with helper/KeyCardTest.exe on 1 Dec 2026.
 - v0.1.0 does: status, issue (guest cards only), cancel (record only, `lockEnforcement: "unconfirmed"`), replace (issue + cancel record), list. It refuses to write over a card that is not blank or a guest card. It reads every card back and returns `verified: true` only when lock number and expiry match (the card keeps the year modulo 16, so the year is compared modulo 16).
-- v0.1.0 does NOT do: `POST /v1/cards/lost` (answers 501; LimitCard is undocumented and untested), staff, master or floor cards.
+- `POST /v1/cards/lost` (7 Dec 2026): written but NOT yet tested through the helper. OFORT's own software did it for a master card at a door (Lost Card button, ID typed in "Card No."). Test with the test tool, menu 11, before trusting it.
 - Setup: `SetupHelper.bat` learns the hotel number from a door-opening card and creates the pairing code (kept in helper-config.txt next to the program, never in the repo). The HMS pairs with the code on the Check-in and keys page; it is stored in that browser only.
 - The helper listens on 127.0.0.1 only and answers CORS preflights (including Private Network Access). Chrome may ask the user to allow the site to reach devices on the local network; they must allow it.
 - Never reverse-engineer card formats; use only the lock maker's DLL.

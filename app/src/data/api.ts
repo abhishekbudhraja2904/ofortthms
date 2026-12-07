@@ -159,6 +159,10 @@ export interface DataApi {
   updateStaffCard(id: string, patch: Partial<NewStaffCard>): Promise<void>;
   /** Active, returned or lost. The change is stamped and audit-logged. */
   setStaffCardStatus(id: string, status: StaffCardStatus, note?: string): Promise<void>;
+  /** A lost-card card was made for this staff card (SQL 0031). */
+  markBlockCardMade(id: string): Promise<void>;
+  /** The doors where the lost-card card has been shown, so the lost card is refused there. */
+  setBlockedDoors(id: string, doors: string[]): Promise<void>;
 
   // ───── Stage 1.9: ID record for every guest ─────
   getGuestId(guestId: string): Promise<GuestIdInfo>;

@@ -392,6 +392,10 @@ export interface StaffCard {
   status: StaffCardStatus;
   status_note: string | null;
   status_changed_at: string | null;
+  /** When a lost-card card that makes the locks forget this card was made. */
+  block_card_made_at: string | null;
+  /** Room numbers or door names where the lost-card card has been shown. */
+  blocked_doors: string[];
   created_at: string;
 }
 
