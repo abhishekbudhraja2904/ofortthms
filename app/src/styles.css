@@ -522,7 +522,7 @@ html[data-theme=dark]{--amberText:#F5C86A}
 .rline.new{background:#FFF6DD;border-radius:6px;color:#5A4300}
 .rline.menu{grid-template-columns:1fr auto auto}
 .rqty{display:inline-flex;align-items:center;gap:8px}
-.rqty button{width:28px;height:28px;border-radius:999px;border:1px solid var(--line);background:#fff;cursor:pointer;font:inherit}
+.rqty button{width:28px;height:28px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer;font:inherit;line-height:1}
 .rsum{border-top:1px solid var(--line);padding-top:8px}
 .rsum div{display:flex;justify-content:space-between;padding:2px 0;font-size:14px}
 .rsum .big{font-size:18px;font-weight:700;margin-top:4px}
