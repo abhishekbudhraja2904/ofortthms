@@ -134,7 +134,7 @@ function Orders({ api }: { api: DataApi }) {
             <>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
                 <h3 style={{ margin: 0 }}>{bill.label}</h3>
-                <span className="chip" style={{ background: "var(--soft, #EEF3FA)" }}>{TYPE_LABEL[bill.order_type]} · {time(bill.created_at)}</span>
+                <span className="chip" style={{ background: "rgba(127,127,127,.18)", color: "inherit" }}>{TYPE_LABEL[bill.order_type]} · {time(bill.created_at)}</span>
               </div>
               <div className="rlines">
                 {bill.charges.filter((c) => !c.voided).map((c) => (
@@ -172,7 +172,7 @@ function Orders({ api }: { api: DataApi }) {
         </section>
       </div>
 
-      {newOpen && <NewBill api={api} onClose={() => setNewOpen(false)} onMade={async (id) => { setNewOpen(false); await load(); setCur(id); }} />}
+      {newOpen && <NewBill api={api} onClose={() => setNewOpen(false)} onMade={async (id) => { setNewOpen(false); await load(); setCur(id); setError(""); }} />}
       {payOpen && bill && <PayBill api={api} bill={bill} onClose={() => setPayOpen(false)} onDone={async (d) => { setPayOpen(false); if (d.invoice) setPrinted(d); else { await loadBill(cur); await load(); } }} />}
       {roomOpen && bill && <ToRoom api={api} bill={bill} onClose={() => setRoomOpen(false)} onDone={async (room) => { setRoomOpen(false); toast(`Added to room ${room}'s bill`); await afterSettle(); }} />}
       {printed?.invoice && (
