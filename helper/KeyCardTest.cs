@@ -29,7 +29,9 @@ static class Dll
     public static extern int MasterCard(byte fUSB, int coID, byte cardNo, byte dai, byte llock, byte pdoors, int x7, string a8, string a9, string a10, StringBuilder cardHex);
     // Lost card: the lock maker's VB6 sample declares it (docs/vendor-sample-Module1.bas.txt). LCardNo is the ID of the card to forget,
     // the same number typed in the "Card No." box of OFORT's Lost Card screen. Confirmed by OFORT's software at a door, 7 Dec 2026.
-    [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int LimitCard(byte fUSB, int coID, int cardNo, int dai, string bTime, string lCardNo, StringBuilder cardHex);
+    // The DLL wants the ID as RAW BYTES (8 hex characters = 4 bytes, ending in a zero byte). Passing the letters as text writes the wrong
+    // number on the card (seen 7 Dec 2026: OFORT's card held B0 1C 34 87, ours held the letters of the ID).
+    [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int LimitCard(byte fUSB, int coID, int cardNo, int dai, string bTime, byte[] lCardNo, StringBuilder cardHex);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int CardErase(byte fUSB, int coID, StringBuilder cardHex);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int GetCardTypeByCardDataStr(string cardHex, StringBuilder cardType);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int GetGuestLockNoByCardDataStr(int coID, string cardHex, StringBuilder lockNo);
@@ -332,7 +334,13 @@ static class Program
         Console.WriteLine("EXPERIMENT. Use a SPARE card and a TEST door. The lost card is only forgotten at doors where this card is shown.");
         Console.Write("ID of the card to forget (menu 3 shows the Card ID of a card; 8 characters): ");
         string lost = (Console.ReadLine() ?? "").Trim().ToUpperInvariant();
-        if (lost.Length < 4 || lost.Length > 16) { Console.WriteLine("That does not look like a card ID."); return; }
+        if (lost.Length != 8) { Console.WriteLine("The card ID is 8 letters and digits, like B01C3487."); return; }
+        byte[] lostBytes = new byte[5];
+        for (int i = 0; i < 4; i++)
+        {
+            try { lostBytes[i] = Convert.ToByte(lost.Substring(2 * i, 2), 16); }
+            catch (Exception) { Console.WriteLine("The card ID can only use 0 to 9 and A to F."); return; }
+        }
         int dai = AskNumber("Dai (0 to 255). For a master card, try 0", 0, 0, 255);
         int slot = AskNumber("Card slot (0 to 15)", 0, 0, 15);
         string begin = DateTime.Now.ToString("yyMMddHHmm");
@@ -342,7 +350,7 @@ static class Program
         Console.ReadLine();
         if (ReadRaw() == null) return;
         StringBuilder hex = new StringBuilder(256);
-        int st = Dll.LimitCard(USB, coID, slot, dai, begin, lost, hex);
+        int st = Dll.LimitCard(USB, coID, slot, dai, begin, lostBytes, hex);
         Dll.Buzzer(USB, 20);
         if (st != 0) { Console.WriteLine("The encoder refused. Code " + st + ". Nothing was confirmed; try a different card."); return; }
         Thread.Sleep(1000);

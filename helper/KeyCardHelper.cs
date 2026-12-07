@@ -39,7 +39,9 @@ static class Dll
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int CheckOutCard(byte fUSB, int coID, byte cardNo, byte dai, string a5, StringBuilder cardHex);
     // Lost card: the lock maker's VB6 sample declares it (docs/vendor-sample-Module1.bas.txt). LCardNo is the ID of the card to forget,
     // the same number typed in the "Card No." box of OFORT's Lost Card screen. Confirmed by OFORT's software at a door, 7 Dec 2026.
-    [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int LimitCard(byte fUSB, int coID, int cardNo, int dai, string bTime, string lCardNo, StringBuilder cardHex);
+    // The DLL wants the ID as RAW BYTES (8 hex characters = 4 bytes, ending in a zero byte). Passing the letters as text writes the wrong
+    // number on the card (seen 7 Dec 2026: OFORT's card held B0 1C 34 87, ours held the letters of the ID).
+    [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int LimitCard(byte fUSB, int coID, int cardNo, int dai, string bTime, byte[] lCardNo, StringBuilder cardHex);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int CardErase(byte fUSB, int coID, StringBuilder cardHex);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int GetCardTypeByCardDataStr(string cardHex, StringBuilder cardType);
     [DllImport(N, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)] public static extern int GetGuestLockNoByCardDataStr(int coID, string cardHex, StringBuilder lockNo);
@@ -774,6 +776,21 @@ static class Helper
 
     // A lost-card card: shown at a door, it makes that lock forget the card named on it (a guest key or a master card).
     // The DLL takes ONE card ID per card. The lock only learns it when the card is used at that door, so the answer is never "blocked".
+    // "B01C3487" -> the 4 bytes B0 1C 34 87 plus a closing zero byte. Null if it is not 8 hex characters.
+    static byte[] HexId(string id)
+    {
+        if (id == null || id.Length != 8) return null;
+        byte[] r = new byte[5];
+        for (int i = 0; i < 4; i++)
+        {
+            int hi = Uri.IsHexDigit(id[2 * i]) ? Convert.ToInt32(id.Substring(2 * i, 1), 16) : -1;
+            int lo = Uri.IsHexDigit(id[2 * i + 1]) ? Convert.ToInt32(id.Substring(2 * i + 1, 1), 16) : -1;
+            if (hi < 0 || lo < 0) return null;
+            r[i] = (byte)(hi * 16 + lo);
+        }
+        return r;
+    }
+
     static Dictionary<string, object> WriteLost(Dictionary<string, object> b)
     {
         string reference = Str(b, "reference");
@@ -787,7 +804,8 @@ static class Helper
         if (ids.Count == 0) throw new ApiError(400, "INVALID_REQUEST", "lostCardIds is required");
         if (ids.Count > 1) throw new ApiError(400, "INVALID_REQUEST", "A lost-card card names one card. Write one lost-card card for each lost card.");
         string lostId = ids[0];
-        if (lostId.Length < 4 || lostId.Length > 16) throw new ApiError(400, "INVALID_REQUEST", "The lost card's ID must be 4 to 16 characters");
+        byte[] lostBytes = HexId(lostId);
+        if (lostBytes == null) throw new ApiError(400, "INVALID_REQUEST", "The lost card's ID must be 8 letters and digits from 0 to 9 and A to F, like B01C3487");
         int dai = 0; object dv;
         if (b.TryGetValue("dai", out dv) && dv != null) { try { dai = Convert.ToInt32(dv, CultureInfo.InvariantCulture); } catch (Exception) { throw new ApiError(400, "INVALID_REQUEST", "dai must be a whole number from 0 to 255"); } }
         if (dai < 0 || dai > 255) throw new ApiError(400, "INVALID_REQUEST", "dai must be a whole number from 0 to 255");
@@ -809,7 +827,7 @@ static class Helper
         int slot = slotIn.HasValue ? slotIn.Value : (nextSlot++ % 16);
         string begin = Ist(DateTimeOffset.Now.ToString("o", CultureInfo.InvariantCulture));
         StringBuilder hex = new StringBuilder(256);
-        int st = Dll.LimitCard(USB, coID, slot, dai, begin, lostId, hex);
+        int st = Dll.LimitCard(USB, coID, slot, dai, begin, lostBytes, hex);
         recentWrites.Add(DateTime.Now);
         Dll.Buzzer(USB, 20);
         if (st != 0) throw new ApiError(502, "LOCK_SOFTWARE_ERROR", "The encoder refused (code " + st + "). Nothing was recorded; try a different card.");
