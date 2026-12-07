@@ -45,7 +45,7 @@ Not tested against live Supabase: close_day / reopen_day / export views over the
 - Our edge: door key card integration (eZee has none) and offline mode. Test with OFORT's hotels whether they pay extra for it.
 - Price by room count, like eZee.
 - Build order: (1) Form C / police form for foreign guests, (2) public booking page with payment gateway, (3) channel manager via a partner API, not built from scratch, (4) credit notes, housekeeping assignment, opening float, (5) POS and accounting only if hotels ask. The Windows key-card helper still waits on the lock maker's answers.
-- Decided 1 Dec: HMS should hold a register of staff, master, housekeeping and other cards (who holds which). Making those cards from the HMS waits for OFORT's instructions for the housekeeping and common-area commands (see docs/lock-sdk-notes.md). A lost master card cannot be deactivated: show it as a serious warning and say a new master card is the only remedy.
+- Decided 1 Dec: HMS should hold a register of staff, master, housekeeping and other cards (who holds which). Making those cards from the HMS waits for OFORT's instructions for the housekeeping and common-area commands (see docs/lock-sdk-notes.md). A lost master card used to be unblockable; from 7 Dec OFORT's newest software has "Override all of the previous Master Cards" (see docs/lock-sdk-notes.md). Until the DLL support is confirmed, keep the serious warning.
 - Decided 1 Dec: collect an ID record for every guest, Indian too (ID type and number), not only foreign guests.
 
 ## Bulk lock numbers (Rooms and floors)

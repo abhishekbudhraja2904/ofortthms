@@ -133,7 +133,7 @@ export function StaffCardsPage({ api, lock, staff }: { api: DataApi; lock?: Lock
       {loadError && <div className="banner" role="alert">{loadError} <button className="btn sm sec" onClick={load}>Try again</button></div>}
       {lostMasters.length > 0 && (
         <div className="banner bad" role="alert">
-          <b>{lostMasters.length === 1 ? "A master card is lost." : `${lostMasters.length} master cards are lost.`}</b> OFORT has confirmed that a lost master card cannot be blocked, and that making a new master card does not stop the old one. Whoever finds it can still open every door it was made for. Treat this as a security risk and talk to OFORT about what can be done: {lostMasters.map((c) => c.holder).join(", ")}.
+          <b>{lostMasters.length === 1 ? "A master card is lost." : `${lostMasters.length} master cards are lost.`}</b> Until it is blocked, whoever finds it can open every door it was made for. OFORT's newest software can make a new master card with "Override all of the previous Master Cards" ticked. That stops every older master card, so re-make the other master cards too. A door only learns this when the new card is used at it, so use it at every door. Until then this card may still work: {lostMasters.map((c) => c.holder).join(", ")}.
         </div>
       )}
 

@@ -205,3 +205,9 @@ Questions for OFORT: how is the 8-digit lock number on a guest card matched at t
 - System card not authorized (10 beeps): open the door with the mechanical key, pull the key out when the lock beeps 3 times, swipe the system card again; 2 beeps = success.
 - Still unknown: the DLL calls for floor, building, master, emergency, area, check-out, system and room-number cards.
 - Confirmed by the owner's side (2 Dec 2026): a housekeeping card is a Floor card (building + floor, with allowed hours). The HMS now asks for a floor on housekeeping cards.
+
+## Lost master card: new OFORT software (7 Dec 2026, from the user)
+- OFORT say the newest version of their lock software can block a lost master card. Screenshot of Card Key for Staffs > Master Card: a tick box "Override all of the previous Master Cards", next to "Unlock the Deadbolt", above Issue Card. This SUPERSEDES the 1 Dec answers above that said an old master card can never be blocked.
+- Confirmed by the user: (1) like a guest replacement, a door only learns about the override when the new master card is used at that door; until then the lost card may still open it. (2) The override cancels ALL earlier master cards, so every other master card must be re-made.
+- Still unknown: whether the DLL used by the HMS helper can set this tick box (otherwise it is done in OFORT's software and the HMS only records it); which software version has it; whether old locks need updating. Test on a door where nothing important depends on it.
+- HMS must keep showing the lost master card as "not confirmed blocked" until the new card has been used at the doors.
