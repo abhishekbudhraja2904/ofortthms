@@ -191,7 +191,7 @@ export function StaffCardsPage({ api, lock, staff }: { api: DataApi; lock?: Lock
 
       {making && (
         <Modal title={`Make ${making.holder}'s ${typeLabel(making.card_type).toLowerCase()}`} onClose={() => setMaking(null)}>
-          {making.card_type === "master" && <p className="sm"><b>A master card opens every door.</b> A lost master card cannot be blocked. Make only as many as you need and keep them safe.</p>}
+          {making.card_type === "master" && <p className="sm"><b>A master card opens every door.</b> If one is lost, it can be blocked, but only at doors where a lost-card card is shown. Make only as many as you need and keep them safe.</p>}
           {making.card_type !== "master" && (
             <div className="field"><label className="f" htmlFor="sc-bld">Building number (0 to 15)</label><input id="sc-bld" inputMode="numeric" value={building} onChange={(e) => setBuilding(e.target.value)} placeholder="1" /></div>
           )}
@@ -210,7 +210,7 @@ export function StaffCardsPage({ api, lock, staff }: { api: DataApi; lock?: Lock
       {lostFor && (
         <Modal title={`Mark ${lostFor.holder}'s card as lost`} onClose={() => setLostFor(null)}>
           {lostFor.card_type === "master"
-            ? <p className="sm"><b>This cannot be undone at the doors.</b> A lost master card cannot be blocked, and a new master card does not stop it. This only records that it is lost.</p>
+            ? <p className="sm"><b>This cannot be undone at the doors.</b> This records that it is lost. To block it at the doors, make a lost-card card afterwards and show it at each door.</p>
             : <p className="sm">This only records that the card is lost. It does not block anything at the doors.</p>}
           <div className="field"><label className="f" htmlFor="sc-lost">What happened (optional)</label><input id="sc-lost" value={lostNote} onChange={(e) => setLostNote(e.target.value)} /></div>
           {act.error && <div className="err" role="alert">{act.error}</div>}
