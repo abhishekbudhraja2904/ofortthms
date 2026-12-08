@@ -1,1 +1,1 @@
-{"name":"ofortthms","compatibility_date":"2026-11-01","assets":{"directory":"./dist/prod"}}
+{"name":"ofortthms","main":"./worker/index.ts","compatibility_date":"2026-11-01","assets":{"directory":"./dist/prod","binding":"ASSETS","run_worker_first":["/api/*"]},"vars":{"CHANNEX_BASE_URL":"https://staging.channex.io/api/v1","SUPABASE_URL":"https://houhqfzjlmtjssiapxhh.supabase.co"}}

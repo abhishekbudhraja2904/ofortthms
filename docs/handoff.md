@@ -54,3 +54,7 @@ Paste `room lock-number` lines; every line is checked (unknown room, not 8 digit
 ## 8 Dec 2026: events and rooms, cancelled events
 - Event sheet: "Book rooms for this event" (new group, prefilled) or "Link a group already booked" (room block; one group per event). SQL 0030 `link_event_group`, `listGroups()` in the data layer.
 - Cancelled event with money held: Banquet > "Money held on cancelled events" list; the event sheet has "Give back or keep". Give back = a refund on the bill (record_payment kind refund, owner approval rule); keep = SQL 0032 `keep_banquet_money` (banquet_events.kept_amount, owner approval rule). Held = paid minus kept. A kept amount has no tax or revenue treatment yet (accountant question).
+
+
+## 8 Dec 2026: Channex (online booking sites)
+Chosen as the channel manager route. Plan, design and status in docs/channex.md. Secret `CHANNEX_API_KEY` is set in Cloudflare (staging key). Connection-test button built on the Platform page; the rest is not built yet.

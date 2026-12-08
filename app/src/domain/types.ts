@@ -535,3 +535,6 @@ export interface AdvanceInfo { held: number; rows: AdvanceRow[] }
 
 /** A group booking that could be linked to a banquet event (a room block). */
 export interface GroupBrief { id: string; name: string; rooms: number; check_in: string; check_out: string; billing: GroupBilling }
+
+/** What the "Test Channex connection" button gets back. Never contains the key. */
+export interface ChannexTestResult { ok: boolean; message: string; properties?: string[] }

@@ -2,7 +2,7 @@
 // Only a login listed as a platform admin gets any data here; everyone else is refused by the database.
 import React, { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
-import { FEATURES, type Feature, type PlatformHotel, type SubPaymentSummary, type SubscriptionState } from "../domain/types.ts";
+import { FEATURES, type ChannexTestResult, type Feature, type PlatformHotel, type SubPaymentSummary, type SubscriptionState } from "../domain/types.ts";
 import { todayIn } from "../domain/availability.ts";
 import { PasswordInput, useAction, useToast, fmtDay } from "./kit.tsx";
 import { money } from "./Billing.tsx";
@@ -50,6 +50,9 @@ export function PlatformPage({ api }: { api: DataApi }) {
   const [pw, setPw] = useState("");
   const [q, setQ] = useState("");
   const addAct = useAction();
+  const chx = useAction();
+  const [chxRes, setChxRes] = useState<ChannexTestResult | null>(null);
+  const testChannex = () => chx.run(async () => { setChxRes(null); setChxRes(await api.channexTest()); });
   const [nw, setNw] = useState({ name: "", email: "", password: "", phone: "" });
   const [invite, setInvite] = useState<{ name: string; email: string; password: string; phone: string } | null>(null);
   const [adding, setAdding] = useState(false);
@@ -168,6 +171,12 @@ export function PlatformPage({ api }: { api: DataApi }) {
         {dueToday.length > 0 && (<><div className="sm" style={{ marginTop: 10, fontWeight: 700, color: "var(--amberText)" }}>Due today ({dueToday.length})</div>{dueToday.map((h) => alertRow(h, "due today"))}</>)}
         {late.length > 0 && (<><div className="sm" style={{ marginTop: 10, fontWeight: 700, color: "var(--red)" }}>Overdue ({late.length})</div>{late.map((h) => alertRow(h, `${-(h.days_left as number)} ${-(h.days_left as number) === 1 ? "day" : "days"} late${h.state === "read_only" ? ", on hold" : ""}`))}</>)}
         {lastMonth.length > 0 && (<><div className="sm" style={{ marginTop: 10, fontWeight: 700 }}>In the last month of their plan ({lastMonth.length})</div>{lastMonth.map((h) => alertRow(h, `${h.days_left} ${h.days_left === 1 ? "day" : "days"} left, ends ${fmtDay(h.valid_until as string)}`))}</>)}
+      </div>
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div className="arr"><div><b>Channex connection</b><div className="sm mute">Checks that the HMS can reach our Channex account (online booking sites). It only reads; it changes nothing at Channex or at any hotel.</div></div><button className="btn" disabled={chx.busy} onClick={testChannex}>{chx.busy ? "Testing…" : "Test Channex connection"}</button></div>
+        {chx.error && <div className="sm" style={{ marginTop: 8, color: "var(--bad, #b3261e)" }}>{chx.error}</div>}
+        {chxRes && <div className="sm" style={{ marginTop: 8, fontWeight: 600, color: chxRes.ok ? "var(--ok, #1b7a3a)" : "var(--bad, #b3261e)" }}>{chxRes.message}</div>}
+        {chxRes?.ok && chxRes.properties && chxRes.properties.length > 0 && <div className="sm mute" style={{ marginTop: 4 }}>{chxRes.properties.join(", ")}</div>}
       </div>
       <div className="card" style={{ marginBottom: 16 }}>
         {!adding && <div className="arr"><div><b>New hotel</b><div className="sm mute">Create the owner's login. They sign in, choose their own password, and set up their hotel. It appears in the list below once they finish.</div></div><button className="btn" onClick={() => setAdding(true)}>Add hotel</button></div>}
