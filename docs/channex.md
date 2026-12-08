@@ -14,12 +14,19 @@ Why Channex: white-label channel manager API for PMS makers. Flat 130 USD/month 
 - `POST /api/channex/sync-hotel`: creates the property, one Channex room type per HMS room type (2 adults, no children), one rate plan each at price 0 ("<type> Standard"). Idempotent: only fills gaps. Button "Connect to Channex" in Platform > hotel > Details. Prices and availability are NOT sent yet (step 2). Live URL is secure.channex.io/api/v1 (staging is staging.channex.io).
 - `POST /api/channex/test`: read-only, lists properties on our Channex account. Button "Test Channex connection" on the Platform page. Tests: app/test/channex.test.ts.
 
+- Step 2 (migration 0034, tests stage1_33.sql, app/test/ari.test.ts and channex.test.ts): free rooms and prices go to Channex.
+  - DB: `channex_sync` (one row per linked hotel: dirty_seq / synced_seq, last snapshot, last error), triggers on reservations, rooms, room_types and hotels.pricing mark a hotel dirty; `channex_availability(hotel, from, days)` = rooms in service minus active bookings of that type per night (check-out day is free). Job functions `channex_job_claim` / `channex_job_done` are callable only by the anon role and only with the job token (hash in `channex_settings`; make it with `select channex_new_job_token();` in the SQL editor, never committed). `channex_sync_status()` is for the platform owner.
+  - Worker: cron every 2 minutes (wrangler `triggers.crons`) runs `runJob`: claims up to 4 due hotels (dirty, or no full send for 23 h; after an error it waits 10 min), works out free rooms and prices with the hotel's own rules (app/src/domain/pricing.ts `nightRate`), sends ONLY changed nights (diff against the stored snapshot; consecutive equal values joined into ranges; prices as "3000.00" strings, 0 never sent; 500 values per request), reports back. Channex answers 200 with `meta.warnings` for rejected values; that counts as an error. 429 stops the run. `POST /api/channex/run-now` (platform owner) runs it now; "Send to Channex now" button and per-hotel status on the Platform page.
+  - Window: today to today+364 in the hotel's time zone; snapshot is aligned by date so the window moving forward only sends the new last night.
+  - Cloudflare secrets needed at runtime: CHANNEX_API_KEY, CHANNEX_JOB_TOKEN, SUPABASE_ANON_KEY (the public key). Runtime vars are in wrangler.jsonc.
+  - Known gap: the room type's `count_of_rooms` at Channex is set when the hotel is connected; if rooms are added later in the HMS, availability above the old count is rejected as a warning (shows as an error on the Platform page). Updating count_of_rooms is a follow-up.
+
 ## Test account (staging.channex.io)
 Property "Moonshine Alaska" with a placeholder room type "hotel" (22 rooms, 50 adults) and rate plan "standard" (2500 INR). Placeholders only; the HMS will create the real ones.
 
 ## Next
 1. DONE (see Built). Open: room type capacity (the HMS has none; every room type is sent as 2 adults) and rate plan occupancy.
-2. Push availability and rates (every booking, cancel, block, check-out triggers an update; nightly full update; retry and alert on failure).
+2. DONE (see Built, step 2).
 3. Poll and acknowledge bookings; reservation gets source, OTA booking number, prepaid or pay-at-hotel. Changes and cancellations update the existing reservation.
 4. OTA money: what each OTA owes the hotel, commission per booking.
 5. Channex certification, then a real hotel. Ask Channex support the certification tests and whether MakeMyTrip/Goibibo work for Indian hotels.

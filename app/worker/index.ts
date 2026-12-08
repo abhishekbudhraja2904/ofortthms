@@ -2,6 +2,8 @@
 // It exists so the Channex key never reaches the browser: the key is a Cloudflare secret (CHANNEX_API_KEY),
 // the browser asks this Worker, and the Worker asks Channex. Everything that is not /api/... goes to the app files as before.
 
+import { changes, chunk, desired, type JobHotel } from "./ari.ts";
+
 export interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
   /** Secret. Set in Cloudflare, never in the app or the repo. */
@@ -10,6 +12,10 @@ export interface Env {
   CHANNEX_BASE_URL?: string;
   /** Our own Supabase project; used to check who is asking. */
   SUPABASE_URL?: string;
+  /** Secret. The public Supabase key, so the scheduled job can call the database. */
+  SUPABASE_ANON_KEY?: string;
+  /** Secret. Made once in the SQL editor with channex_new_job_token(); lets the scheduled job ask which hotels are due. */
+  CHANNEX_JOB_TOKEN?: string;
 }
 
 const json = (status: number, body: unknown): Response =>
@@ -138,6 +144,74 @@ async function syncHotel(request: Request, env: Env): Promise<Response> {
   return json(200, { ok: errors.length === 0, message, property_id: propertyId, room_types: out });
 }
 
+/** Calls one of the job functions in our database. Throws a short error if it fails. */
+async function jobRpc(env: Env, fn: string, args: Record<string, unknown>): Promise<any> {
+  const key = env.SUPABASE_ANON_KEY ?? "";
+  const r = await fetch((env.SUPABASE_URL ?? "").replace(/\/$/, "") + "/rest/v1/rpc/" + fn, {
+    method: "POST",
+    headers: { apikey: key, authorization: "Bearer " + key, "content-type": "application/json" },
+    body: JSON.stringify(args),
+  });
+  if (!r.ok) throw new Error(`database said ${r.status}`);
+  const text = await r.text();
+  return text ? JSON.parse(text) : null;
+}
+
+/** Sends one batch of values to Channex. Returns an error sentence, or null when Channex accepted everything. */
+async function sendValues(env: Env, path: "/availability" | "/restrictions", values: unknown[]): Promise<string | null> {
+  for (const part of chunk(values, 500)) {
+    const r = await channex(env, "POST", path, { values: part });
+    if (r.status === 429) return "Channex is busy (429); will try again";
+    if (!r.ok) return why(r);
+    // Channex answers 200 even when it rejects some values; the rejected ones are listed as warnings.
+    const warnings = r.json?.meta?.warnings;
+    if (Array.isArray(warnings) && warnings.length > 0) return `Channex rejected ${warnings.length} value${warnings.length === 1 ? "" : "s"}: ${JSON.stringify(warnings[0]).slice(0, 200)}`;
+  }
+  return null;
+}
+
+export interface JobResult { ok: boolean; message: string; hotels: number; failed: number }
+
+/**
+ * The scheduled job. Asks the database which linked hotels are due (something changed, or a full refresh is overdue),
+ * works out free rooms and prices, sends only what changed, and reports back so the hotel is not sent twice.
+ */
+export async function runJob(env: Env): Promise<JobResult> {
+  if (!env.CHANNEX_API_KEY || !env.CHANNEX_JOB_TOKEN || !env.SUPABASE_ANON_KEY || !env.SUPABASE_URL) {
+    const missing = [!env.CHANNEX_API_KEY && "CHANNEX_API_KEY", !env.CHANNEX_JOB_TOKEN && "CHANNEX_JOB_TOKEN", !env.SUPABASE_ANON_KEY && "SUPABASE_ANON_KEY"].filter(Boolean).join(", ");
+    return { ok: false, message: `Not set up yet. Missing in Cloudflare: ${missing || "SUPABASE_URL"}.`, hotels: 0, failed: 0 };
+  }
+  let due: JobHotel[];
+  try {
+    due = (await jobRpc(env, "channex_job_claim", { p_token: env.CHANNEX_JOB_TOKEN, p_limit: 4 })) ?? [];
+  } catch (e) {
+    return { ok: false, message: `Could not ask the database which hotels are due (${(e as Error).message}). Check CHANNEX_JOB_TOKEN and SUPABASE_ANON_KEY.`, hotels: 0, failed: 0 };
+  }
+  let failed = 0;
+  const notes: string[] = [];
+  let stop = false;
+  for (const h of due) {
+    let error: string | null = null;
+    let want = null as ReturnType<typeof desired> | null;
+    if (stop) error = "Channex is busy; will try again";
+    else {
+      want = desired(h);
+      const c = changes(h, want);
+      error = (await sendValues(env, "/availability", c.availability)) ?? (await sendValues(env, "/restrictions", c.restrictions));
+      if (error && error.includes("(429)")) stop = true;
+    }
+    try {
+      await jobRpc(env, "channex_job_done", { p_token: env.CHANNEX_JOB_TOKEN, p_hotel: h.hotel_id, p_seq: h.seq, p_full: h.full, p_snapshot: error ? null : want, p_error: error });
+    } catch (e) {
+      error = error ?? `could not save the result (${(e as Error).message})`;
+    }
+    if (error) { failed++; notes.push(`${h.name}: ${error}`); }
+  }
+  const sent = due.length - failed;
+  const message = due.length === 0 ? "Nothing to send: every connected hotel is up to date." : failed === 0 ? `Sent ${sent} hotel${sent === 1 ? "" : "s"}.` : `Sent ${sent}, failed ${failed}. ${notes.join("; ")}`;
+  return { ok: failed === 0, message, hotels: due.length, failed };
+}
+
 export async function handleApi(request: Request, env: Env): Promise<Response> {
   const path = new URL(request.url).pathname;
   if (path === "/api/channex/test") {
@@ -150,10 +224,19 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     if (!(await callerIsPlatformAdmin(request, env))) return json(403, { ok: false, message: "Only the platform owner can do this." });
     return syncHotel(request, env);
   }
+  if (path === "/api/channex/run-now") {
+    if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });
+    if (!(await callerIsPlatformAdmin(request, env))) return json(403, { ok: false, message: "Only the platform owner can do this." });
+    return json(200, await runJob(env));
+  }
   return json(404, { ok: false, message: "Not found." });
 }
 
 export default {
+  /** Runs on the schedule in wrangler.jsonc. */
+  async scheduled(_event: unknown, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<void> {
+    ctx.waitUntil(runJob(env).then((r) => { if (!r.ok) console.log("channex job:", r.message); }));
+  },
   async fetch(request: Request, env: Env): Promise<Response> {
     if (new URL(request.url).pathname.startsWith("/api/")) return handleApi(request, env);
     return env.ASSETS.fetch(request);

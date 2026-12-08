@@ -189,3 +189,118 @@ await t("connecting a hotel is for the platform owner only", async () => {
   assert.equal(r.status, 403);
   assert.equal(calls.length, 0);
 });
+
+// ---- the scheduled job ----
+import { runJob } from "../worker/index.ts";
+const jobEnv = (over: Partial<Env> = {}): Env => env({ CHANNEX_JOB_TOKEN: "job-token", SUPABASE_ANON_KEY: "anon-key", ...over });
+const dueHotel = (over: any = {}) => ({
+  hotel_id: "h1", name: "Moonshine", property_id: "P", seq: 7, full: true, from: "2026-12-08", days: 3, pricing: { rules: [], meals: [] }, snapshot: null,
+  room_types: [{ id: "t1", base_rate: 3000, channex_room_type_id: "R1", channex_rate_plan_id: "RP1", avail: [2, 2, 1] }], ...over,
+});
+/** Fake database (the two job functions) and fake Channex (availability and restrictions). */
+function fakeJob(opts: { due?: any[]; claimFails?: boolean; channex?: (path: string) => Response | null } = {}) {
+  const calls: { fn: string; args?: any; path?: string; body?: any; headers: Record<string, string> }[] = [];
+  globalThis.fetch = (async (input: any, init?: any) => {
+    const url = String(input?.url ?? input);
+    const headers: Record<string, string> = {};
+    new Headers(init?.headers ?? {}).forEach((v, k) => { headers[k] = v; });
+    const body = init?.body ? JSON.parse(init.body) : undefined;
+    if (url.includes("/rest/v1/rpc/")) {
+      const fn = url.split("/rpc/")[1];
+      calls.push({ fn, args: body, headers });
+      if (opts.claimFails && fn === "channex_job_claim") return new Response("{}", { status: 401 });
+      if (fn === "channex_job_claim") return new Response(JSON.stringify(opts.due ?? []), { status: 200 });
+      return new Response(null, { status: 204 });
+    }
+    const path = url.replace("https://staging.channex.io/api/v1", "");
+    calls.push({ fn: "channex", path, body, headers });
+    return opts.channex?.(path) ?? new Response(JSON.stringify({ data: [{ id: "task", type: "task" }], meta: { message: "Success", warnings: [] } }), { status: 200 });
+  }) as any;
+  return calls;
+}
+
+await t("the job sends free rooms then prices, and reports the snapshot back", async () => {
+  const calls = fakeJob({ due: [dueHotel()] });
+  const r = await runJob(jobEnv());
+  assert.equal(r.ok, true);
+  assert.match(r.message, /Sent 1 hotel/);
+  const cx = calls.filter((c) => c.fn === "channex");
+  assert.deepEqual(cx.map((c) => c.path), ["/availability", "/restrictions"]);
+  assert.deepEqual(cx[0].body.values, [
+    { property_id: "P", room_type_id: "R1", date_from: "2026-12-08", date_to: "2026-12-09", availability: 2 },
+    { property_id: "P", room_type_id: "R1", date_from: "2026-12-10", date_to: "2026-12-10", availability: 1 },
+  ]);
+  assert.deepEqual(cx[1].body.values, [{ property_id: "P", rate_plan_id: "RP1", date_from: "2026-12-08", date_to: "2026-12-10", rate: "3000.00" }]);
+  assert.equal(cx[0].headers["user-api-key"], KEY);
+  const done = calls.find((c) => c.fn === "channex_job_done")!;
+  assert.equal(done.args.p_token, "job-token");
+  assert.equal(done.args.p_seq, 7);
+  assert.equal(done.args.p_full, true);
+  assert.equal(done.args.p_error, null);
+  assert.deepEqual(done.args.p_snapshot.a.t1, [2, 2, 1]);
+  const claim = calls.find((c) => c.fn === "channex_job_claim")!;
+  assert.equal(claim.headers.apikey, "anon-key");
+});
+
+await t("when nothing is due nothing is sent", async () => {
+  const calls = fakeJob({ due: [] });
+  const r = await runJob(jobEnv());
+  assert.equal(r.ok, true);
+  assert.match(r.message, /Nothing to send/);
+  assert.ok(!calls.some((c) => c.fn === "channex"));
+});
+
+await t("only changed nights go out after the first send", async () => {
+  const first = dueHotel();
+  const snap = { from: "2026-12-08", a: { t1: [2, 2, 1] }, r: { t1: [3000, 3000, 3000] } };
+  const calls = fakeJob({ due: [dueHotel({ full: false, snapshot: snap, room_types: [{ ...first.room_types[0], avail: [2, 1, 1] }] })] });
+  await runJob(jobEnv());
+  const cx = calls.filter((c) => c.fn === "channex");
+  assert.deepEqual(cx.map((c) => c.path), ["/availability"]);
+  assert.deepEqual(cx[0].body.values, [{ property_id: "P", room_type_id: "R1", date_from: "2026-12-09", date_to: "2026-12-09", availability: 1 }]);
+});
+
+await t("values Channex rejects are reported as an error and the snapshot is not saved", async () => {
+  const calls = fakeJob({ due: [dueHotel()], channex: () => new Response(JSON.stringify({ data: [], meta: { message: "Success", warnings: [{ room_type_id: "R1", warning: { availability: ["exceeds count"] } }] } }), { status: 200 }) });
+  const r = await runJob(jobEnv());
+  assert.equal(r.ok, false);
+  assert.match(r.message, /rejected 1 value/);
+  const done = calls.find((c) => c.fn === "channex_job_done")!;
+  assert.match(done.args.p_error, /rejected 1 value/);
+  assert.equal(done.args.p_snapshot, null);
+});
+
+await t("Channex being busy (429) stops the run and the other hotels wait", async () => {
+  const calls = fakeJob({ due: [dueHotel(), dueHotel({ hotel_id: "h2", name: "Second" })], channex: () => new Response("{}", { status: 429 }) });
+  const r = await runJob(jobEnv());
+  assert.equal(r.failed, 2);
+  assert.equal(calls.filter((c) => c.fn === "channex").length, 1);
+  assert.equal(calls.filter((c) => c.fn === "channex_job_done").length, 2);
+});
+
+await t("a missing secret is explained and nothing is called", async () => {
+  const calls = fakeJob({ due: [dueHotel()] });
+  const r = await runJob(env({ CHANNEX_JOB_TOKEN: undefined }));
+  assert.equal(r.ok, false);
+  assert.match(r.message, /CHANNEX_JOB_TOKEN/);
+  assert.equal(calls.length, 0);
+});
+
+await t("a refused database call is reported without sending anything", async () => {
+  const calls = fakeJob({ claimFails: true });
+  const r = await runJob(jobEnv());
+  assert.equal(r.ok, false);
+  assert.match(r.message, /Check CHANNEX_JOB_TOKEN/);
+  assert.ok(!calls.some((c) => c.fn === "channex"));
+});
+
+await t("run-now is for the platform owner only; the scheduled job runs on its own", async () => {
+  fakeNet({ admin: false });
+  const denied = await worker.fetch(req("/api/channex/run-now"), jobEnv());
+  assert.equal(denied.status, 403);
+  const calls = fakeJob({ due: [] });
+  let waited: Promise<unknown> | null = null;
+  await (worker as any).scheduled({}, jobEnv(), { waitUntil: (p: Promise<unknown>) => { waited = p; } });
+  await waited;
+  assert.ok(calls.some((c) => c.fn === "channex_job_claim"));
+});

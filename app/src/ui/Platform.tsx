@@ -2,7 +2,7 @@
 // Only a login listed as a platform admin gets any data here; everyone else is refused by the database.
 import React, { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
-import { FEATURES, type ChannexTestResult, type Feature, type PlatformHotel, type SubPaymentSummary, type SubscriptionState } from "../domain/types.ts";
+import { FEATURES, type ChannexRunResult, type ChannexSyncRow, type ChannexTestResult, type Feature, type PlatformHotel, type SubPaymentSummary, type SubscriptionState } from "../domain/types.ts";
 import { todayIn } from "../domain/availability.ts";
 import { PasswordInput, useAction, useToast, fmtDay } from "./kit.tsx";
 import { money } from "./Billing.tsx";
@@ -52,6 +52,12 @@ export function PlatformPage({ api }: { api: DataApi }) {
   const addAct = useAction();
   const chx = useAction();
   const [chxRes, setChxRes] = useState<ChannexTestResult | null>(null);
+  const runAct = useAction();
+  const [runRes, setRunRes] = useState<ChannexRunResult | null>(null);
+  const [sync, setSync] = useState<ChannexSyncRow[] | null>(null);
+  const loadSync = useCallback(async () => { try { setSync(await api.channexSyncStatus()); } catch { /* the card still works without the list */ } }, [api]);
+  useEffect(() => { loadSync(); }, [loadSync]);
+  const runNow = () => runAct.run(async () => { setRunRes(null); setRunRes(await api.channexRunNow()); await loadSync(); });
   const connectAct = useAction();
   const [connectRes, setConnectRes] = useState<{ id: string; ok: boolean; message: string } | null>(null);
   const connectChannex = (hotelId: string) => connectAct.run(async () => { setConnectRes(null); const r = await api.channexConnectHotel(hotelId); setConnectRes({ id: hotelId, ...r }); });
@@ -180,6 +186,23 @@ export function PlatformPage({ api }: { api: DataApi }) {
         {chx.error && <div className="sm" style={{ marginTop: 8, color: "var(--bad, #b3261e)" }}>{chx.error}</div>}
         {chxRes && <div className="sm" style={{ marginTop: 8, fontWeight: 600, color: chxRes.ok ? "var(--ok, #1b7a3a)" : "var(--bad, #b3261e)" }}>{chxRes.message}</div>}
         {chxRes?.ok && chxRes.properties && chxRes.properties.length > 0 && <div className="sm mute" style={{ marginTop: 4 }}>{chxRes.properties.join(", ")}</div>}
+        <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--line)" }}>
+          <div className="arr"><div><b>Rooms and prices sent to Channex</b><div className="sm mute">Free rooms and prices go out by themselves every couple of minutes after a change, and everything is refreshed once a day. This button sends right now.</div></div><button className="btn sec" disabled={runAct.busy} onClick={runNow}>{runAct.busy ? "Sending…" : "Send to Channex now"}</button></div>
+          {runAct.error && <div className="sm" style={{ marginTop: 8, color: "var(--bad, #b3261e)" }}>{runAct.error}</div>}
+          {runRes && <div className="sm" style={{ marginTop: 8, fontWeight: 600, color: runRes.ok ? "var(--ok, #1b7a3a)" : "var(--bad, #b3261e)" }}>{runRes.message}</div>}
+          {sync && sync.length > 0 && (
+            <div style={{ marginTop: 8 }}>
+              {sync.map((s) => (
+                <div key={s.hotel_id} className="sm" style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "3px 0" }}>
+                  <span>{s.name}</span>
+                  <span className={s.last_error ? "" : "mute"} style={s.last_error ? { color: "var(--bad, #b3261e)" } : undefined}>
+                    {s.last_error ? `Problem: ${s.last_error}` : s.last_ok_at ? `Sent ${new Date(s.last_ok_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}${s.pending ? ", changes waiting" : ""}` : "Not sent yet"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
       <div className="card" style={{ marginBottom: 16 }}>
         {!adding && <div className="arr"><div><b>New hotel</b><div className="sm mute">Create the owner's login. They sign in, choose their own password, and set up their hotel. It appears in the list below once they finish.</div></div><button className="btn" onClick={() => setAdding(true)}>Add hotel</button></div>}

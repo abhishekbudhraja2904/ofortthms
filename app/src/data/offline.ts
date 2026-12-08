@@ -10,7 +10,7 @@
 //    example, another PC booked the same room) is put on a "needs attention" list and is never lost.
 //  * A bill printed offline is a PROVISIONAL bill. The real GST invoice is numbered by the server when
 //    the PC reconnects, so invoice numbers stay in sequence. The list of provisional-to-real numbers is kept.
-import type { ChannexConnectResult, ChannexTestResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
+import type { ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
 import type { ReportData } from "../domain/report.ts";
 import type {
@@ -612,6 +612,8 @@ export class OfflineApi implements DataApi, OfflineControl {
   getSubscription(): Promise<SubscriptionInfo | null> { return this.needsInternet("getSubscription", "The subscription status", []); }
   isPlatformAdmin(): Promise<boolean> { return this.needsInternet("isPlatformAdmin", "The platform check", []); }
   channexConnectHotel(hotelId: string): Promise<ChannexConnectResult> { return this.needsInternet("channexConnectHotel", "Connecting to Channex", [hotelId]); }
+  channexSyncStatus(): Promise<ChannexSyncRow[]> { return this.needsInternet("channexSyncStatus", "The Channex status", []); }
+  channexRunNow(): Promise<ChannexRunResult> { return this.needsInternet("channexRunNow", "Sending to Channex", []); }
   channexTest(): Promise<ChannexTestResult> { return this.needsInternet("channexTest", "The Channex test", []); }
   adminListHotels(): Promise<PlatformHotel[]> { return this.needsInternet("adminListHotels", "The list of hotels", []); }
   adminCreateOwnerLogin(input: NewOwnerLogin): Promise<void> { return this.needsInternet("adminCreateOwnerLogin", "Adding a hotel", [input]); }

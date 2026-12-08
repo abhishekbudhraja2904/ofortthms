@@ -541,3 +541,8 @@ export interface ChannexTestResult { ok: boolean; message: string; properties?: 
 
 /** Result of connecting one hotel to Channex. */
 export interface ChannexConnectResult { ok: boolean; message: string }
+
+/** One connected hotel's state of sending to Channex, for the platform owner. */
+export interface ChannexSyncRow { hotel_id: string; name: string; last_ok_at: string | null; last_error: string | null; last_error_at: string | null; pending: boolean }
+/** What "Send to Channex now" answers. */
+export interface ChannexRunResult { ok: boolean; message: string; hotels: number; failed: number }
