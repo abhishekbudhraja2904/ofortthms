@@ -271,7 +271,7 @@ function EventSheet({ api, id, onClose, onEdit }: { api: DataApi; id: string; on
         <div className="shlbl" style={{ marginTop: 12 }}>Money received</div>
         {e.payments.map((p) => <div key={p.id} className="rline" style={{ gridTemplateColumns: "1fr auto" }}><span>{new Date(p.received_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })} · {p.mode.toUpperCase()}{p.reference ? " · " + p.reference : ""}{p.kind === "refund" ? " (refund)" : ""}</span><span>{money(p.amount)}</span></div>)}
       </>}
-      {closed && e.invoice && <div style={{ marginTop: 12 }}><InvoiceView inv={e.invoice} /><button className="btn" style={{ marginTop: 8 }} onClick={() => window.print()}>Print bill</button></div>}
+      {closed && e.invoice && <div style={{ marginTop: 12 }}><InvoiceView inv={e.invoice} details={[["Event", e.name], ["Date", dayName(e.event_date)], ["Hall", e.hall + " · " + slotLabel(e.slot) + " " + t12(e.start_time) + "–" + t12(e.end_time)], ...(e.guests ? [["Guests", String(e.guests)] as [string, string]] : [])]} received={e.payments.map((p) => ({ label: (p.kind === "refund" ? "Refunded " : "Received ") + (p.mode === "upi" ? "UPI" : p.mode), amount: p.kind === "refund" ? -p.amount : p.amount }))} balance={Math.max(e.balance, 0)} /><button className="btn" style={{ marginTop: 8 }} onClick={() => window.print()}>Print bill</button></div>}
 
       {paying && <PayEvent api={api} e={e} onClose={() => setPaying(false)} onDone={async (msg) => { setPaying(false); toast(msg); await load(); }} />}
       {billing && <FinalBill api={api} e={e} onClose={() => setBilling(false)} onDone={async (no) => { setBilling(false); toast("Bill " + no + " made"); await load(); }} />}

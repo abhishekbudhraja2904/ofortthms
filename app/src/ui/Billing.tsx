@@ -29,25 +29,53 @@ function HotelHeader() {
   );
 }
 
-export function InvoiceView({ inv }: { inv: InvoiceRow }) {
+/** The printed tax invoice. Always dark text on white, whatever the screen theme. `details` are extra lines under "Billed to" (an event's name, date and hall, say);
+ *  `received` lists money already taken against the bill. */
+export function InvoiceView({ inv, details, received, balance }: { inv: InvoiceRow; details?: Array<[string, string]>; received?: Array<{ label: string; amount: number }>; balance?: number }) {
+  const h = useContext(HotelCtx);
+  const place = h ? [h.address, h.city].filter(Boolean).join(", ") : "";
+  const th = (right: boolean): React.CSSProperties => ({ background: "transparent", textAlign: right ? "right" : "left", padding: "7px 6px", fontSize: 11, letterSpacing: ".06em", textTransform: "uppercase", borderTop: "1.5px solid #1A2B4C", borderBottom: "1.5px solid #1A2B4C" });
+  const td = (right: boolean): React.CSSProperties => ({ textAlign: right ? "right" : "left", padding: "7px 6px", borderBottom: "1px solid #E1E8F3" });
   return (
-    <div className="print-area" style={{ border: "1px solid #CFDAEC", borderRadius: 12, padding: 16, background: "#fff" }}>
-      <HotelHeader />
-      <h3 style={{ margin: 0 }}>{inv.provisional ? "PROVISIONAL BILL " : "Tax invoice "}{inv.invoice_no}</h3>
-      {inv.provisional && <p className="sm" style={{ color: "var(--amberText)", fontWeight: 600, margin: "4px 0" }}>This is not a GST tax invoice. The official GST invoice will be issued shortly and shared with you by the hotel.</p>}
-      <p className="sm mute">{when(inv.issued_at)} · {inv.customer_name}{inv.customer_gstin ? " · GSTIN " + inv.customer_gstin : ""}</p>
-      <table style={{ width: "100%", borderCollapse: "collapse", margin: "10px 0" }}>
-        <thead><tr>{["Item", "Amount", "GST", "Tax"].map((h) => <th key={h} style={{ textAlign: h === "Item" ? "left" : "right", padding: 6 }}>{h}</th>)}</tr></thead>
+    <div className="print-area inv" style={{ border: "1px solid #CFDAEC", borderRadius: 12, padding: 22, background: "#fff" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 16, paddingBottom: 12, borderBottom: "1px solid #1A2B4C" }}>
+        <div style={{ fontWeight: 700, fontSize: 20 }}>{h?.name}</div>
+        <div className="sm" style={{ textAlign: "right" }}>
+          {place && <div>{place}</div>}
+          {h?.phone && <div>Phone {h.phone}</div>}
+          {h?.gstin && <div>GSTIN {h.gstin}</div>}
+        </div>
+      </div>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 16, margin: "18px 0" }}>
+        <div>
+          <div className="sm mute" style={{ textTransform: "uppercase", letterSpacing: ".06em" }}>Billed to</div>
+          <div style={{ fontWeight: 600 }}>{inv.customer_name}</div>
+          {inv.customer_gstin && <div className="sm">GSTIN {inv.customer_gstin}</div>}
+          {details?.map(([k, v]) => <div key={k} className="sm"><span className="mute">{k}: </span>{v}</div>)}
+        </div>
+        <div style={{ textAlign: "right" }}>
+          <div style={{ fontSize: 20, fontWeight: 700, letterSpacing: ".04em", textTransform: "uppercase", whiteSpace: "nowrap" }}>{inv.provisional ? "Provisional bill" : "Tax invoice"}</div>
+          <div className="sm">No. {inv.invoice_no}</div>
+          <div className="sm">Date {when(inv.issued_at)}</div>
+        </div>
+      </div>
+      {inv.provisional && <p className="sm" style={{ fontWeight: 600, margin: "4px 0" }}>This is not a GST tax invoice. The official GST invoice will be issued shortly and shared with you by the hotel.</p>}
+      <table style={{ width: "100%", borderCollapse: "collapse", margin: "6px 0 12px" }}>
+        <thead><tr><th style={th(false)}>Description</th><th style={th(true)}>Amount</th><th style={th(true)}>GST</th><th style={th(true)}>Tax</th><th style={th(true)}>Total</th></tr></thead>
         <tbody>{inv.lines.map((l, i) => (
-          <tr key={i} style={{ borderTop: "1px solid #E1E8F3" }}>
-            <td style={{ padding: 6 }}>{l.description}</td><td style={{ padding: 6, textAlign: "right" }}>{money(l.amount)}</td>
-            <td style={{ padding: 6, textAlign: "right" }}>{l.gst_rate}%</td><td style={{ padding: 6, textAlign: "right" }}>{money(l.tax)}</td>
+          <tr key={i}>
+            <td style={td(false)}>{l.description}</td><td style={td(true)}>{money(l.amount)}</td>
+            <td style={td(true)}>{l.gst_rate}%</td><td style={td(true)}>{money(l.tax)}</td><td style={td(true)}>{money(l.amount + l.tax)}</td>
           </tr>))}</tbody>
       </table>
-      <div style={{ textAlign: "right" }}>
-        <div>Taxable value {money(inv.taxable)}</div><div>CGST {money(inv.cgst)}</div><div>SGST {money(inv.sgst)}</div>
-        <div><b>Total {money(inv.total)}</b></div>
+      <div style={{ marginLeft: "auto", width: 260 }}>
+        {([["Taxable value", inv.taxable], ["CGST", inv.cgst], ["SGST", inv.sgst]] as Array<[string, number]>).map(([k, v]) => (
+          <div key={k} style={{ display: "flex", justifyContent: "space-between", padding: "2px 0" }}><span>{k}</span><span>{money(v)}</span></div>))}
+        <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", marginTop: 4, borderTop: "1.5px solid #1A2B4C", fontWeight: 700, fontSize: 17 }}><span>Total</span><span>{money(inv.total)}</span></div>
+        {received?.map((r, i) => <div key={i} className="sm" style={{ display: "flex", justifyContent: "space-between", padding: "2px 0" }}><span>{r.label}</span><span>{money(r.amount)}</span></div>)}
+        {balance !== undefined && <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontWeight: 600 }}><span>Balance due</span><span>{money(balance)}</span></div>}
       </div>
+      <div className="sm mute" style={{ marginTop: 22, paddingTop: 8, borderTop: "1px solid #E1E8F3" }}>Thank you for choosing {h?.name ?? "us"}. This is a computer-generated invoice.</div>
     </div>
   );
 }

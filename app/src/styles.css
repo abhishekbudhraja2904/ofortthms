@@ -124,11 +124,21 @@ tr:hover td{background:#F7FAFE}
  .main{padding:18px 14px}.stats{grid-template-columns:repeat(2,1fr)}.two{grid-template-columns:1fr}.row{flex-direction:column}
 }
 
-/* Stage 1.4: print only the invoice */
+/* Stage 1.4: print only the invoice. Everything else leaves the page, so a long invoice never leaves a blank second page. */
+.print-area{color:#14213D}
+.print-area .mute,.print-area .sm.mute{color:#4B5563}
+.print-area .sm{color:#1F2937}
 @media print {
-  body * { visibility: hidden; }
-  .print-area, .print-area * { visibility: visible; }
-  .print-area { position: absolute; left: 0; top: 0; width: 100%; border: 0 !important; }
+  @page { size: A4; margin: 12mm; }
+  html, html[data-theme=dark] { color-scheme: light !important; }
+  html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
+  body *:not(.print-area):not(.print-area *):not(:has(.print-area)) { display: none !important; }
+  :has(.print-area) { position: static !important; display: block !important; overflow: visible !important; height: auto !important; max-height: none !important;
+    transform: none !important; box-shadow: none !important; background: #fff !important; border: 0 !important; width: auto !important; max-width: none !important;
+    padding: 0 !important; margin: 0 !important; animation: none !important; }
+  .print-area, [data-theme=dark] .print-area.inv { width: 100% !important; border: 0 !important; border-radius: 0 !important; padding: 0 !important; color: #111 !important; font-size: 13px; background: #fff !important; }
+  .print-area * { color: #111 !important; }
+  .print-area .mute { color: #444 !important; }
 }
 
 /* Stage 1.7: offline strip */
@@ -198,6 +208,8 @@ html[data-theme=dark]{color-scheme:dark;--navy:#0B1426;--navy2:#1C2D52;--blue:#8
 [data-theme=dark] .toast{background:#16264A;border:1px solid #34497A}
 [data-theme=dark] [style*="background: rgb(255, 255, 255)"]{background:#16264A!important}
 [data-theme=dark] [style*="border-top: 1px solid"]{border-top-color:#2A3D66!important}
+[data-theme=dark] .print-area.inv{background:#fff!important}
+[data-theme=dark] .print-area.inv [style*="border-top: 1px solid"]{border-top-color:#E1E8F3!important}
 [data-theme=dark] [style*="color: rgb(138, 90, 0)"]{color:#F5C86A!important}
 [data-theme=dark] .btn.red{color:var(--red);border-color:var(--red)}
 [data-theme=dark] .btn.sec{border-color:var(--blue)}
