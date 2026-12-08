@@ -50,3 +50,7 @@ Not tested against live Supabase: close_day / reopen_day / export views over the
 
 ## Bulk lock numbers (Rooms and floors)
 Paste `room lock-number` lines; every line is checked (unknown room, not 8 digits, duplicate room/lock number, number held by another room); saved only if all are clean. Logic in app/src/domain/lockbulk.ts, tested in app/test/lockbulk.test.ts. Lock numbers still must be read from OFORT's software by hand.
+
+## 8 Dec 2026: events and rooms, cancelled events
+- Event sheet: "Book rooms for this event" (new group, prefilled) or "Link a group already booked" (room block; one group per event). SQL 0030 `link_event_group`, `listGroups()` in the data layer.
+- Cancelled event with money held: Banquet > "Money held on cancelled events" list; the event sheet has "Give back or keep". Give back = a refund on the bill (record_payment kind refund, owner approval rule); keep = SQL 0032 `keep_banquet_money` (banquet_events.kept_amount, owner approval rule). Held = paid minus kept. A kept amount has no tax or revenue treatment yet (accountant question).

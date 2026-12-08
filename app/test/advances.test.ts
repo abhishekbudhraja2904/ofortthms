@@ -56,3 +56,28 @@ await t("an advance cannot be given back for more than is held", async () => {
   await api.settleAdvance({ reservation_id: id }, 500, { keep: false, mode: "cash" });
   assert.equal((await api.getAdvances({ reservation_id: id })).held, 0);
 });
+
+await t("a cancelled paid event can give money back or keep some, never more than is held", async () => {
+  const { api } = await setup();
+  const hall = await api.saveHall({ name: "Crystal", capacity: 200, active: true } as any);
+  const id = await api.saveBanquetEvent({ hall_id: hall, event_date: addDays(TODAY, 20), slot: "evening", start_time: "19:00", end_time: "23:00", name: "Party", customer_name: "C" } as any);
+  await api.payBanquet(id, { mode: "upi", amount: 30000 });
+  await assert.rejects(api.refundBanquet(id, { mode: "upi", amount: 1000 }));            // not cancelled yet
+  await api.setBanquetStatus(id, "cancelled");
+  await api.keepBanquetMoney(id, 5000, "late cancellation");
+  await assert.rejects(api.refundBanquet(id, { mode: "upi", amount: 26000 }));           // only 25000 is held
+  await api.refundBanquet(id, { mode: "upi", amount: 25000 });
+  const e = await api.getBanquetEvent(id);
+  assert.equal(e.paid, 5000);
+  assert.equal(e.kept_amount, 5000);
+});
+await t("an existing group can be linked to an event once", async () => {
+  const { api, type, rooms } = await setup();
+  const g = await api.createGroupBooking({ name: "Wedding guests", guest: { name: "Boss" }, check_in: TODAY, check_out: addDays(TODAY, 1), client_ref: "gg", billing: "lead",
+    rooms: rooms.slice(0, 2).map((r) => ({ room_type_id: type.id, room_id: r.room_id, nightly_rate: 3000 })) });
+  const hall = await api.saveHall({ name: "Crystal", capacity: 200, active: true } as any);
+  const id = await api.saveBanquetEvent({ hall_id: hall, event_date: addDays(TODAY, 3), slot: "evening", start_time: "19:00", end_time: "23:00", name: "Wedding", customer_name: "C" } as any);
+  assert.deepEqual((await api.listGroups()).map((x) => x.id), [g]);
+  await api.linkEventGroup(id, g);
+  assert.deepEqual(await api.listGroups(), []);
+});

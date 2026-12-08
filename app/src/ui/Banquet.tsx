@@ -9,7 +9,7 @@ import { InvoiceView, money } from "./Billing.tsx";
 import { Sheet } from "./CheckIn.tsx";
 import { NewGroupSheet, GroupSheet } from "./Groups.tsx";
 import { AdvancePanel } from "./Advance.tsx";
-import type { GroupInfo } from "../domain/types.ts";
+import type { GroupBrief, GroupInfo } from "../domain/types.ts";
 
 const newKey = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -44,10 +44,12 @@ function Events({ api, canHalls, goHalls }: { api: DataApi; canHalls: boolean; g
   const [form, setForm] = useState<Partial<BanquetEventInput> | null>(null);
   const [err, setErr] = useState("");
 
+  const [heldEv, setHeldEv] = useState<BanquetEvent[]>([]);
   const load = useCallback(async () => {
     try {
       const [h, e] = await Promise.all([api.listHalls(), api.listBanquetEvents({ from: addD(month + "-01", -7), to: addD(month + "-01", 75) })]);
       setHalls(h.filter((x) => x.active)); setEvents(e); setErr("");
+      api.listBanquetEvents().then((all) => setHeldEv(all.filter((x) => x.status === "cancelled" && x.paid - x.kept_amount > 0.009))).catch(() => {});
     } catch (e) { setErr((e as Error).message); }
   }, [api, month]);
   useEffect(() => { load(); }, [load]);
@@ -123,6 +125,18 @@ function Events({ api, canHalls, goHalls }: { api: DataApi; canHalls: boolean; g
             </button>
           ))}
         </section>
+        {heldEv.length > 0 && (
+          <section className="card">
+            <h3 style={{ marginTop: 0 }}>Money held on cancelled events</h3>
+            <p className="mute sm" style={{ marginTop: 0 }}>Give it back or keep it. Open the event to decide.</p>
+            {heldEv.map((e) => (
+              <button key={e.id} className="bqrow" onClick={() => setOpen(e.id)}>
+                <span><b>{dayName(e.event_date)}</b> · {e.name}<br /><span className="mute sm">{e.customer_name}{e.phone ? " · " + e.phone : ""}</span></span>
+                <span style={{ textAlign: "right" }}><b>{money(e.paid - e.kept_amount)}</b><br /><span className="sm mute">held</span></span>
+              </button>
+            ))}
+          </section>
+        )}
       </div>
 
       {form && halls && <EventForm api={api} halls={halls} events={events} init={form} onClose={() => setForm(null)} onSaved={async (id) => { setForm(null); await load(); setOpen(id); }} />}
@@ -182,6 +196,7 @@ function EventSheet({ api, id, onClose, onEdit }: { api: DataApi; id: string; on
   const [e, setE] = useState<BanquetEventDetail | null>(null);
   const [adding, setAdding] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [settling, setSettling] = useState(false);
   const [billing, setBilling] = useState(false);
   const load = useCallback(async () => { try { setE(await api.getBanquetEvent(id)); } catch (x) { setError((x as Error).message); } }, [api, id, setError]);
   useEffect(() => { load(); }, [load]);
@@ -193,7 +208,7 @@ function EventSheet({ api, id, onClose, onEdit }: { api: DataApi; id: string; on
     if (reason) run(async () => { await api.removeBanquetItem(cid, reason); await load(); });
   };
   const status = (s: "confirmed" | "cancelled" | "enquiry") => run(async () => {
-    if (s === "cancelled" && !window.confirm(e.paid > 0 ? `Cancel this event? ${money(e.paid)} was received; refund it from Billing if needed.` : "Cancel this event?")) return;
+    if (s === "cancelled" && !window.confirm(e.paid > 0 ? `Cancel this event? ${money(e.paid)} was received; you can give it back or keep it afterwards.` : "Cancel this event?")) return;
     await api.setBanquetStatus(e.id, s); toast(s === "confirmed" ? "Event confirmed" : s === "cancelled" ? "Event cancelled" : "Back to enquiry"); await load();
   });
   const foot = closed ? undefined : (
@@ -221,6 +236,14 @@ function EventSheet({ api, id, onClose, onEdit }: { api: DataApi; id: string; on
         </div>
       )}
       {e.status === "cancelled" && !closed && <p className="sm"><button className="btn sec sm" disabled={busy} onClick={() => status("enquiry")}>Bring back as enquiry</button></p>}
+      {e.status === "cancelled" && e.paid - e.kept_amount > 0.009 && (
+        <div className="banner" style={{ margin: "10px 0" }}>
+          <b>{money(e.paid - e.kept_amount)} is held</b> from this cancelled event.{" "}
+          <button className="btn sm" onClick={() => setSettling(true)}>Give back or keep</button>
+        </div>
+      )}
+      {e.status === "cancelled" && e.kept_amount > 0 && <p className="sm mute">{money(e.kept_amount)} was kept{e.paid - e.kept_amount <= 0.009 ? "; nothing else is held" : ""}.</p>}
+      {settling && <SettleCancelled api={api} e={e} onClose={() => setSettling(false)} onDone={async () => { setSettling(false); await load(); }} />}
       {error && <div className="banner" role="alert">{error}</div>}
 
       {e.status !== "cancelled" && !closed && <RoomsForEvent api={api} e={e} onChanged={load} />}
@@ -400,6 +423,7 @@ function RoomsForEvent({ api, e, onChanged }: { api: DataApi; e: BanquetEventDet
   const [booking, setBooking] = useState(false);
   const [open, setOpen] = useState(false);
   const [combined, setCombined] = useState(false);
+  const [picking, setPicking] = useState(false);
   const toast = useToast();
   useEffect(() => { if (e.group_id) api.getGroup(e.group_id).then(setInfo).catch(() => {}); else setInfo(null); }, [api, e.group_id]);
   return (
@@ -408,7 +432,10 @@ function RoomsForEvent({ api, e, onChanged }: { api: DataApi; e: BanquetEventDet
       {!e.group_id ? (
         <>
           <p className="mute sm" style={{ marginTop: 0 }}>Guests staying over? Book their rooms here and keep it all together.</p>
-          <button className="btn sec sm" onClick={() => setBooking(true)}>Book rooms for this event</button>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button className="btn sec sm" onClick={() => setBooking(true)}>Book rooms for this event</button>
+            <button className="btn sec sm" onClick={() => setPicking(true)}>Link a group already booked</button>
+          </div>
         </>
       ) : (
         <>
@@ -423,6 +450,7 @@ function RoomsForEvent({ api, e, onChanged }: { api: DataApi; e: BanquetEventDet
       {booking && <NewGroupSheet api={api} prefill={{ name: e.name, guest: e.customer_name, phone: e.phone ?? undefined, checkIn: e.event_date, checkOut: addD(e.event_date, 1), eventId: e.id }}
         onClose={() => setBooking(false)} onSaved={() => { setBooking(false); onChanged(); }} />}
       {open && e.group_id && <GroupSheet api={api} groupId={e.group_id} staff="" onClose={() => setOpen(false)} onChanged={onChanged} />}
+      {picking && <PickGroup api={api} onClose={() => setPicking(false)} onPick={async (gid) => { await api.linkEventGroup(e.id, gid); setPicking(false); toast("Rooms linked to this event"); onChanged(); }} />}
       {combined && e.group_id && <CombinedAdvance api={api} e={e} groupId={e.group_id} onClose={() => setCombined(false)} onDone={() => { setCombined(false); toast("Advance received"); onChanged(); }} />}
     </>
   );
@@ -453,6 +481,74 @@ function CombinedAdvance({ api, e, groupId, onClose, onDone }: { api: DataApi; e
       {mode !== "cash" && <div className="field"><label className="f" htmlFor="ca-r">Reference (optional)</label><input id="ca-r" value={ref} onChange={(x) => setRef(x.target.value)} /></div>}
       {error && <div className="banner" role="alert">{error}</div>}
       <button className="btn" disabled={busy || t <= 0} onClick={go}>Receive {money(t)}</button>
+    </Modal>
+  );
+}
+
+/** Choose a group booking that already exists, to tie to this event. */
+function PickGroup({ api, onClose, onPick }: { api: DataApi; onClose: () => void; onPick: (groupId: string) => Promise<void> }) {
+  const [groups, setGroups] = useState<GroupBrief[] | null>(null);
+  const { busy, error, run } = useAction();
+  useEffect(() => { api.listGroups().then(setGroups).catch(() => setGroups([])); }, [api]);
+  const fmt = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+  return (
+    <Modal title="Link a group already booked" onClose={onClose}>
+      {groups === null && <p className="mute">Loading…</p>}
+      {groups && groups.length === 0 && <p className="mute">No open group bookings that are free to link. A group can only be tied to one event.</p>}
+      {groups?.map((g) => (
+        <button key={g.id} className="bqrow" disabled={busy} onClick={() => run(() => onPick(g.id))}>
+          <span><b>{g.name}</b><br /><span className="mute sm">{g.rooms} room{g.rooms === 1 ? "" : "s"} · {fmt(g.check_in)} to {fmt(g.check_out)}</span></span>
+          <span className="sm mute">{g.billing === "lead" ? "One person pays" : "Each pays"}</span>
+        </button>
+      ))}
+      {error && <div className="banner" role="alert">{error}</div>}
+    </Modal>
+  );
+}
+
+/** A cancelled event with money held: give some back, or keep some. */
+function SettleCancelled({ api, e, onClose, onDone }: { api: DataApi; e: BanquetEventDetail; onClose: () => void; onDone: () => void }) {
+  const held = Math.round((e.paid - e.kept_amount) * 100) / 100;
+  const [keep, setKeep] = useState(false);
+  const [amount, setAmount] = useState(held);
+  const [mode, setMode] = useState<PaymentMode>("upi");
+  const [ref, setRef] = useState("");
+  const [note, setNote] = useState("");
+  const [clientRef] = useState(newKey);
+  const { busy, error, run } = useAction();
+  const toast = useToast();
+  const go = async () => {
+    const ok = await run(async () => {
+      if (keep) await api.keepBanquetMoney(e.id, amount, note || undefined);
+      else await api.refundBanquet(e.id, { mode, amount, reference: ref || undefined, client_ref: clientRef });
+      return true;
+    });
+    if (ok) { toast(keep ? "Money kept" : "Money given back"); onDone(); }
+  };
+  return (
+    <Modal title={"Cancelled event: " + e.name} onClose={onClose}>
+      <div className="hkchips">
+        <button className={"hkchip" + (!keep ? " on" : "")} onClick={() => setKeep(false)}>Give back</button>
+        <button className={"hkchip" + (keep ? " on" : "")} onClick={() => setKeep(true)}>Keep it</button>
+      </div>
+      <div className="field"><label className="f" htmlFor="sc-a">Amount (₹), up to {money(held)}</label><input id="sc-a" type="number" min={0} max={held} value={amount || ""} onChange={(x) => setAmount(Math.min(held, Number(x.target.value)))} /></div>
+      {!keep ? (
+        <>
+          <div className="hkchips">{(["cash", "upi", "card"] as PaymentMode[]).map((m) => <button key={m} className={"hkchip" + (mode === m ? " on" : "")} onClick={() => setMode(m)}>{m === "upi" ? "UPI" : m[0].toUpperCase() + m.slice(1)}</button>)}</div>
+          {mode !== "cash" && <div className="field"><label className="f" htmlFor="sc-r">Reference (optional)</label><input id="sc-r" value={ref} onChange={(x) => setRef(x.target.value)} /></div>}
+          <p className="note">A refund needs the owner's approval when approvals are on.</p>
+        </>
+      ) : (
+        <>
+          <div className="field"><label className="f" htmlFor="sc-n">Why (optional)</label><input id="sc-n" value={note} onChange={(x) => setNote(x.target.value)} placeholder="Late cancellation" /></div>
+          <p className="note">Keeping money needs the owner's approval when approvals are on.</p>
+        </>
+      )}
+      {error && <div className="banner" role="alert">{error}</div>}
+      <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 8 }}>
+        <button className="btn sec" onClick={onClose}>Close</button>
+        <button className={keep ? "btn red" : "btn"} disabled={busy || amount <= 0} onClick={go}>{keep ? "Keep " : "Give back "}{money(amount)}</button>
+      </div>
     </Modal>
   );
 }

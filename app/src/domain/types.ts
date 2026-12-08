@@ -520,7 +520,7 @@ export interface BanquetEventInput {
   name: string; event_type?: string | null; customer_name: string; phone?: string | null; guests?: number | null; notes?: string | null; client_ref?: string;
 }
 export interface BanquetEvent extends Required<Omit<BanquetEventInput, "client_ref" | "id">> {
-  id: string; hall: string; folio_id: string; status: BanquetStatus; bill_status: "open" | "closed"; group_id: string | null;
+  id: string; hall: string; folio_id: string; status: BanquetStatus; bill_status: "open" | "closed"; group_id: string | null; kept_amount: number;
   taxable: number; tax: number; total: number; paid: number; balance: number; invoice_no: string | null;
 }
 export interface BanquetEventDetail extends BanquetEvent { charges: ChargeRow[]; payments: PaymentRow[]; invoice: InvoiceRow | null }
@@ -532,3 +532,6 @@ export interface GroupInfo { id: string; name: string; billing: GroupBilling; le
 export type AdvanceTarget = { reservation_id: string } | { group_id: string };
 export interface AdvanceRow { id: string; kind: "advance" | "refund" | "applied" | "kept"; mode: PaymentMode | null; amount: number; reference: string | null; receipt_no: string | null; note: string | null; received_at: string }
 export interface AdvanceInfo { held: number; rows: AdvanceRow[] }
+
+/** A group booking that could be linked to a banquet event (a room block). */
+export interface GroupBrief { id: string; name: string; rooms: number; check_in: string; check_out: string; billing: GroupBilling }

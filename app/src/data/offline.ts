@@ -10,7 +10,7 @@
 //    example, another PC booked the same room) is put on a "needs attention" list and is never lost.
 //  * A bill printed offline is a PROVISIONAL bill. The real GST invoice is numbered by the server when
 //    the PC reconnects, so invoice numbers stay in sequence. The list of provisional-to-real numbers is kept.
-import type { AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
+import type { AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
 import type { ReportData } from "../domain/report.ts";
 import type {
@@ -507,6 +507,9 @@ export class OfflineApi implements DataApi, OfflineControl {
   cancelReservation(reservationId: string, reason?: string): Promise<void> { return this.write("cancelReservation", [reservationId, reason]); }
   changeBookingDates(id: string, checkIn: Day, checkOut: Day): Promise<void> { return this.needsInternet("changeBookingDates", "Changing booking dates", [id, checkIn, checkOut]) as Promise<void>; }
   createGroupBooking(input: NewGroupBooking): Promise<string> { return this.needsInternet("createGroupBooking", "Booking a group", [input]) as Promise<string>; }
+  listGroups(): Promise<GroupBrief[]> { return this.needsInternet("listGroups", "Group bookings", []) as Promise<GroupBrief[]>; }
+  refundBanquet(eventId: string, pay: { mode: PaymentMode; amount: number; reference?: string; client_ref?: string }): Promise<void> { return this.needsInternet("refundBanquet", "Banquet refunds", [eventId, pay]); }
+  keepBanquetMoney(eventId: string, amount: number, note?: string): Promise<void> { return this.needsInternet("keepBanquetMoney", "Keeping banquet money", [eventId, amount, note]); }
   getGroup(groupId: string): Promise<GroupInfo> { return this.needsInternet("getGroup", "Group details", [groupId]) as Promise<GroupInfo>; }
   setGroupBilling(groupId: string, billing: GroupBilling, leadReservationId?: string | null): Promise<void> { return this.needsInternet("setGroupBilling", "Group billing", [groupId, billing, leadReservationId]) as Promise<void>; }
   takeAdvance(target: AdvanceTarget, pay: { mode: PaymentMode; amount: number; reference?: string; client_ref?: string }): Promise<string> { return this.needsInternet("takeAdvance", "Advances", [target, pay]) as Promise<string>; }

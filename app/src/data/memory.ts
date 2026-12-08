@@ -3,7 +3,7 @@
 // built and demonstrated without a server. The real rules live in supabase/migrations.
 import { addDays, isActive, nightsBetween, roomIsFree, todayIn } from "../domain/availability.ts";
 type OrderTypeM = import("../domain/types.ts").OrderType;
-import type { AdvanceInfo, AdvanceRow, AdvanceTarget, GroupBilling, GroupInfo } from "../domain/types.ts";
+import type { AdvanceInfo, AdvanceRow, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief } from "../domain/types.ts";
 import type { Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetSlot, BanquetStatus } from "../domain/types.ts";
 import type {
   BoardRoom, BoardStatus, CardRow, ChargeRow, CheckInInput, Day, FolioInfo, FreeRoom, InvoiceRow, NewCharge, NewPayment, PaymentRow, Hotel, NewCard, NewReservation, NewGroupBooking, GroupRoomInput, StayInfo, ReservationFilter, ReservationRow,
@@ -1011,6 +1011,31 @@ export class MemoryDataApi implements DataApi {
     if (!(amount > 0) || amount > held) throw new DataError("INVALID", `only ${held} is held`);
     this.moveAdv(null, groupId, amount, f);
   }
+  async listGroups(): Promise<GroupBrief[]> {
+    this.bqSeed();
+    const taken = new Set(this.bqEvents.map((e) => e.group_id).filter(Boolean));
+    return this.groups.filter((g) => !taken.has(g.id)).map((g) => {
+      const rs = this.res.filter((r) => r.groupId === g.id && r.status !== "cancelled");
+      return { id: g.id, name: g.name, billing: (g.billing ?? "each") as GroupBilling, rooms: rs.length, check_in: rs.map((r) => r.checkIn).sort()[0] ?? "", check_out: rs.map((r) => r.checkOut).sort().slice(-1)[0] ?? "" };
+    }).filter((g) => g.rooms > 0 && g.check_out >= this.today());
+  }
+  async refundBanquet(eventId: string, pay: { mode: PaymentMode; amount: number; reference?: string; client_ref?: string }) {
+    const e = this.bqOf(eventId);
+    if (e.status !== "cancelled") throw new DataError("INVALID", "only a cancelled event is refunded here");
+    if (!(pay.amount > 0)) throw new DataError("INVALID", "amount must be more than zero");
+    if (pay.client_ref && e.payments.some((x) => x.clientRef === pay.client_ref)) return;
+    const held = this.r2(this.bqRow(e).paid - ((e as any).kept_amount ?? 0));
+    if (pay.amount > held + 0.009) throw new DataError("INVALID", `only ${held} is held for this event`);
+    e.payments.push({ id: this.id("pay"), kind: "refund", mode: pay.mode, amount: pay.amount, reference: pay.reference?.trim() || null, received_at: new Date().toISOString(), clientRef: pay.client_ref ?? null } as any);
+  }
+  async keepBanquetMoney(eventId: string, amount: number, _note?: string) {
+    const e = this.bqOf(eventId);
+    if (e.status !== "cancelled") throw new DataError("INVALID", "only a cancelled event can keep the money");
+    if (!(amount > 0)) throw new DataError("INVALID", "amount must be more than zero");
+    const held = this.r2(this.bqRow(e).paid - ((e as any).kept_amount ?? 0));
+    if (amount > held + 0.009) throw new DataError("INVALID", `only ${held} is held for this event`);
+    (e as any).kept_amount = this.r2(((e as any).kept_amount ?? 0) + amount);
+  }
   async linkEventGroup(eventId: string, groupId: string | null) {
     const e = this.bqOf(eventId);
     if (groupId && !this.groups.some((g) => g.id === groupId)) throw new DataError("NOT_FOUND", "group not found");
@@ -1142,7 +1167,7 @@ export class MemoryDataApi implements DataApi {
     const paid = this.r2(e.payments.reduce((a, x) => a + (x.kind === "payment" ? x.amount : -x.amount), 0));
     const { charges: _c, payments: _p, invoice, clientRef: _r, ...rest } = e;
     return { ...rest, hall: this.halls.find((h) => h.id === e.hall_id)?.name ?? "", bill_status: invoice ? "closed" : "open",
-      taxable, tax, total: this.r2(taxable + tax), paid, balance: this.r2(taxable + tax - paid), invoice_no: invoice?.invoice_no ?? null };
+      taxable, tax, total: this.r2(taxable + tax), paid, balance: this.r2(taxable + tax - paid), invoice_no: invoice?.invoice_no ?? null, kept_amount: (e as any).kept_amount ?? 0 };
   }
   async listHalls(): Promise<Hall[]> { this.needHotel(); return JSON.parse(JSON.stringify(this.halls)); }
   async saveHall(h: HallInput): Promise<string> {

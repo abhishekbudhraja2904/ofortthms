@@ -70,7 +70,7 @@ const num = (v: any) => (v === null || v === undefined ? 0 : Number(v));
 const bqrow = (r: any) => ({ id: r.id, hall_id: r.hall_id, hall: r.hall, folio_id: r.folio_id, event_date: r.event_date, slot: r.slot,
   start_time: String(r.start_time).slice(0, 5), end_time: String(r.end_time).slice(0, 5), name: r.name, event_type: r.event_type ?? null,
   customer_name: r.customer_name, phone: r.phone ?? null, guests: r.guests ?? null, status: r.status, notes: r.notes ?? null, bill_status: r.bill_status,
-  taxable: Number(r.taxable), tax: Number(r.tax), total: Number(r.total), paid: Number(r.paid), balance: Number(r.balance), invoice_no: r.invoice_no ?? null, group_id: r.group_id ?? null });
+  taxable: Number(r.taxable), tax: Number(r.tax), total: Number(r.total), paid: Number(r.paid), balance: Number(r.balance), invoice_no: r.invoice_no ?? null, group_id: r.group_id ?? null, kept_amount: Number(r.kept_amount ?? 0) });
 const rbill = (r: any) => ({ id: r.id, order_type: r.order_type, label: r.label ?? "", for_stay: r.for_stay ?? null, room: r.room ?? null, status: r.status, created_at: r.created_at,
   taxable: Number(r.taxable), tax: Number(r.tax), total: Number(r.total), paid: Number(r.paid), balance: Number(r.balance), invoice_no: r.invoice_no ?? null });
 
@@ -474,6 +474,36 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     },
     async applyAdvances(stayId) { return num(await run<any>(sb.rpc("apply_advances_for_stay", { p_stay: stayId }))); },
     async applyGroupAdvance(groupId, stayId, amount) { await run(sb.rpc("apply_group_advance", { p_group: groupId, p_stay: stayId, p_amount: amount })); },
+    async listGroups() {
+      const [groups, res, linked] = await Promise.all([
+        run<any[]>(sb.from("booking_groups").select("id,name,billing")),
+        run<any[]>(sb.from("reservations").select("group_id,check_in,check_out,status").not("group_id", "is", null).neq("status", "cancelled")),
+        run<any[]>(sb.from("banquet_events").select("group_id").not("group_id", "is", null)),
+      ]);
+      const taken = new Set(linked.map((x) => x.group_id));
+      const today = new Date().toISOString().slice(0, 10);
+      return groups.filter((g) => !taken.has(g.id)).map((g) => {
+        const rs = res.filter((r) => r.group_id === g.id);
+        return { id: g.id, name: g.name, billing: g.billing, rooms: rs.length, check_in: rs.map((r) => r.check_in).sort()[0] ?? "", check_out: rs.map((r) => r.check_out).sort().slice(-1)[0] ?? "" };
+      }).filter((g) => g.rooms > 0 && g.check_out >= today).sort((a, b) => a.check_in.localeCompare(b.check_in));
+    },
+    async refundBanquet(eventId, pay) {
+      const e = await run<any>(sb.from("banquet_events").select("folio_id").eq("id", eventId).single());
+      const input = { folio_id: e.folio_id, kind: "refund", mode: pay.mode, amount: pay.amount, reference: pay.reference || null, client_ref: pay.client_ref };
+      try { await run(sb.rpc("record_payment", { p: input })); }
+      catch (err) {
+        if (!(err instanceof DataError && err.code === "APPROVAL_SENT")) throw err;
+        await askOwner("refund", input, `Refund ${rupees(pay.amount)} by ${pay.mode} for a cancelled banquet event`);
+        throw err;
+      }
+    },
+    async keepBanquetMoney(eventId, amount, note) {
+      try { await run(sb.rpc("keep_banquet_money", { p_event: eventId, p_amount: amount, p_note: note ?? null })); }
+      catch (e) {
+        if (/NEEDS_APPROVAL/.test((e as Error).message)) throw new DataError("NEEDS_APPROVAL", "Keeping money needs the owner's approval. Ask the owner to do it.");
+        throw e;
+      }
+    },
     async linkEventGroup(eventId, groupId) { await run(sb.rpc("link_event_group", { p_event: eventId, p_group: groupId })); },
     async addGroupRoom(groupId, room) { return run<string>(sb.rpc("add_group_room", { p_group: groupId, p: room })); },
     async changeGroupDates(groupId, ids, checkIn, checkOut) {

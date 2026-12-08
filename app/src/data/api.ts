@@ -1,7 +1,7 @@
 // What the screens need from the back end. Two implementations:
 //   MemoryDataApi   (memory.ts)   in-browser, for development and demos, same rules as the database
 //   SupabaseDataApi (supabase.ts) the real thing, a thin layer over the functions in supabase/migrations
-import type { AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
+import type { AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
 import type { ReportData } from "../domain/report.ts";
 import type {
@@ -75,6 +75,12 @@ export interface DataApi {
   applyAdvances(stayId: string): Promise<number>;
   /** For a group where each room pays for itself: moves some of the group's held advance onto one room. */
   applyGroupAdvance(groupId: string, stayId: string, amount: number): Promise<void>;
+  /** Open group bookings (not cancelled, not yet over) that are not tied to an event, for linking to an event. */
+  listGroups(): Promise<GroupBrief[]>;
+  /** Cancelled event with money held: give some back (a refund on the bill; may need the owner) . */
+  refundBanquet(eventId: string, pay: { mode: PaymentMode; amount: number; reference?: string; client_ref?: string }): Promise<void>;
+  /** Cancelled event: keep some of the money held. Needs the owner when approvals are on. */
+  keepBanquetMoney(eventId: string, amount: number, note?: string): Promise<void>;
   linkEventGroup(eventId: string, groupId: string | null): Promise<void>;
   addGroupRoom(groupId: string, room: GroupRoomInput): Promise<string>;
   /** Rooms not arrived move to the new dates; rooms checked in get the new check-out. Returns rooms changed. */
