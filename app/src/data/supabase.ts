@@ -1,7 +1,7 @@
 // The real back end: a thin layer over the views and functions in supabase/migrations.
 // Takes a supabase-js client (v2) so this file does not need the package itself.
 // NOT TESTED AGAINST A LIVE SUPABASE PROJECT. The database side (0001 to 0004) is tested; see docs/stage-1-2.md.
-import type { ChannexTestResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
+import type { ChannexConnectResult, ChannexTestResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
 import type { AuthApi, DataApi } from "./api.ts";
 import { DataError, isNetworkError, checkHotelPatch } from "./api.ts";
 import { roomNumber } from "../domain/setup.ts";
@@ -147,6 +147,25 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     },
     async adminSetFeatures(hotelId, plan, features) { await run(sb.rpc("admin_set_features", { p_hotel: hotelId, p_plan: plan, p_features: features })); },
     async isPlatformAdmin() { return !!(await run<boolean>(sb.rpc("am_platform_admin"))); },
+    async channexConnectHotel(hotelId: string): Promise<ChannexConnectResult> {
+      const data = await run<any>(sb.rpc("channex_hotel_data", { p_hotel: hotelId }));
+      let token = "";
+      try { token = (await sb.auth.getSession())?.data?.session?.access_token ?? ""; } catch { /* handled below */ }
+      if (!token) throw new DataError("NOT_ALLOWED", "Please sign in again.");
+      let r: Response;
+      try {
+        r = await fetch("/api/channex/sync-hotel", { method: "POST", headers: { authorization: "Bearer " + token, apikey: sb.supabaseKey ?? "", "content-type": "application/json" }, body: JSON.stringify(data) });
+      } catch { throw new DataError("OFFLINE", "No internet connection."); }
+      let body: any = null;
+      try { body = await r.json(); } catch { /* handled below */ }
+      if (!body || typeof body.ok !== "boolean") throw new DataError("UNKNOWN", "The server piece did not answer. It may not be deployed yet.");
+      // Save whatever was created, even when only part of it worked, so a second try never makes duplicates.
+      const made = Array.isArray(body.room_types) ? body.room_types : [];
+      if (body.property_id || made.length) {
+        await run(sb.rpc("channex_link", { p_hotel: hotelId, p_property: body.property_id ?? null, p_types: made }));
+      }
+      return { ok: body.ok, message: String(body.message ?? "") };
+    },
     async channexTest(): Promise<ChannexTestResult> {
       let token = "";
       try { token = (await sb.auth.getSession())?.data?.session?.access_token ?? ""; } catch { /* handled below */ }

@@ -538,3 +538,6 @@ export interface GroupBrief { id: string; name: string; rooms: number; check_in:
 
 /** What the "Test Channex connection" button gets back. Never contains the key. */
 export interface ChannexTestResult { ok: boolean; message: string; properties?: string[] }
+
+/** Result of connecting one hotel to Channex. */
+export interface ChannexConnectResult { ok: boolean; message: string }

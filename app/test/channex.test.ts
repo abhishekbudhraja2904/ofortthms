@@ -92,3 +92,100 @@ await t("only POST works and other /api/ paths are not found", async () => {
   assert.equal((await worker.fetch(req("/api/channex/test", { method: "GET" }), env())).status, 405);
   assert.equal((await worker.fetch(req("/api/other"), env())).status, 404);
 });
+
+// ---- connecting a hotel: property, room types, rate plans ----
+function fakeChannex(admin = true, fail: (method: string, path: string) => Response | null = () => null) {
+  const calls: { method: string; path: string; body: any }[] = [];
+  let n = 0;
+  globalThis.fetch = (async (input: any, init?: any) => {
+    const url = String(input?.url ?? input);
+    if (url.includes("/rest/v1/rpc/am_platform_admin")) return new Response(JSON.stringify(admin), { status: 200 });
+    const path = url.replace("https://staging.channex.io/api/v1", "");
+    const method = init?.method ?? "GET";
+    const body = init?.body ? JSON.parse(init.body) : undefined;
+    calls.push({ method, path, body });
+    const f = fail(method, path);
+    if (f) return f;
+    n++;
+    return new Response(JSON.stringify({ data: { id: "cx-" + n, attributes: { id: "cx-" + n } } }), { status: 201 });
+  }) as any;
+  return calls;
+}
+const sync = (data: unknown, e = env()) => worker.fetch(new Request("https://hms.test/api/channex/sync-hotel", { method: "POST", headers: { authorization: "Bearer user-jwt", apikey: "anon", "content-type": "application/json" }, body: JSON.stringify(data) }), e);
+const hotel = (over: any = {}) => ({
+  name: "Moonshine Alaska", timezone: "Asia/Kolkata", property_id: null,
+  room_types: [
+    { id: "t1", name: "Deluxe", count: 2, base_rate: 3000, channex_room_type_id: null, channex_rate_plan_id: null },
+    { id: "t2", name: "Suite", count: 1, base_rate: 6000, channex_room_type_id: null, channex_rate_plan_id: null },
+  ], ...over,
+});
+
+await t("connecting a new hotel creates the property, each room type and a rate plan, and sends no prices", async () => {
+  const calls = fakeChannex();
+  const text = await (await sync(hotel())).text();
+  const body = JSON.parse(text);
+  assert.equal(body.ok, true);
+  assert.equal(body.property_id, "cx-1");
+  assert.deepEqual(calls.map((c) => c.method + " " + c.path), ["POST /properties", "POST /room_types", "POST /rate_plans", "POST /room_types", "POST /rate_plans"]);
+  assert.deepEqual(calls[0].body.property, { title: "Moonshine Alaska", currency: "INR", timezone: "Asia/Kolkata", property_type: "hotel" });
+  assert.equal(calls[1].body.room_type.count_of_rooms, 2);
+  assert.equal(calls[1].body.room_type.property_id, "cx-1");
+  assert.equal(calls[2].body.rate_plan.room_type_id, "cx-2");
+  assert.equal(calls[2].body.rate_plan.title, "Deluxe Standard");
+  assert.equal(calls[2].body.rate_plan.options[0].rate, 0);
+  assert.deepEqual(body.room_types.map((r: any) => [r.id, r.channex_room_type_id, r.channex_rate_plan_id]), [["t1", "cx-2", "cx-3"], ["t2", "cx-4", "cx-5"]]);
+  assert.ok(!text.includes(KEY));
+});
+
+await t("running it again with everything linked changes nothing", async () => {
+  const calls = fakeChannex();
+  const body = await (await sync(hotel({ property_id: "P", room_types: [{ id: "t1", name: "Deluxe", count: 2, channex_room_type_id: "R", channex_rate_plan_id: "RP" }] }))).json() as any;
+  assert.equal(calls.length, 0);
+  assert.equal(body.ok, true);
+  assert.match(body.message, /nothing new/);
+});
+
+await t("running it again fills only the gap (a missing rate plan)", async () => {
+  const calls = fakeChannex();
+  const body = await (await sync(hotel({ property_id: "P", room_types: [{ id: "t1", name: "Deluxe", count: 2, channex_room_type_id: "R", channex_rate_plan_id: null }] }))).json() as any;
+  assert.deepEqual(calls.map((c) => c.path), ["/rate_plans"]);
+  assert.equal(calls[0].body.rate_plan.room_type_id, "R");
+  assert.deepEqual(body.room_types[0], { id: "t1", channex_room_type_id: "R", channex_rate_plan_id: "cx-1" });
+});
+
+await t("one room type failing does not lose the others, and the answer says which one", async () => {
+  let roomCalls = 0;
+  const calls = fakeChannex(true, (m, p) => {
+    if (p === "/room_types") { roomCalls++; if (roomCalls === 1) return new Response(JSON.stringify({ errors: { details: { title: ["is taken"] } } }), { status: 422 }); }
+    return null;
+  });
+  const body = await (await sync(hotel())).json() as any;
+  assert.equal(body.ok, false);
+  assert.match(body.message, /Deluxe: Channex said no \(422\)/);
+  assert.equal(body.room_types[0].channex_room_type_id, null);
+  assert.equal(body.room_types[1].channex_rate_plan_id !== null, true);
+  assert.equal(body.property_id, "cx-1");
+  assert.ok(!calls.some((c) => c.path === "/rate_plans" && c.body.rate_plan.title === "Deluxe Standard"));
+});
+
+await t("a room type with no rooms is skipped, not sent", async () => {
+  const calls = fakeChannex();
+  const body = await (await sync(hotel({ room_types: [{ id: "t1", name: "Empty", count: 0 }] }))).json() as any;
+  assert.deepEqual(calls.map((c) => c.path), ["/properties"]);
+  assert.match(body.message, /no rooms of this type/);
+});
+
+await t("if the property cannot be created nothing else is attempted", async () => {
+  const calls = fakeChannex(true, (m, p) => (p === "/properties" ? new Response("{}", { status: 401 }) : null));
+  const body = await (await sync(hotel())).json() as any;
+  assert.equal(body.ok, false);
+  assert.match(body.message, /refused the key/);
+  assert.equal(calls.length, 1);
+});
+
+await t("connecting a hotel is for the platform owner only", async () => {
+  const calls = fakeChannex(false);
+  const r = await sync(hotel());
+  assert.equal(r.status, 403);
+  assert.equal(calls.length, 0);
+});

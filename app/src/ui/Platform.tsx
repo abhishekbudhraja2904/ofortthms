@@ -52,6 +52,9 @@ export function PlatformPage({ api }: { api: DataApi }) {
   const addAct = useAction();
   const chx = useAction();
   const [chxRes, setChxRes] = useState<ChannexTestResult | null>(null);
+  const connectAct = useAction();
+  const [connectRes, setConnectRes] = useState<{ id: string; ok: boolean; message: string } | null>(null);
+  const connectChannex = (hotelId: string) => connectAct.run(async () => { setConnectRes(null); const r = await api.channexConnectHotel(hotelId); setConnectRes({ id: hotelId, ...r }); });
   const testChannex = () => chx.run(async () => { setChxRes(null); setChxRes(await api.channexTest()); });
   const [nw, setNw] = useState({ name: "", email: "", password: "", phone: "" });
   const [invite, setInvite] = useState<{ name: string; email: string; password: string; phone: string } | null>(null);
@@ -267,6 +270,13 @@ export function PlatformPage({ api }: { api: DataApi }) {
                     ))}
                     <p className="sm mute" style={{ margin: "8px 0" }}>Switching a feature off keeps its old records readable; only new entries stop.</p>
                     <button className="btn sec" disabled={act.busy} onClick={() => saveFeatures(h)}>Save plan and features</button>
+                  </div>
+                  <div style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--line)" }}>
+                    <b>Online booking sites (Channex)</b>
+                    <p className="sm mute" style={{ margin: "6px 0 8px" }}>Creates this hotel, its room types and a rate plan for each at Channex. Safe to press again: it only fills what is missing. It sends no prices or availability yet.</p>
+                    <button className="btn sm sec" disabled={connectAct.busy} onClick={() => connectChannex(h.hotel_id)}>{connectAct.busy ? "Connecting…" : "Connect to Channex"}</button>
+                    {connectAct.error && <div className="sm" style={{ marginTop: 8, color: "var(--bad, #b3261e)" }}>{connectAct.error}</div>}
+                    {connectRes && connectRes.id === h.hotel_id && <div className="sm" style={{ marginTop: 8, fontWeight: 600, color: connectRes.ok ? "var(--ok, #1b7a3a)" : "var(--bad, #b3261e)" }}>{connectRes.message}</div>}
                   </div>
                   {h.owner_user_id && (
                     <div style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--line)" }}>
