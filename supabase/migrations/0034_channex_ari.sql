@@ -160,3 +160,6 @@ begin
 end $$;
 revoke all on function channex_sync_status() from public, anon;
 grant execute on function channex_sync_status() to authenticated;
+
+-- Hotels that were connected before this step (migration 0033) get their row now, so they are sent too.
+insert into channex_sync (hotel_id) select id from hotels where channex_property_id is not null on conflict do nothing;
