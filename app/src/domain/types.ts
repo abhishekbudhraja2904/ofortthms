@@ -544,5 +544,10 @@ export interface ChannexConnectResult { ok: boolean; message: string }
 
 /** One connected hotel's state of sending to Channex, for the platform owner. */
 export interface ChannexSyncRow { hotel_id: string; name: string; last_ok_at: string | null; last_error: string | null; last_error_at: string | null; pending: boolean }
+/** The latest bookings brought in from the booking sites, for the platform owner. */
+export interface ChannexBookingsStatus {
+  last_poll_at: string | null; last_error: string | null; last_error_at: string | null; received: number;
+  recent: Array<{ at: string; hotel: string | null; site: string | null; code: string | null; status: string | null; result: string }>;
+}
 /** What "Send to Channex now" answers. */
 export interface ChannexRunResult { ok: boolean; message: string; hotels: number; failed: number }

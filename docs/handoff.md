@@ -59,3 +59,7 @@ Paste `room lock-number` lines; every line is checked (unknown room, not 8 digit
 ## 8 Dec 2026: Channex (online booking sites)
 Chosen as the channel manager route. Plan, design and status in docs/channex.md. Secret `CHANNEX_API_KEY` is set in Cloudflare (staging key). Connection-test button built on the Platform page; the rest is not built yet.
 Step 1 (connect a hotel, SQL 0033) and step 2 (free rooms and prices sent by a cron job, SQL 0034) are built; see docs/channex.md. Next: receiving OTA bookings.
+
+
+## Channex step 3 (10 Dec 2026): bookings come in (built, NOT pushed, SQL 0035 not run)
+See docs/channex.md > Built > Step 3. Staging only; nothing is paid to Channex until the first client is live.

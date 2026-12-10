@@ -1,7 +1,7 @@
 // What the screens need from the back end. Two implementations:
 //   MemoryDataApi   (memory.ts)   in-browser, for development and demos, same rules as the database
 //   SupabaseDataApi (supabase.ts) the real thing, a thin layer over the functions in supabase/migrations
-import type { ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
 import type { ReportData } from "../domain/report.ts";
 import type {
@@ -247,6 +247,7 @@ export interface DataApi {
   channexConnectHotel(hotelId: string): Promise<ChannexConnectResult>;
   /** Platform owner only. Each connected hotel: when Channex was last updated, and any error. */
   channexSyncStatus(): Promise<ChannexSyncRow[]>;
+  channexBookingsStatus(): Promise<ChannexBookingsStatus>;
   /** Platform owner only. Runs the update to Channex now instead of waiting for the next scheduled run. */
   channexRunNow(): Promise<ChannexRunResult>;
   /** Platform owner only: every hotel with its subscription. */

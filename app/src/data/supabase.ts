@@ -1,7 +1,7 @@
 // The real back end: a thin layer over the views and functions in supabase/migrations.
 // Takes a supabase-js client (v2) so this file does not need the package itself.
 // NOT TESTED AGAINST A LIVE SUPABASE PROJECT. The database side (0001 to 0004) is tested; see docs/stage-1-2.md.
-import type { ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
 import type { AuthApi, DataApi } from "./api.ts";
 import { DataError, isNetworkError, checkHotelPatch } from "./api.ts";
 import { roomNumber } from "../domain/setup.ts";
@@ -169,6 +169,14 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     async channexSyncStatus(): Promise<ChannexSyncRow[]> {
       const rows = await run<any[]>(sb.rpc("channex_sync_status"));
       return (rows ?? []).map((r) => ({ hotel_id: r.hotel_id, name: r.name, last_ok_at: r.last_ok_at ?? null, last_error: r.last_error ?? null, last_error_at: r.last_error_at ?? null, pending: !!r.pending }));
+    },
+    async channexBookingsStatus(): Promise<ChannexBookingsStatus> {
+      const r = await run<any>(sb.rpc("channex_bookings_status"));
+      return {
+        last_poll_at: r?.last_poll_at ?? null, last_error: r?.last_error ?? null, last_error_at: r?.last_error_at ?? null,
+        received: Number(r?.received ?? 0),
+        recent: (Array.isArray(r?.recent) ? r.recent : []).map((x: any) => ({ at: x.at, hotel: x.hotel ?? null, site: x.site ?? null, code: x.code ?? null, status: x.status ?? null, result: String(x.result ?? "") })),
+      };
     },
     async channexRunNow(): Promise<ChannexRunResult> {
       let token = "";

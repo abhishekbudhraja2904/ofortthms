@@ -21,12 +21,21 @@ Why Channex: white-label channel manager API for PMS makers. Flat 130 USD/month 
   - Cloudflare secrets needed at runtime: CHANNEX_API_KEY, CHANNEX_JOB_TOKEN, SUPABASE_ANON_KEY (the public key). Runtime vars are in wrangler.jsonc.
   - Known gap: the room type's `count_of_rooms` at Channex is set when the hotel is connected; if rooms are added later in the HMS, availability above the old count is rejected as a warning (shows as an error on the Platform page). Updating count_of_rooms is a follow-up.
 
+- Step 3 (migration 0035, tests stage1_34.sql and the pollBookings tests in app/test/channex.test.ts): bookings from the booking sites come in.
+  - Worker `pollBookings` (app/worker/index.ts): one call to the Channex Booking Revisions Feed for ALL hotels (oldest first), each message is cut down by `slimRevision` (app/worker/bookings.ts: no card details, no e-mail), saved with `channex_apply_revision`, and only then acknowledged (`POST /booking_revisions/:id/ack`). Runs every 10 minutes from the 2-minute cron, and also when the platform owner presses "Send to Channex now" (which now does bookings first, then rooms and prices).
+  - A message that cannot be saved (for example a room type not connected) is NOT acknowledged, so Channex sends it again; later messages about the same booking wait in that run. A refused message changes nothing in the database (the function is all or nothing). Failing messages at the head of the feed can hold up the first page (25) until fixed.
+  - DB: `channex_bookings` (Channex booking id + room slot -> reservation), `channex_booking_log` (every message handled, unique per revision so a repeat is ignored), `channex_settings` gained bookings_* columns, `channex_apply_revision`, `channex_bookings_report` (both anon + job token), `channex_bookings_status` (platform owner). Platform page shows when the feed was last checked, problems and the last 10 messages.
+  - Mapping: one reservation per room of the booking, status booked, NO room number (reception assigns it), source from the site name (Booking.com, MakeMyTrip, Goibibo, Agoda, Expedia, Airbnb, else Other), external_ref = the site's booking code, nightly rate = sum of the nightly prices / nights, adults from occupancy, notes `[Paid by <site>]` when Channex says the site collected payment (payment_collect = ota; same convention as the manual form) plus `[Via Channex: <site> <code>]` and the guest's note. Guest found by phone + name or created.
+  - Changes update the same reservation (dates, room type, rate, adults); a new room type clears the room number; an assigned room is kept when the new dates still fit. Cancellations cancel it. A guest already checked in / out is never changed by the site (the log says so). Rooms removed from a multi-room booking are cancelled.
+  - Free rooms go back to Channex automatically: the reservation triggers mark the hotel dirty.
+  - Not done: Channex webhook (instant delivery) instead of 10-minute polling; money owed by each site and commission tracking (step 4); the room type's `count_of_rooms` update gap.
+
 ## Test account (staging.channex.io)
 Property "Moonshine Alaska" with a placeholder room type "hotel" (22 rooms, 50 adults) and rate plan "standard" (2500 INR). Placeholders only; the HMS will create the real ones.
 
 ## Next
 1. DONE (see Built). Open: room type capacity (the HMS has none; every room type is sent as 2 adults) and rate plan occupancy.
 2. DONE (see Built, step 2).
-3. Poll and acknowledge bookings; reservation gets source, OTA booking number, prepaid or pay-at-hotel. Changes and cancellations update the existing reservation.
+3. DONE (see Built, step 3).
 4. OTA money: what each OTA owes the hotel, commission per booking.
 5. Channex certification, then a real hotel. Ask Channex support the certification tests and whether MakeMyTrip/Goibibo work for Indian hotels.

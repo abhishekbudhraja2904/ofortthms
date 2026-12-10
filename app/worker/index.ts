@@ -3,6 +3,7 @@
 // the browser asks this Worker, and the Worker asks Channex. Everything that is not /api/... goes to the app files as before.
 
 import { changes, chunk, desired, type JobHotel } from "./ari.ts";
+import { slimRevision } from "./bookings.ts";
 
 export interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
@@ -152,7 +153,11 @@ async function jobRpc(env: Env, fn: string, args: Record<string, unknown>): Prom
     headers: { apikey: key, authorization: "Bearer " + key, "content-type": "application/json" },
     body: JSON.stringify(args),
   });
-  if (!r.ok) throw new Error(`database said ${r.status}`);
+  if (!r.ok) {
+    let detail = "";
+    try { detail = String((await r.json())?.message ?? "").slice(0, 200); } catch { /* no detail */ }
+    throw new Error(`database said ${r.status}${detail ? ": " + detail : ""}`);
+  }
   const text = await r.text();
   return text ? JSON.parse(text) : null;
 }
@@ -212,6 +217,57 @@ export async function runJob(env: Env): Promise<JobResult> {
   return { ok: failed === 0, message, hotels: due.length, failed };
 }
 
+
+export interface PollResult { ok: boolean; message: string; received: number; failed: number }
+
+/**
+ * Brings in bookings from the booking sites. Asks Channex for every booking message not yet confirmed (one call for all hotels),
+ * hands each to the database, and confirms it to Channex only after it is saved. A message that cannot be saved is left
+ * unconfirmed, so Channex sends it again, and later messages about the same booking wait so they are never applied out of order.
+ */
+export async function pollBookings(env: Env): Promise<PollResult> {
+  if (!env.CHANNEX_API_KEY || !env.CHANNEX_JOB_TOKEN || !env.SUPABASE_ANON_KEY || !env.SUPABASE_URL) {
+    const missing = [!env.CHANNEX_API_KEY && "CHANNEX_API_KEY", !env.CHANNEX_JOB_TOKEN && "CHANNEX_JOB_TOKEN", !env.SUPABASE_ANON_KEY && "SUPABASE_ANON_KEY"].filter(Boolean).join(", ");
+    return { ok: false, message: `Not set up yet. Missing in Cloudflare: ${missing || "SUPABASE_URL"}.`, received: 0, failed: 0 };
+  }
+  let received = 0, failed = 0;
+  const notes: string[] = [];
+  const blocked = new Set<string>();
+  let fatal: string | null = null;
+  for (let page = 0; page < 4; page++) {
+    const r = await channex(env, "GET", "/booking_revisions/feed?order[inserted_at]=asc&pagination[limit]=25");
+    if (r.status === 429) { fatal = "Channex is busy (429); will try again"; break; }
+    if (!r.ok) { fatal = why(r); break; }
+    const list: any[] = Array.isArray(r.json?.data) ? r.json.data : [];
+    if (list.length === 0) break;
+    let progress = 0;
+    for (const item of list) {
+      const rev = slimRevision(item);
+      if (!rev) { failed++; notes.push("a booking message could not be read"); continue; }
+      const label = `${rev.ota_name ?? "Booking"} ${rev.ota_reservation_code ?? rev.booking_id}`;
+      if (blocked.has(rev.property_id + "/" + rev.booking_id)) continue;
+      try {
+        await jobRpc(env, "channex_apply_revision", { p_token: env.CHANNEX_JOB_TOKEN, p_rev: rev });
+      } catch (e) {
+        failed++; blocked.add(rev.property_id + "/" + rev.booking_id); notes.push(`${label}: ${(e as Error).message}`);
+        continue;
+      }
+      const ack = await channex(env, "POST", `/booking_revisions/${encodeURIComponent(rev.id)}/ack`);
+      if (!ack.ok) { failed++; blocked.add(rev.property_id + "/" + rev.booking_id); notes.push(`${label}: saved, but could not confirm to Channex (${why(ack)})`); continue; }
+      received++; progress++;
+    }
+    if (progress === 0) break;
+  }
+  const error = fatal ?? (failed > 0 ? notes.slice(0, 3).join("; ") : null);
+  try {
+    await jobRpc(env, "channex_bookings_report", { p_token: env.CHANNEX_JOB_TOKEN, p_received: received, p_error: error });
+  } catch (e) {
+    if (!fatal) notes.push(`could not save the result (${(e as Error).message})`);
+  }
+  const message = fatal ? fatal : failed > 0 ? `Brought in ${received}, ${failed} failed. ${notes.slice(0, 3).join("; ")}` : received === 0 ? "No new bookings." : `Brought in ${received} booking message${received === 1 ? "" : "s"}.`;
+  return { ok: !fatal && failed === 0, message, received, failed };
+}
+
 export async function handleApi(request: Request, env: Env): Promise<Response> {
   const path = new URL(request.url).pathname;
   if (path === "/api/channex/test") {
@@ -227,15 +283,27 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
   if (path === "/api/channex/run-now") {
     if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });
     if (!(await callerIsPlatformAdmin(request, env))) return json(403, { ok: false, message: "Only the platform owner can do this." });
-    return json(200, await runJob(env));
+    const bookings = await pollBookings(env);
+    const rooms = await runJob(env);
+    return json(200, { ok: bookings.ok && rooms.ok, message: `${rooms.message} Bookings: ${bookings.message}`, hotels: rooms.hotels, failed: rooms.failed + bookings.failed });
   }
   return json(404, { ok: false, message: "Not found." });
 }
 
 export default {
   /** Runs on the schedule in wrangler.jsonc. */
-  async scheduled(_event: unknown, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<void> {
-    ctx.waitUntil(runJob(env).then((r) => { if (!r.ok) console.log("channex job:", r.message); }));
+  async scheduled(event: { scheduledTime?: number } | undefined, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<void> {
+    // The schedule fires every 2 minutes. Prices and rooms go out every time; booking messages are fetched every 10 minutes.
+    const minute = new Date(event?.scheduledTime ?? NaN).getUTCMinutes();
+    const work = async () => {
+      if (minute % 10 < 2) {
+        const b = await pollBookings(env);
+        if (!b.ok) console.log("channex bookings:", b.message);
+      }
+      const r = await runJob(env);
+      if (!r.ok) console.log("channex job:", r.message);
+    };
+    ctx.waitUntil(work());
   },
   async fetch(request: Request, env: Env): Promise<Response> {
     if (new URL(request.url).pathname.startsWith("/api/")) return handleApi(request, env);

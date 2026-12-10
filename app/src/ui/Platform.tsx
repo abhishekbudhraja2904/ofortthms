@@ -2,7 +2,7 @@
 // Only a login listed as a platform admin gets any data here; everyone else is refused by the database.
 import React, { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
-import { FEATURES, type ChannexRunResult, type ChannexSyncRow, type ChannexTestResult, type Feature, type PlatformHotel, type SubPaymentSummary, type SubscriptionState } from "../domain/types.ts";
+import { FEATURES, type ChannexBookingsStatus, type ChannexRunResult, type ChannexSyncRow, type ChannexTestResult, type Feature, type PlatformHotel, type SubPaymentSummary, type SubscriptionState } from "../domain/types.ts";
 import { todayIn } from "../domain/availability.ts";
 import { PasswordInput, useAction, useToast, fmtDay } from "./kit.tsx";
 import { money } from "./Billing.tsx";
@@ -56,8 +56,10 @@ export function PlatformPage({ api }: { api: DataApi }) {
   const [runRes, setRunRes] = useState<ChannexRunResult | null>(null);
   const [sync, setSync] = useState<ChannexSyncRow[] | null>(null);
   const loadSync = useCallback(async () => { try { setSync(await api.channexSyncStatus()); } catch { /* the card still works without the list */ } }, [api]);
-  useEffect(() => { loadSync(); }, [loadSync]);
-  const runNow = () => runAct.run(async () => { setRunRes(null); setRunRes(await api.channexRunNow()); await loadSync(); });
+  const [bk, setBk] = useState<ChannexBookingsStatus | null>(null);
+  const loadBk = useCallback(async () => { try { setBk(await api.channexBookingsStatus()); } catch { /* the card still works without the list */ } }, [api]);
+  useEffect(() => { loadSync(); loadBk(); }, [loadSync, loadBk]);
+  const runNow = () => runAct.run(async () => { setRunRes(null); setRunRes(await api.channexRunNow()); await loadSync(); await loadBk(); });
   const connectAct = useAction();
   const [connectRes, setConnectRes] = useState<{ id: string; ok: boolean; message: string } | null>(null);
   const connectChannex = (hotelId: string) => connectAct.run(async () => { setConnectRes(null); const r = await api.channexConnectHotel(hotelId); setConnectRes({ id: hotelId, ...r }); });
@@ -198,6 +200,22 @@ export function PlatformPage({ api }: { api: DataApi }) {
                   <span className={s.last_error ? "" : "mute"} style={s.last_error ? { color: "var(--bad, #b3261e)" } : undefined}>
                     {s.last_error ? `Problem: ${s.last_error}` : s.last_ok_at ? `Sent ${new Date(s.last_ok_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}${s.pending ? ", changes waiting" : ""}` : "Not sent yet"}
                   </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--line)" }}>
+          <b>Bookings from the booking sites</b>
+          <div className="sm mute">New, changed and cancelled bookings are fetched every 10 minutes (or when you press the button above) and appear as reservations without a room number. {bk ? `${bk.received} brought in so far.` : ""}</div>
+          {bk?.last_poll_at && <div className="sm mute" style={{ marginTop: 4 }}>Last checked {new Date(bk.last_poll_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.</div>}
+          {bk?.last_error && <div className="sm" style={{ marginTop: 4, color: "var(--bad, #b3261e)" }}>Problem: {bk.last_error}</div>}
+          {bk && bk.recent.length > 0 && (
+            <div style={{ marginTop: 8 }}>
+              {bk.recent.map((x, i) => (
+                <div key={i} className="sm" style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "3px 0" }}>
+                  <span>{x.site ?? "Site"} {x.code ?? ""} · {x.status ?? ""} · {x.hotel ?? ""}</span>
+                  <span className="mute">{x.result}</span>
                 </div>
               ))}
             </div>

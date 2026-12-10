@@ -304,3 +304,155 @@ await t("run-now is for the platform owner only; the scheduled job runs on its o
   await waited;
   assert.ok(calls.some((c) => c.fn === "channex_job_claim"));
 });
+
+// ---- bringing in bookings ----
+import { pollBookings } from "../worker/index.ts";
+import { slimRevision } from "../worker/bookings.ts";
+
+const revItem = (id: string, booking: string, status = "new", over: any = {}) => ({
+  type: "booking_revision", id,
+  attributes: {
+    id, property_id: "P", booking_id: booking, unique_id: "BDC-" + booking, ota_reservation_code: booking, ota_name: "Booking.com", status,
+    payment_collect: "ota", arrival_date: "2026-12-20", departure_date: "2026-12-22", amount: "6000.00", currency: "INR", notes: "Late arrival",
+    occupancy: { adults: 2, children: 0, infants: 0 },
+    guarantee: { card_number: "411111******1111", cvv: "***", cardholder_name: "Anita Rao" },
+    customer: { name: "Anita", surname: "Rao", phone: "9811100001", mail: "anita@example.com", address: "Somewhere 1" },
+    services: [{ name: "Breakfast" }],
+    rooms: [{ room_type_id: "R1", rate_plan_id: "RP1", checkin_date: "2026-12-20", checkout_date: "2026-12-22", amount: "6000.00", days: { "2026-12-20": "3000.00", "2026-12-21": "3000.00" }, occupancy: { adults: 2, children: 0, infants: 0 }, guests: [{ name: "Anita" }] }],
+    ...over,
+  },
+});
+
+/** Fake Channex feed (replies with the given pages in turn, then empty) and fake database. */
+function fakeFeed(opts: { pages?: any[][]; applyFails?: (rev: any) => string | null; ackFails?: boolean; feedStatus?: number } = {}) {
+  const calls: { kind: string; path?: string; args?: any }[] = [];
+  const pages = [...(opts.pages ?? [])];
+  globalThis.fetch = (async (input: any, init?: any) => {
+    const url = String(input?.url ?? input);
+    const body = init?.body ? JSON.parse(init.body) : undefined;
+    if (url.includes("/rest/v1/rpc/")) {
+      const fn = url.split("/rpc/")[1];
+      calls.push({ kind: fn, args: body });
+      if (fn === "channex_apply_revision") {
+        const bad = opts.applyFails?.(body.p_rev);
+        if (bad) return new Response(JSON.stringify({ message: bad }), { status: 400 });
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      return new Response(null, { status: 204 });
+    }
+    const path = url.replace("https://staging.channex.io/api/v1", "");
+    calls.push({ kind: "channex " + (init?.method ?? "GET"), path });
+    if (path.startsWith("/booking_revisions/feed")) {
+      if (opts.feedStatus) return new Response("{}", { status: opts.feedStatus });
+      return new Response(JSON.stringify({ data: pages.shift() ?? [], meta: {} }), { status: 200 });
+    }
+    if (path.endsWith("/ack")) return opts.ackFails ? new Response("{}", { status: 500 }) : new Response(JSON.stringify({ meta: { message: "Success" } }), { status: 200 });
+    return new Response("{}", { status: 404 });
+  }) as any;
+  return calls;
+}
+
+await t("a booking message is reduced to what we need: no card, no e-mail", () => {
+  const s = slimRevision(revItem("rev1", "B1"))!;
+  assert.equal(s.booking_id, "B1");
+  assert.equal(s.customer.phone, "9811100001");
+  assert.equal(s.rooms[0].days!["2026-12-20"], "3000.00");
+  const text = JSON.stringify(s);
+  assert.ok(!text.includes("411111") && !text.includes("cvv") && !text.includes("anita@example.com") && !text.includes("Somewhere"));
+  assert.equal(slimRevision({ attributes: { id: "x" } }), null);
+});
+
+await t("new bookings are saved first and confirmed to Channex after", async () => {
+  const calls = fakeFeed({ pages: [[revItem("rev1", "B1"), revItem("rev2", "B2")]] });
+  const r = await pollBookings(jobEnv());
+  assert.equal(r.ok, true);
+  assert.equal(r.received, 2);
+  const order = calls.map((c) => c.kind + (c.path?.endsWith("/ack") ? ":" + c.path : ""));
+  assert.deepEqual(order.slice(0, 5), ["channex GET", "channex_apply_revision", "channex POST:/booking_revisions/rev1/ack", "channex_apply_revision", "channex POST:/booking_revisions/rev2/ack"]);
+  const apply = calls.find((c) => c.kind === "channex_apply_revision")!;
+  assert.equal(apply.args.p_token, "job-token");
+  assert.ok(!JSON.stringify(apply.args).includes("411111"));
+  const report = calls.find((c) => c.kind === "channex_bookings_report")!;
+  assert.equal(report.args.p_received, 2);
+  assert.equal(report.args.p_error, null);
+});
+
+await t("a booking that cannot be saved is not confirmed, and its later changes wait", async () => {
+  const calls = fakeFeed({
+    pages: [[revItem("rev1", "B1"), revItem("rev2", "B1", "modified"), revItem("rev3", "B2")]],
+    applyFails: (rev) => (rev.id === "rev1" ? "room type R1 at Channex is not connected to a room type here" : null),
+  });
+  const r = await pollBookings(jobEnv());
+  assert.equal(r.ok, false);
+  assert.equal(r.received, 1);
+  assert.equal(r.failed, 1);
+  assert.match(r.message, /not connected to a room type/);
+  const acks = calls.filter((c) => c.path?.endsWith("/ack")).map((c) => c.path);
+  assert.deepEqual(acks, ["/booking_revisions/rev3/ack"]);
+  assert.equal(calls.filter((c) => c.kind === "channex_apply_revision").length, 2);   // rev2 never tried
+  const report = calls.find((c) => c.kind === "channex_bookings_report")!;
+  assert.match(report.args.p_error, /not connected/);
+});
+
+await t("if Channex cannot be told, the booking is already saved and counted as a problem", async () => {
+  const calls = fakeFeed({ pages: [[revItem("rev1", "B1")]], ackFails: true });
+  const r = await pollBookings(jobEnv());
+  assert.equal(r.ok, false);
+  assert.match(r.message, /could not confirm/);
+  assert.equal(calls.filter((c) => c.kind === "channex_apply_revision").length, 1);
+});
+
+await t("an empty feed is fine and is reported", async () => {
+  const calls = fakeFeed({ pages: [] });
+  const r = await pollBookings(jobEnv());
+  assert.equal(r.ok, true);
+  assert.equal(r.message, "No new bookings.");
+  assert.equal(calls.find((c) => c.kind === "channex_bookings_report")!.args.p_received, 0);
+});
+
+await t("a Channex problem is reported and nothing is saved", async () => {
+  const calls = fakeFeed({ feedStatus: 401 });
+  const r = await pollBookings(jobEnv());
+  assert.equal(r.ok, false);
+  assert.match(r.message, /refused the key/);
+  assert.ok(!calls.some((c) => c.kind === "channex_apply_revision"));
+  assert.match(calls.find((c) => c.kind === "channex_bookings_report")!.args.p_error, /refused the key/);
+});
+
+await t("missing secrets are explained before anything is called", async () => {
+  const calls = fakeFeed({});
+  const r = await pollBookings(env({ CHANNEX_JOB_TOKEN: undefined }));
+  assert.equal(r.ok, false);
+  assert.match(r.message, /CHANNEX_JOB_TOKEN/);
+  assert.equal(calls.length, 0);
+});
+
+await t("the schedule fetches bookings only every 10 minutes, rooms and prices every time", async () => {
+  for (const [minute, expectFeed] of [[0, true], [2, false], [10, true], [14, false]] as const) {
+    const calls = fakeFeed({ pages: [] });
+    let waited: Promise<unknown> | null = null;
+    await (worker as any).scheduled({ scheduledTime: Date.UTC(2026, 11, 10, 9, minute) }, jobEnv(), { waitUntil: (p: Promise<unknown>) => { waited = p; } });
+    await waited;
+    assert.equal(calls.some((c) => c.path?.startsWith("/booking_revisions/feed")), expectFeed, `minute ${minute}`);
+    assert.ok(calls.some((c) => c.kind === "channex_job_claim"), `rooms and prices at minute ${minute}`);
+  }
+});
+
+await t("run-now brings in bookings and sends rooms and prices", async () => {
+  fakeNet({ admin: true });
+  const base = globalThis.fetch;
+  const calls = fakeFeed({ pages: [[revItem("rev1", "B1")]] });
+  const inner = globalThis.fetch;
+  globalThis.fetch = (async (input: any, init?: any) => {
+    const url = String(input?.url ?? input);
+    if (url.includes("am_platform_admin")) return new Response("true", { status: 200 });
+    if (url.includes("channex_job_claim")) { calls.push({ kind: "channex_job_claim" }); return new Response("[]", { status: 200 }); }
+    return inner(input, init);
+  }) as any;
+  const res = await worker.fetch(req("/api/channex/run-now"), jobEnv());
+  const body: any = await res.json();
+  assert.equal(body.ok, true);
+  assert.match(body.message, /Bookings: Brought in 1/);
+  assert.ok(calls.some((c) => c.kind === "channex_apply_revision"));
+  void base;
+});
