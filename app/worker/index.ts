@@ -72,6 +72,7 @@ async function channex(env: Env, method: string, path: string, body?: unknown): 
       method,
       headers: { "user-api-key": env.CHANNEX_API_KEY ?? "", accept: "application/json", "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(20000),   // never wait for Channex forever
     });
     let json: any = null;
     try { json = await r.json(); } catch { /* no body */ }
@@ -283,8 +284,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
   if (path === "/api/channex/run-now") {
     if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });
     if (!(await callerIsPlatformAdmin(request, env))) return json(403, { ok: false, message: "Only the platform owner can do this." });
-    const bookings = await pollBookings(env);
-    const rooms = await runJob(env);
+    const [bookings, rooms] = await Promise.all([pollBookings(env), runJob(env)]);
     return json(200, { ok: bookings.ok && rooms.ok, message: `${rooms.message} Bookings: ${bookings.message}`, hotels: rooms.hotels, failed: rooms.failed + bookings.failed });
   }
   return json(404, { ok: false, message: "Not found." });

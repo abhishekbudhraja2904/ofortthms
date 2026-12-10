@@ -292,6 +292,22 @@ export class OfflineApi implements DataApi, OfflineControl {
     });
   }
 
+  /**
+   * For the platform owner's Channex buttons. Channex can be slow, so these wait much longer than a normal screen, and a slow
+   * answer is NOT taken to mean the internet is gone (that would switch the whole app to offline mode).
+   */
+  private slowServerCall<T>(name: string, what: string, args: any[]): Promise<T> {
+    return this.lock(async () => {
+      if (this.useReplica()) throw new DataError("OFFLINE", `${what} needs the internet. Try again when you are online.`);
+      const ms = (this.o.timeoutMs ?? 12000) * 5;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const slow = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new DataError("UNKNOWN", `${what} is taking longer than expected. It may still finish. Wait a minute and look at the status below.`)), ms); });
+      try { return (await Promise.race([(this.server as any)[name](...args), slow])) as T; }
+      catch (e) { if (isNetworkError(e)) { this.goOffline(); throw new DataError("OFFLINE", `${what} needs the internet. Try again when you are online.`); } throw e; }
+      finally { clearTimeout(timer); }
+    });
+  }
+
   private needsInternet<T>(name: string, what: string, args: any[]): Promise<T> {
     return this.lock(async () => {
       if (this.useReplica()) throw new DataError("OFFLINE", `${what} needs the internet. Try again when you are online.`);
@@ -611,11 +627,11 @@ export class OfflineApi implements DataApi, OfflineControl {
   adminSetFeatures(hotelId: string, plan: string, features: Feature[]): Promise<void> { return this.needsInternet("adminSetFeatures", "Changing features", [hotelId, plan, features]); }
   getSubscription(): Promise<SubscriptionInfo | null> { return this.needsInternet("getSubscription", "The subscription status", []); }
   isPlatformAdmin(): Promise<boolean> { return this.needsInternet("isPlatformAdmin", "The platform check", []); }
-  channexConnectHotel(hotelId: string): Promise<ChannexConnectResult> { return this.needsInternet("channexConnectHotel", "Connecting to Channex", [hotelId]); }
+  channexConnectHotel(hotelId: string): Promise<ChannexConnectResult> { return this.slowServerCall("channexConnectHotel", "Connecting to Channex", [hotelId]); }
   channexSyncStatus(): Promise<ChannexSyncRow[]> { return this.needsInternet("channexSyncStatus", "The Channex status", []); }
   channexBookingsStatus(): Promise<ChannexBookingsStatus> { return this.needsInternet("channexBookingsStatus", "The booking status", { last_poll_at: null, last_error: null, last_error_at: null, received: 0, recent: [] }); }
-  channexRunNow(): Promise<ChannexRunResult> { return this.needsInternet("channexRunNow", "Sending to Channex", []); }
-  channexTest(): Promise<ChannexTestResult> { return this.needsInternet("channexTest", "The Channex test", []); }
+  channexRunNow(): Promise<ChannexRunResult> { return this.slowServerCall("channexRunNow", "Sending to Channex", []); }
+  channexTest(): Promise<ChannexTestResult> { return this.slowServerCall("channexTest", "The Channex test", []); }
   adminListHotels(): Promise<PlatformHotel[]> { return this.needsInternet("adminListHotels", "The list of hotels", []); }
   adminCreateOwnerLogin(input: NewOwnerLogin): Promise<void> { return this.needsInternet("adminCreateOwnerLogin", "Adding a hotel", [input]); }
   adminRecordPayment(hotelId: string, input: NewSubPayment): Promise<Day> { return this.needsInternet("adminRecordPayment", "Recording a payment", [hotelId, input]); }

@@ -313,4 +313,21 @@ await t("the remembered sign-in is read from Supabase's own storage entry", () =
   assert.equal(rememberedEmail(mk({ "sb-abc-auth-token": "not json" })), null);
 });
 
+await t("a slow Channex button waits longer and does not switch the app to offline mode", async () => {
+  const { api, server } = await rig();
+  await api.start();
+  (server as any).channexRunNow = () => new Promise((r) => setTimeout(() => r({ ok: true, message: "done", hotels: 0, failed: 0 }), 700));   // slower than the normal 300 ms limit here
+  const r = await api.channexRunNow();
+  assert.equal(r.ok, true);
+  assert.equal(api.status().state, "online");
+});
+
+await t("a Channex button that never answers says it is slow, and the app stays online", async () => {
+  const { api, server } = await rig();
+  await api.start();
+  (server as any).channexRunNow = () => new Promise(() => {});
+  await assert.rejects(() => api.channexRunNow(), (e: any) => e instanceof DataError && /taking longer than expected/.test(e.message));
+  assert.equal(api.status().state, "online");
+});
+
 console.log(`\n${passed} passed`);
