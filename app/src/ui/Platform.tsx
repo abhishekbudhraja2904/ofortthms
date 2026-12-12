@@ -83,7 +83,7 @@ export function PlatformPage({ api }: { api: DataApi }) {
   }, [api]);
   useEffect(() => { load(); }, [load]);
 
-  const edit = (h: PlatformHotel) => { if (open === h.hotel_id) { setOpen(null); return; } setPayFor(null); setOpen(h.hotel_id); setD(toDraft(h)); setPlan(h.plan_code ?? ""); setFeats(h.features ?? []); setPw(""); act.setError(""); };
+  const edit = (h: PlatformHotel) => { if (open === h.hotel_id) { setOpen(null); return; } setPayFor(null); setOpen(h.hotel_id); loadAmc(h.hotel_id); setD(toDraft(h)); setPlan(h.plan_code ?? ""); setFeats(h.features ?? []); setPw(""); act.setError(""); };
   const resetOwner = (h: PlatformHotel) => act.run(async () => {
     await api.resetPassword(h.owner_user_id!, pw); toast(`${h.owner_name ?? "The owner"}'s password is changed`); setPw("");
   });
