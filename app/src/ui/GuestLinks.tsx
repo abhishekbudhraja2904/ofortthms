@@ -7,26 +7,17 @@ import type { BookingRequest, BookingRequestStatus, CheckinLink, FormCData, Form
 import { HotelCtx, Modal, fmtDay, useAction, useIsOffline, useToast } from "./kit.tsx";
 import { idLabel } from "./GuestIds.tsx";
 import { waNumber } from "./Platform.tsx";
-import { formCMissing, formCText, hoursLeft } from "../domain/guestlinks.ts";
+import { FORM_C_NEEDED, formCMissing, formCText, hoursLeft } from "../domain/guestlinks.ts";
+const FORM_C_COUNT = FORM_C_NEEDED.length;
 
-const FIELDS: Array<{ key: keyof FormCData; label: string; type?: "date"; wide?: boolean }> = [
-  { key: "dob", label: "Date of birth", type: "date" },
-  { key: "profession", label: "Occupation" },
-  { key: "home_address", label: "Address in home country", wide: true },
-  { key: "passport_issue_place", label: "Passport issued at" },
-  { key: "passport_issue_date", label: "Passport issue date", type: "date" },
-  { key: "passport_expiry", label: "Passport expiry", type: "date" },
-  { key: "visa_no", label: "Visa number" },
-  { key: "visa_type", label: "Visa type" },
-  { key: "visa_issue_place", label: "Visa issued at" },
-  { key: "visa_issue_date", label: "Visa issue date", type: "date" },
-  { key: "visa_expiry", label: "Visa expiry", type: "date" },
-  { key: "arrived_from", label: "Arrived from (place)" },
-  { key: "arrival_date", label: "Date of arrival in India", type: "date" },
-  { key: "arrival_port", label: "Port of arrival" },
-  { key: "purpose", label: "Purpose of visit" },
-  { key: "next_destination", label: "Next destination" },
+type FieldDef = { key: keyof FormCData; label: string; type?: "date" };
+const SECTIONS: Array<{ title: string; wide?: boolean; fields: FieldDef[] }> = [
+  { title: "About the guest", fields: [{ key: "dob", label: "Date of birth", type: "date" }, { key: "profession", label: "Occupation" }, { key: "home_address", label: "Address in home country" }] },
+  { title: "Passport", fields: [{ key: "passport_issue_place", label: "Issued at" }, { key: "passport_issue_date", label: "Issue date", type: "date" }, { key: "passport_expiry", label: "Expiry date", type: "date" }] },
+  { title: "Visa", fields: [{ key: "visa_no", label: "Visa number" }, { key: "visa_type", label: "Visa type" }, { key: "visa_issue_place", label: "Issued at" }, { key: "visa_issue_date", label: "Issue date", type: "date" }, { key: "visa_expiry", label: "Expiry date", type: "date" }] },
+  { title: "This trip", fields: [{ key: "arrived_from", label: "Arrived from (place)" }, { key: "arrival_date", label: "Date of arrival in India", type: "date" }, { key: "arrival_port", label: "Port of arrival" }, { key: "purpose", label: "Purpose of visit" }, { key: "next_destination", label: "Next destination" }] },
 ];
+
 // ─────────────────────────── Form C page ───────────────────────────
 export function FormCPage({ api }: { api: DataApi }) {
   const offline = useIsOffline();
@@ -36,52 +27,66 @@ export function FormCPage({ api }: { api: DataApi }) {
   const [open, setOpen] = useState<string | null>(null);
   const [draft, setDraft] = useState<FormCData>({});
   const [loadError, setLoadError] = useState("");
-  const load = useCallback(async () => { try { setRows(await api.listFormC()); setLoadError(""); } catch (e) { setLoadError((e as Error).message); } }, [api]);
+  const [loaded, setLoaded] = useState(false);
+  const load = useCallback(async () => { try { setRows(await api.listFormC()); setLoadError(""); } catch (e) { setLoadError((e as Error).message); } setLoaded(true); }, [api]);
   useEffect(() => { load(); }, [load]);
 
   const start = (r: FormCRow) => { setOpen(r.stay_id); setDraft({ ...(r.form_c ?? {}) }); act.setError(""); };
   const save = (r: FormCRow) => act.run(async () => { await api.saveFormC(r.guest_id, draft); toast("Saved"); await load(); });
-  const copy = (r: FormCRow, d: FormCData) => navigator.clipboard?.writeText(formCText(r, d)).then(() => toast("Details copied"), () => toast("Could not copy. Select the text and copy it."));
+  const copy = (r: FormCRow, d: FormCData) => navigator.clipboard?.writeText(formCText(r, d)).then(() => toast("Details copied. Paste them into the portal."), () => toast("Could not copy. Select the text and copy it."));
+  // most urgent first: in house, then least time left
+  const sorted = [...rows].sort((a, b) => Number(b.in_house) - Number(a.in_house) || hoursLeft(a.checked_in_at) - hoursLeft(b.checked_in_at));
   const todo = rows.filter((r) => r.in_house && formCMissing(r.form_c).length > 0).length;
 
   return (
     <>
-      <div className="top"><div><h1>Form C</h1><p className="mute">Every foreign guest must be reported on the FRRO portal (indianfrro.gov.in) within 24 hours of check-in. Keep their details here, then copy them across.</p></div></div>
+      <div className="top"><div><h1>Form C</h1><p className="mute">Every foreign guest must be reported on the FRRO portal within 24 hours of check-in. Keep their details here, copy them across, and open the portal.</p></div>
+        <a className="btn sec" href="https://indianfrro.gov.in" target="_blank" rel="noreferrer">Open FRRO portal</a></div>
       {offline && <div className="banner">Form C needs the internet.</div>}
       {loadError && <div className="banner" role="alert">{loadError} <button className="btn sm sec" onClick={load}>Try again</button></div>}
+      {todo > 0 && <div className="banner" role="status">{todo} {todo === 1 ? "guest still needs" : "guests still need"} details before the report can be filed.</div>}
       <div className="card">
         <h3 style={{ marginTop: 0 }}>Foreign guests</h3>
-        {rows.length === 0 && <p className="mute">No foreign guests in house. A guest counts as foreign when "Foreign guest" is ticked on their ID.</p>}
-        {todo > 0 && <p className="sm" style={{ color: "var(--red)" }}>{todo} {todo === 1 ? "guest has" : "guests have"} details still missing.</p>}
-        {rows.map((r) => {
-          const miss = formCMissing(r.form_c), left = hoursLeft(r.checked_in_at);
+        {loaded && rows.length === 0 && <p className="mute">No foreign guests in the house right now. When a guest is marked "Foreign guest" on their ID, they appear here with a 24 hour countdown.</p>}
+        {sorted.map((r) => {
+          const miss = formCMissing(r.form_c), left = hoursLeft(r.checked_in_at), done = miss.length === 0, isOpen = open === r.stay_id;
+          const urgent = r.in_house && !done && left < 6;
           return (
-            <div key={r.stay_id} style={{ borderTop: "1px solid var(--line)", padding: "10px 0" }}>
+            <div key={r.stay_id} style={{ borderTop: "1px solid var(--line)", padding: "12px 0" }}>
               <div className="arr">
                 <div>
-                  <b>Room {r.room}</b> · {r.guest_name} <span className="sm mute">· {r.nationality ?? "nationality not set"} · {r.id_number ? `${idLabel(r.id_type)} ${r.id_number}` : "no ID"}</span>
-                  <div className="sm" style={{ marginTop: 2 }}>
-                    {miss.length === 0 ? <span className="chip st-ready">Details complete</span> : <span className="chip st-cleaning">{miss.length} to fill</span>}{" "}
-                    {r.in_house && (left < 0 ? <span style={{ color: "var(--red)", fontWeight: 600 }}>Report is {-left}h late if not filed</span> : <span className="mute">{left}h left to file</span>)}
+                  <b>Room {r.room}</b> · {r.guest_name}
+                  <div className="sm mute">{r.nationality ?? "Nationality not set"} · {r.id_number ? `${idLabel(r.id_type)} ${r.id_number}` : "no ID yet"}</div>
+                  <div className="sm" style={{ marginTop: 4, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                    {done ? <span className="chip st-ready">Ready to file</span> : <span className="chip st-cleaning">{FORM_C_COUNT - miss.length} of {FORM_C_COUNT} filled</span>}
+                    {r.in_house && !done && (left < 0 ? <span style={{ color: "var(--red)", fontWeight: 700 }}>{-left}h overdue</span> : <span style={urgent ? { color: "var(--red)", fontWeight: 700 } : undefined} className={urgent ? undefined : "mute"}>{left}h left to file</span>)}
                   </div>
                 </div>
-                <button className="btn sm sec" disabled={offline} onClick={() => (open === r.stay_id ? setOpen(null) : start(r))}>{open === r.stay_id ? "Close" : "Details"}</button>
+                <button className={"btn sm" + (isOpen ? " sec" : done ? " sec" : "")} disabled={offline} onClick={() => (isOpen ? setOpen(null) : start(r))} aria-expanded={isOpen}>{isOpen ? "Close" : done ? "View" : "Fill in"}</button>
               </div>
-              {open === r.stay_id && (
-                <div style={{ marginTop: 10 }}>
-                  <div className="row" style={{ flexWrap: "wrap" }}>
-                    {FIELDS.map((f) => (
-                      <div className="field" key={f.key} style={f.wide ? { flexBasis: "100%" } : undefined}>
-                        <label className="f" htmlFor={`fc-${r.stay_id}-${f.key}`}>{f.label}</label>
-                        <input id={`fc-${r.stay_id}-${f.key}`} type={f.type ?? "text"} value={draft[f.key] ?? ""} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })} />
+              {isOpen && (
+                <div style={{ marginTop: 12 }}>
+                  {SECTIONS.map((sec) => (
+                    <fieldset key={sec.title} style={{ border: 0, padding: 0, margin: "0 0 12px" }}>
+                      <legend className="sm" style={{ fontWeight: 700, padding: 0, marginBottom: 6 }}>{sec.title}</legend>
+                      <div className="row" style={{ flexWrap: "wrap" }}>
+                        {sec.fields.map((f) => {
+                          const need = FORM_C_NEEDED.includes(f.key), empty = !draft[f.key]?.trim();
+                          return (
+                            <div className="field" key={f.key} style={{ minWidth: 200 }}>
+                              <label className="f" htmlFor={`fc-${r.stay_id}-${f.key}`}>{f.label}{need && <span style={{ color: "var(--red)" }} title="Needed for the report"> *</span>}</label>
+                              <input id={`fc-${r.stay_id}-${f.key}`} type={f.type ?? "text"} value={draft[f.key] ?? ""} aria-required={need} style={need && empty ? { borderColor: "var(--amber, #E0A800)" } : undefined} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })} />
+                            </div>
+                          );
+                        })}
                       </div>
-                    ))}
-                  </div>
+                    </fieldset>
+                  ))}
+                  <p className="sm mute" style={{ margin: "0 0 10px" }}><span style={{ color: "var(--red)" }}>*</span> needed for the report.</p>
                   {act.error && <div className="banner" role="alert">{act.error}</div>}
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <button className="btn" disabled={act.busy} onClick={() => save(r)}>Save details</button>
                     <button className="btn sec" onClick={() => copy(r, draft)}>Copy for the portal</button>
-                    <a className="btn sec" href="https://indianfrro.gov.in" target="_blank" rel="noreferrer">Open FRRO portal</a>
                   </div>
                 </div>
               )}
@@ -98,6 +103,11 @@ export function FormCPage({ api }: { api: DataApi }) {
 export const publicLink = (kind: "book" | "checkin", key: string) => `${location.origin}${location.pathname}#/${kind}/${key}`;
 const statusLabel: Record<BookingRequestStatus, string> = { new: "New", replied: "Replied", booked: "Booked", declined: "Declined" };
 
+const ago = (iso: string) => {
+  const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+  return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : `${Math.floor(m / 1440)} d ago`;
+};
+
 export function BookingRequestsPage({ api }: { api: DataApi }) {
   const offline = useIsOffline();
   const toast = useToast();
@@ -105,58 +115,69 @@ export function BookingRequestsPage({ api }: { api: DataApi }) {
   const act = useAction();
   const [rows, setRows] = useState<BookingRequest[]>([]);
   const [slug, setSlug] = useState<string | null>(null);
+  const [noLink, setNoLink] = useState(false);
+  const [show, setShow] = useState<"new" | "all">("new");
   const [loadError, setLoadError] = useState("");
-  const load = useCallback(async () => { try { setRows(await api.listBookingRequests()); setLoadError(""); } catch (e) { setLoadError((e as Error).message); } }, [api]);
+  const [loaded, setLoaded] = useState(false);
+  const load = useCallback(async () => { try { setRows(await api.listBookingRequests()); setLoadError(""); } catch (e) { setLoadError((e as Error).message); } setLoaded(true); }, [api]);
   useEffect(() => { load(); }, [load]);
-  const getLink = () => act.run(async () => { setSlug(await api.getPublicSlug()); });
+  // the link is made the first time and shown straight away; front desk cannot make it, so they are told who can
+  useEffect(() => { if (!offline) api.getPublicSlug().then(setSlug).catch(() => setNoLink(true)); }, [api, offline]);
   const copy = (text: string, what: string) => navigator.clipboard?.writeText(text).then(() => toast(what + " copied"), () => toast("Could not copy. Select the text and copy it."));
   const mark = (id: string, s: BookingRequestStatus) => act.run(async () => { await api.setBookingRequestStatus(id, s); await load(); });
   const reply = (r: BookingRequest) => `Hello ${r.name.split(" ")[0]}, thank you for your request at ${hotel?.name ?? "our hotel"} for ${fmtDay(r.check_in)} to ${fmtDay(r.check_out)}${r.type_name ? ` (${r.type_name})` : ""}, ${r.adults} ${r.adults === 1 ? "guest" : "guests"}. `;
   const fresh = rows.filter((r) => r.status === "new").length;
+  const shown = show === "new" ? rows.filter((r) => r.status === "new") : rows;
+  const url = slug ? publicLink("book", slug) : "";
 
   return (
     <>
-      <div className="top"><div><h1>Booking requests{fresh > 0 ? ` (${fresh} new)` : ""}</h1><p className="mute">Guests send their dates from your booking link. Nothing is booked and no money is taken: you reply, and make the booking yourself.</p></div></div>
+      <div className="top"><div><h1>Booking requests{fresh > 0 ? ` (${fresh} new)` : ""}</h1><p className="mute">Guests send their dates from your booking link. Nothing is booked and no money is taken: you reply, then make the booking yourself.</p></div></div>
       {offline && <div className="banner">Booking requests need the internet.</div>}
       {loadError && <div className="banner" role="alert">{loadError} <button className="btn sm sec" onClick={load}>Try again</button></div>}
       <div className="card" style={{ marginBottom: 16 }}>
         <h3 style={{ marginTop: 0 }}>Your booking link</h3>
-        {!slug ? (
+        {slug ? (
           <>
-            <p className="sm mute">Share it on WhatsApp, Instagram or Google. Owner and manager can create it.</p>
-            <button className="btn" disabled={act.busy || offline} onClick={getLink}>Show my booking link</button>
-          </>
-        ) : (
-          <>
-            <input readOnly aria-label="Your booking link" value={publicLink("book", slug)} onFocus={(e) => e.target.select()} />
+            <p className="sm mute" style={{ marginTop: 0 }}>Put it in your WhatsApp status, Instagram bio and Google listing.</p>
+            <input readOnly aria-label="Your booking link" value={url} onFocus={(e) => e.target.select()} />
             <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-              <button className="btn sm" onClick={() => copy(publicLink("book", slug), "Link")}>Copy link</button>
-              <a className="btn sm sec" href={publicLink("book", slug)} target="_blank" rel="noreferrer">Open it</a>
+              <button className="btn sm" onClick={() => copy(url, "Link")}>Copy link</button>
+              <a className="btn sm green" href={`https://wa.me/?text=${encodeURIComponent(`Book ${hotel?.name ?? "our hotel"} directly: ${url}`)}`} target="_blank" rel="noreferrer">Share on WhatsApp</a>
+              <a className="btn sm sec" href={url} target="_blank" rel="noreferrer">Preview</a>
             </div>
           </>
-        )}
-        {act.error && <div className="banner" role="alert" style={{ marginTop: 10 }}>{act.error}</div>}
+        ) : noLink ? <p className="sm mute" style={{ margin: 0 }}>The owner or a manager needs to open this page once to create the link.</p>
+          : <p className="sm mute" style={{ margin: 0 }}>{offline ? "Needs the internet." : "Getting your link…"}</p>}
       </div>
       <div className="card">
-        <h3 style={{ marginTop: 0 }}>Requests</h3>
-        {rows.length === 0 && <p className="mute">No requests yet.</p>}
-        {rows.map((r) => (
-          <div key={r.id} style={{ borderTop: "1px solid var(--line)", padding: "10px 0" }}>
+        <div className="arr" style={{ marginBottom: 6 }}>
+          <h3 style={{ margin: 0 }}>Requests</h3>
+          <div style={{ display: "flex", gap: 6 }} role="group" aria-label="Show">
+            <button className={"tog" + (show === "new" ? " on" : "")} aria-pressed={show === "new"} onClick={() => setShow("new")}>New{fresh > 0 ? ` (${fresh})` : ""}</button>
+            <button className={"tog" + (show === "all" ? " on" : "")} aria-pressed={show === "all"} onClick={() => setShow("all")}>All ({rows.length})</button>
+          </div>
+        </div>
+        {loaded && shown.length === 0 && <p className="mute">{rows.length === 0 ? "No requests yet. When a guest uses your link, the request appears here." : "No new requests. Everything has been answered."}</p>}
+        {shown.map((r) => (
+          <div key={r.id} style={{ borderTop: "1px solid var(--line)", padding: "12px 0" }}>
             <div className="arr">
               <div>
-                <b>{r.name}</b> · {r.phone} <span className={"chip " + (r.status === "new" ? "st-arriving" : r.status === "booked" ? "st-ready" : r.status === "declined" ? "st-cancelled" : "st-inhouse")}>{statusLabel[r.status]}</span>
-                <div className="sm">{fmtDay(r.check_in)} to {fmtDay(r.check_out)} · {r.adults} {r.adults === 1 ? "guest" : "guests"}{r.type_name ? ` · ${r.type_name}` : ""}</div>
+                <b>{r.name}</b> <span className="sm mute">· {r.phone} · {ago(r.created_at)}</span>{" "}
+                <span className={"chip " + (r.status === "new" ? "st-arriving" : r.status === "booked" ? "st-ready" : r.status === "declined" ? "st-cancelled" : "st-inhouse")}>{statusLabel[r.status]}</span>
+                <div>{fmtDay(r.check_in)} to {fmtDay(r.check_out)} · {r.adults} {r.adults === 1 ? "guest" : "guests"}{r.type_name ? ` · ${r.type_name}` : ""}</div>
                 {r.note && <div className="sm mute">“{r.note}”</div>}
                 {r.email && <div className="sm mute">{r.email}</div>}
               </div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
                 <a className="btn sm green" href={`https://wa.me/${waNumber(r.phone)}?text=${encodeURIComponent(reply(r))}`} target="_blank" rel="noreferrer" onClick={() => r.status === "new" && mark(r.id, "replied")}>Reply on WhatsApp</a>
                 {r.status !== "booked" && <button className="btn sm sec" disabled={act.busy} onClick={() => mark(r.id, "booked")}>Mark booked</button>}
-                {r.status !== "declined" && r.status !== "booked" && <button className="btn sm sec" disabled={act.busy} onClick={() => mark(r.id, "declined")}>Decline</button>}
+                {r.status !== "declined" && r.status !== "booked" && <button className="btn sm red" disabled={act.busy} onClick={() => mark(r.id, "declined")}>Decline</button>}
               </div>
             </div>
           </div>
         ))}
+        {act.error && <div className="banner" role="alert" style={{ marginTop: 10 }}>{act.error}</div>}
       </div>
     </>
   );
