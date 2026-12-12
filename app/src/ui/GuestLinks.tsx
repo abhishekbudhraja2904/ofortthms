@@ -6,7 +6,8 @@ import type { DataApi } from "../data/api.ts";
 import type { BookingRequest, BookingRequestStatus, CheckinLink, FormCData, FormCRow, ReservationRow } from "../domain/types.ts";
 import { HotelCtx, Modal, fmtDay, useAction, useIsOffline, useToast } from "./kit.tsx";
 import { idLabel } from "./GuestIds.tsx";
-import { waNumber } from "./Platform.tsx";
+// Guest numbers go to WhatsApp exactly as saved (digits only); no +91 is added.
+const waAsSaved = (raw: string) => raw.replace(/\D/g, "").replace(/^00/, "");
 import { FORM_C_NEEDED, formCMissing, formCText, hoursLeft } from "../domain/guestlinks.ts";
 const FORM_C_COUNT = FORM_C_NEEDED.length;
 
@@ -170,7 +171,7 @@ export function BookingRequestsPage({ api }: { api: DataApi }) {
                 {r.email && <div className="sm mute">{r.email}</div>}
               </div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                <a className="btn sm green" href={`https://wa.me/${waNumber(r.phone)}?text=${encodeURIComponent(reply(r))}`} target="_blank" rel="noreferrer" onClick={() => r.status === "new" && mark(r.id, "replied")}>Reply on WhatsApp</a>
+                <a className="btn sm green" href={`https://wa.me/${waAsSaved(r.phone)}?text=${encodeURIComponent(reply(r))}`} target="_blank" rel="noreferrer" onClick={() => r.status === "new" && mark(r.id, "replied")}>Reply on WhatsApp</a>
                 {r.status !== "booked" && <button className="btn sm sec" disabled={act.busy} onClick={() => mark(r.id, "booked")}>Mark booked</button>}
                 {r.status !== "declined" && r.status !== "booked" && <button className="btn sm red" disabled={act.busy} onClick={() => mark(r.id, "declined")}>Decline</button>}
               </div>
@@ -203,7 +204,7 @@ export function CheckinLinkWindow({ api, res, onClose }: { api: DataApi; res: Re
             : <p className="sm mute">The guest has not filled it in yet. Send them this message.</p>}
           <textarea readOnly aria-label="Message to send" rows={5} style={{ width: "100%", minHeight: 120, fontFamily: "inherit" }} value={msg} onFocus={(e) => e.target.select()} />
           <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-            {res.guest_phone && <a className="btn green" href={`https://wa.me/${waNumber(res.guest_phone)}?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer">Send on WhatsApp</a>}
+            {res.guest_phone && <a className="btn green" href={`https://wa.me/${waAsSaved(res.guest_phone)}?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer">Send on WhatsApp</a>}
             <button className="btn sec" onClick={() => navigator.clipboard?.writeText(msg).then(() => toast("Message copied"), () => toast("Could not copy."))}>Copy message</button>
             <button className="btn sec" onClick={onClose}>Close</button>
           </div>
