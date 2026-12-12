@@ -551,3 +551,35 @@ export interface ChannexBookingsStatus {
 }
 /** What "Send to Channex now" answers. */
 export interface ChannexRunResult { ok: boolean; message: string; hotels: number; failed: number }
+
+// ───────── Form C, booking request link, guest self check-in ─────────
+/** The extra details a hotel reports for a foreign guest. Dates are YYYY-MM-DD text. */
+export interface FormCData {
+  dob?: string; passport_issue_place?: string; passport_issue_date?: string; passport_expiry?: string;
+  visa_no?: string; visa_type?: string; visa_issue_place?: string; visa_issue_date?: string; visa_expiry?: string;
+  arrived_from?: string; arrival_date?: string; arrival_port?: string; purpose?: string; next_destination?: string; home_address?: string; profession?: string;
+}
+/** A foreign guest in the house (or who left in the last 3 days) and what is filled in. */
+export interface FormCRow {
+  stay_id: string; guest_id: string; guest_name: string; room: string; nationality: string | null;
+  id_type: GuestIdType | null; id_number: string | null; checked_in_at: string; in_house: boolean; form_c: FormCData | null;
+}
+export type BookingRequestStatus = "new" | "replied" | "booked" | "declined";
+/** A request a guest sent from the hotel's public booking link. */
+export interface BookingRequest {
+  id: string; name: string; phone: string; email: string | null; check_in: Day; check_out: Day; adults: number;
+  room_type_id: string | null; type_name: string | null; note: string | null; status: BookingRequestStatus; created_at: string;
+}
+export interface CheckinLink { token: string; done_at: string | null; arrival_time: string | null }
+
+/** What the public pages (no sign-in) can ask for. Separate from DataApi on purpose: it can do only these four things. */
+export interface PublicHotel { name: string; city: string | null; phone: string | null; room_types: Array<{ id: string; name: string }> }
+export interface PublicBookRequest { name: string; phone: string; email?: string; check_in: Day; check_out: Day; adults: number; room_type_id?: string; note?: string }
+export interface PreCheckinInfo { hotel: string; guest: string; check_in: Day; check_out: Day; open: boolean; done_at: string | null }
+export interface PreCheckinInput { id_type: GuestIdType; id_number: string; is_foreign: boolean; nationality?: string; arrival_time?: string; form_c?: FormCData }
+export interface PublicApi {
+  publicHotel(slug: string): Promise<PublicHotel | null>;
+  submitBookRequest(slug: string, p: PublicBookRequest): Promise<void>;
+  preCheckinGet(token: string): Promise<PreCheckinInfo | null>;
+  preCheckinSave(token: string, p: PreCheckinInput): Promise<void>;
+}

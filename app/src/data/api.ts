@@ -7,7 +7,7 @@ import type { ServiceState } from "../domain/service.ts";
 import type { ReportData } from "../domain/report.ts";
 import type {
   BoardRoom, ApprovalRow, CashExpected, CashHandover, OwnerToday, CheckInInput, Day, DayClose, ExportData, FolioInfo, NewDayClose, FreeRoom, NewCharge, NewPayment, Hotel, NewReservation, NewGroupBooking, GroupRoomInput, ReservationFilter, ReservationRow, RoomType, NewCard, StayInfo, HkTask, HkStaff, NewRooms, CreditNote, NewCreditNote, InvoiceListRow,
-  StaffCard, NewStaffCard, StaffCardStatus, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
+  StaffCard, NewStaffCard, StaffCardStatus, GuestIdInfo, GuestIdInput, FormCData, FormCRow, BookingRequest, BookingRequestStatus, CheckinLink, GuestIdStatusRow, IdSettings,
  StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestFlags, Ticket, NewTicket, TicketStatus, LostItem, NewLostItem, GuestVisit, SubscriptionInfo, PaymentMode, HotelFeatures, Feature, MenuItem, MenuItemInput, RestaurantBill, RestaurantBillDetail, NewRestaurantBill, RestaurantLine, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
 } from "../domain/types.ts";
 
@@ -172,6 +172,15 @@ export interface DataApi {
   setBlockedDoors(id: string, doors: string[]): Promise<void>;
 
   // ───── Stage 1.9: ID record for every guest ─────
+  /** Foreign guests in the house with their Form C details. */
+  listFormC(): Promise<FormCRow[]>;
+  saveFormC(guestId: string, data: FormCData): Promise<void>;
+  /** The hotel's public booking link name (made the first time it is asked for). Owner and manager. */
+  getPublicSlug(): Promise<string>;
+  listBookingRequests(): Promise<BookingRequest[]>;
+  setBookingRequestStatus(id: string, status: BookingRequestStatus): Promise<void>;
+  /** The private check-in link of one booking, and whether the guest has filled it in. */
+  getCheckinLink(reservationId: string): Promise<CheckinLink>;
   getGuestId(guestId: string): Promise<GuestIdInfo>;
   /** Needed for every guest, Indian or foreign. Replaces what was there. */
   saveGuestId(guestId: string, input: GuestIdInput): Promise<void>;

@@ -585,6 +585,12 @@ export class OfflineApi implements DataApi, OfflineControl {
   setGuestFlags(guestId: string, flags: GuestFlags): Promise<void> { return this.needsInternet("setGuestFlags", "Changing guest notes", [guestId, flags]); }
   adminGetAmc(hotelId: string): Promise<{ live: boolean; until: string | null }> { return this.needsInternet("adminGetAmc", "The AMC switch", [hotelId]) as Promise<{ live: boolean; until: string | null }>; }
   adminSetAmc(hotelId: string, live: boolean, until: string | null): Promise<void> { return this.needsInternet("adminSetAmc", "The AMC switch", [hotelId, live, until]); }
+  listFormC(): Promise<import("../domain/types.ts").FormCRow[]> { return this.needsInternet("listFormC", "Form C", []) as Promise<import("../domain/types.ts").FormCRow[]>; }
+  saveFormC(guestId: string, data: import("../domain/types.ts").FormCData): Promise<void> { return this.needsInternet("saveFormC", "Saving Form C details", [guestId, data]); }
+  getPublicSlug(): Promise<string> { return this.needsInternet("getPublicSlug", "The booking link", []) as Promise<string>; }
+  listBookingRequests(): Promise<import("../domain/types.ts").BookingRequest[]> { return this.needsInternet("listBookingRequests", "Booking requests", []) as Promise<import("../domain/types.ts").BookingRequest[]>; }
+  setBookingRequestStatus(id: string, status: import("../domain/types.ts").BookingRequestStatus): Promise<void> { return this.needsInternet("setBookingRequestStatus", "Updating a booking request", [id, status]); }
+  getCheckinLink(reservationId: string): Promise<import("../domain/types.ts").CheckinLink> { return this.needsInternet("getCheckinLink", "The check-in link", [reservationId]) as Promise<import("../domain/types.ts").CheckinLink>; }
   getServiceState(): Promise<ServiceState> { return this.needsInternet("getServiceState", "The Service tab", []) as Promise<ServiceState>; }
   saveServiceState(state: ServiceState): Promise<void> { return this.needsInternet("saveServiceState", "Saving in the Service tab", [state]); }
   listTickets(): Promise<Ticket[]> { return this.needsInternet("listTickets", "Maintenance tickets", []) as Promise<Ticket[]>; }

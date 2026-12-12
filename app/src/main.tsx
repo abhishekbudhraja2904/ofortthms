@@ -3,7 +3,8 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { createClient } from "@supabase/supabase-js";
-import { createSupabaseApi, createSupabaseAuth } from "./data/supabase.ts";
+import { createSupabaseApi, createSupabaseAuth, createSupabasePublicApi } from "./data/supabase.ts";
+import { PublicBookPage, PublicCheckinPage, parsePublicRoute } from "./ui/Public.tsx";
 import { OfflineApi, browserKV } from "./data/offline.ts";
 import { fetchSnapshot } from "./data/snapshot.ts";
 import { HttpLockProvider } from "../../lock/http-provider.ts";
@@ -62,6 +63,15 @@ function SignIn({ onDone }: { onDone: () => void }) {
 }
 
 function Root() {
+  // a guest opening the booking or check-in link sees that page and never the sign-in or the app
+  const [hash, setHash] = useState(location.hash);
+  useEffect(() => { const h = () => setHash(location.hash); window.addEventListener("hashchange", h); return () => window.removeEventListener("hashchange", h); }, []);
+  const pub = parsePublicRoute(hash);
+  if (pub) { const papi = createSupabasePublicApi(sb); return pub.kind === "book" ? <PublicBookPage api={papi} slug={pub.key} /> : <PublicCheckinPage api={papi} token={pub.key} />; }
+  return <Private />;
+}
+
+function Private() {
   const [user, setUser] = useState<{ email: string } | null | undefined>(undefined);
   useEffect(() => { auth.currentUser().then(setUser); }, []);
   useEffect(() => { if (user) void offline.start(); }, [user]);

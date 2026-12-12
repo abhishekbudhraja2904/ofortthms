@@ -11,6 +11,7 @@ import { ReportsPage } from "./Reports.tsx";
 import { DayClosePage } from "./DayClose.tsx";
 import { StaffCardsPage } from "./StaffCards.tsx";
 import { GuestIdsPage } from "./GuestIds.tsx";
+import { BookingRequestsPage, FormCPage } from "./GuestLinks.tsx";
 import { RoomsPage } from "./RoomsPage.tsx";
 import { KeysPage } from "./Keys.tsx";
 import { Reservations } from "./Reservations.tsx";
@@ -37,14 +38,14 @@ import { CheckOutSheet } from "./CheckOut.tsx";
 import { BillModal } from "./Billing.tsx";
 import type { BoardRoom, ReservationRow } from "../domain/types.ts";
 
-type Page = "home" | "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "rates" | "maintenance" | "lostfound" | "platform" | "restaurant" | "banquet" | "service" | "lockcare" | "svcguides" | "svcrooms" | "svcyearly" | "svcrefer";
+type Page = "home" | "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "rates" | "maintenance" | "lostfound" | "platform" | "restaurant" | "banquet" | "service" | "lockcare" | "svcguides" | "svcrooms" | "svcyearly" | "svcrefer" | "formc" | "bookreq";
 
 /** Menu entries that hold several pages show them as tabs at the top, so the menu stays short. The first page is where the entry opens. */
 const TABS: Partial<Record<Page, { page: Page; label: string }[]>> = {
-  desk: [{ page: "home", label: "Home" }, { page: "desk", label: "Rooms" }, { page: "tape", label: "Tape chart" }, { page: "reservations", label: "Reservations" }],
+  desk: [{ page: "home", label: "Home" }, { page: "desk", label: "Rooms" }, { page: "tape", label: "Tape chart" }, { page: "reservations", label: "Reservations" }, { page: "bookreq", label: "Booking requests" }],
   keys: [{ page: "keys", label: "Check-in and keys" }, { page: "carddesk", label: "Card desk" }, { page: "staffcards", label: "Staff cards" }],
   housekeeping: [{ page: "housekeeping", label: "Cleaning" }, { page: "maintenance", label: "Maintenance" }, { page: "lostfound", label: "Lost and found" }],
-  guests: [{ page: "guests", label: "Guests" }, { page: "guestids", label: "Guest IDs" }],
+  guests: [{ page: "guests", label: "Guests" }, { page: "guestids", label: "Guest IDs" }, { page: "formc", label: "Form C" }],
   billing: [{ page: "billing", label: "Bills" }, { page: "invoices", label: "Invoices" }],
   dayclose: [{ page: "dayclose", label: "Day close" }, { page: "cashhand", label: "Cash handover" }, { page: "approvals", label: "Approvals" }],
   service: [{ page: "service", label: "Report a problem" }, { page: "lockcare", label: "Lock care" }, { page: "svcguides", label: "Guides" }, { page: "svcrooms", label: "Room register" }, { page: "svcyearly", label: "Yearly report" }, { page: "svcrefer", label: "Refer a hotel" }],
@@ -78,8 +79,8 @@ const PLATFORM_NAV = { group: "Platform", items: [{ page: "platform" as Page, la
 /** Which menu pages each job sees. This only tidies the menu; the database enforces the real rules. */
 const ROLE_PAGES: Record<StaffRole, Page[] | "all"> = {
   owner: "all",
-  manager: ["home", "desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "reports", "rooms", "guestids", "staffcards", "hotelstaff", "restaurant", "banquet", "service", "lockcare", "svcguides", "svcrooms", "svcyearly", "svcrefer"],
-  front_desk: ["home", "desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "guestids", "restaurant", "banquet", "service", "lockcare", "svcguides", "svcrooms", "svcyearly", "svcrefer"],
+  manager: ["home", "desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "reports", "rooms", "guestids", "staffcards", "hotelstaff", "restaurant", "banquet", "service", "lockcare", "svcguides", "svcrooms", "svcyearly", "svcrefer", "formc", "bookreq"],
+  front_desk: ["home", "desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "guestids", "restaurant", "banquet", "service", "lockcare", "svcguides", "svcrooms", "svcyearly", "svcrefer", "formc", "bookreq"],
   housekeeping: ["housekeeping", "maintenance", "lostfound"],
   accountant: ["billing", "invoices", "dayclose", "reports"],
 };
@@ -282,6 +283,8 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
           {page === "reports" && <ReportsPage api={api} />}
           {page === "dayclose" && <DayClosePage api={api} />}
           {page === "guestids" && <GuestIdsPage api={api} />}
+          {page === "formc" && <FormCPage api={api} />}
+          {page === "bookreq" && <BookingRequestsPage api={api} />}
           {page === "staffcards" && <StaffCardsPage api={api} lock={lock} staff={staff} />}
           {page === "carddesk" && <CardDeskPage api={api} lock={lock} goBilling={() => setPage("billing")} />}
           {page === "platform" && <PlatformPage api={api} />}

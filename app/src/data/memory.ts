@@ -8,7 +8,7 @@ import type { Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInp
 import type {
   BoardRoom, BoardStatus, CardRow, ChargeRow, CheckInInput, Day, FolioInfo, FreeRoom, InvoiceRow, NewCharge, NewPayment, PaymentRow, Hotel, NewCard, NewReservation, NewGroupBooking, GroupRoomInput, StayInfo, ReservationFilter, ReservationRow,
   ReservationSource, ReservationStatus, RoomType, HkTask, HkStaff, HkStatus, CreditNote, NewCreditNote, InvoiceListRow, NewRooms, DayClose, NewDayClose, ExportData,
-  StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
+  StaffCard, NewStaffCard, StaffCardStatus, FormCData, FormCRow, BookingRequest, BookingRequestStatus, CheckinLink, PublicApi, PublicHotel, PublicBookRequest, PreCheckinInfo, PreCheckinInput, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
  StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestFlags, Ticket, NewTicket, TicketStatus, LostItem, NewLostItem, GuestVisit, SubscriptionInfo, PaymentMode, HotelFeatures, Feature, MenuItem, MenuItemInput, RestaurantBill, RestaurantBillDetail, NewRestaurantBill, RestaurantLine, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
   ApprovalRow, CashExpected, CashHandover, OwnerToday, OwnerFlag,
 } from "../domain/types.ts";
@@ -30,11 +30,13 @@ export interface GuestRec {
   id: string; name: string; phone: string | null;
   notes?: string | null; blocked?: boolean; blockReason?: string | null;
   idType?: GuestIdType | null; idNumber?: string | null; isForeign?: boolean; nationality?: string | null; retainUntil?: Day | null;
+  formC?: FormCData | null;
 }
 export interface ResRec {
   id: string; guestId: string; typeId: string; roomId: string | null; status: ReservationStatus;
   source: ReservationSource; externalRef?: string | null; checkIn: Day; checkOut: Day; adults: number; rate: number; advance: number;
   notes: string | null; seq: number; groupId?: string | null;
+  checkinToken?: string; preCheckin?: { at: string; arrival_time: string | null } | null;
 }
 
 export interface HkRec { id: string; roomId: string; status: HkStatus; note: string | null; createdAt: string; doneAt: string | null; assignedTo?: string | null; doneBy?: string | null }
@@ -64,7 +66,7 @@ const SAMPLE_NAMES = [
   "S. Kapoor", "M. Bose", "N. Iyer", "V. Menon", "A. Joshi", "S. Reddy", "B. Sharma",
 ];
 
-export class MemoryDataApi implements DataApi {
+export class MemoryDataApi implements DataApi, PublicApi {
   private today: () => Day;
   private seed: boolean;
   private hotel: Hotel | null = null;
@@ -215,7 +217,7 @@ export class MemoryDataApi implements DataApi {
     const rec: ResRec = {
       id: this.id("res"), guestId: r.guestId, typeId: r.typeId, roomId: r.roomId, status: r.status, source: r.source, externalRef: r.externalRef ?? null,
       checkIn: r.checkIn, checkOut: r.checkOut, adults: r.adults ?? 1, rate: r.rate, advance: r.advance,
-      notes: r.notes ?? null, seq: ++this.seq,
+      notes: r.notes ?? null, seq: ++this.seq, checkinToken: Array.from({ length: 32 }, () => "0123456789abcdef"[Math.floor(Math.random() * 16)]).join(""), preCheckin: null,
     };
     this.res.push(rec);
     return rec;
@@ -1596,6 +1598,88 @@ export class MemoryDataApi implements DataApi {
     const c = this.staffCards.find((x) => x.id === id);
     if (!c) throw new DataError("NOT_FOUND", "card not found");
     c.blocked_doors = [...new Set(doors)];
+  }
+
+  // ───────── Form C, booking request link, guest self check-in (demo copy of the 0037 rules) ─────────
+  private publicSlug: string | null = null;
+  private bookingRequests: BookingRequest[] = [];
+  private cleanFormC(p?: FormCData | null): FormCData {
+    const keys = ["dob", "passport_issue_place", "passport_issue_date", "passport_expiry", "visa_no", "visa_type", "visa_issue_place", "visa_issue_date", "visa_expiry", "arrived_from", "arrival_date", "arrival_port", "purpose", "next_destination", "home_address", "profession"];
+    const out: Record<string, string> = {};
+    for (const k of keys) { const v = (p as any)?.[k]; if (typeof v === "string" && v.trim()) out[k] = v.trim().slice(0, 200); }
+    return out as FormCData;
+  }
+  async listFormC(): Promise<FormCRow[]> {
+    this.needHotel();
+    const out: FormCRow[] = [];
+    for (const st of this.stays) {
+      const res = this.res.find((r) => r.id === st.resId); const g = res && this.guests.find((x) => x.id === res.guestId);
+      if (!g || !g.isForeign) continue;
+      if (!st.open) continue;   // the demo keeps no check-out time; the live list also shows guests who left in the last 3 days
+      const when = st.checkedInAt;
+      out.push({ stay_id: st.id, guest_id: g.id, guest_name: g.name, room: this.rooms.find((r) => r.id === st.roomId)!.number, nationality: g.nationality ?? null,
+        id_type: g.idType ?? null, id_number: g.idNumber ?? null, checked_in_at: when, in_house: st.open, form_c: g.formC ?? null });
+    }
+    return out.sort((a, b) => b.checked_in_at.localeCompare(a.checked_in_at));
+  }
+  async saveFormC(guestId: string, data: FormCData): Promise<void> {
+    this.needHotel();
+    const g = this.guests.find((x) => x.id === guestId);
+    if (!g) throw new DataError("NOT_FOUND", "guest not found");
+    g.formC = this.cleanFormC(data);
+  }
+  async getPublicSlug(): Promise<string> {
+    this.needHotel();
+    if (!this.publicSlug) this.publicSlug = (this.hotel!.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "hotel") + "-demo1";
+    return this.publicSlug;
+  }
+  async listBookingRequests(): Promise<BookingRequest[]> { this.needHotel(); return [...this.bookingRequests].sort((a, b) => b.created_at.localeCompare(a.created_at)); }
+  async setBookingRequestStatus(id: string, status: BookingRequestStatus): Promise<void> {
+    const r = this.bookingRequests.find((x) => x.id === id);
+    if (!r) throw new DataError("NOT_FOUND", "request not found");
+    r.status = status;
+  }
+  async getCheckinLink(reservationId: string): Promise<CheckinLink> {
+    this.needHotel();
+    const r = this.res.find((x) => x.id === reservationId);
+    if (!r?.checkinToken) throw new DataError("NOT_FOUND", "booking not found");
+    return { token: r.checkinToken, done_at: r.preCheckin?.at ?? null, arrival_time: r.preCheckin?.arrival_time ?? null };
+  }
+  // the public side
+  async publicHotel(slug: string): Promise<PublicHotel | null> {
+    if (!this.hotel || slug.trim().toLowerCase() !== this.publicSlug) return null;
+    return { name: this.hotel.name, city: this.hotel.city ?? null, phone: this.hotel.phone ?? null, room_types: this.types.map((t) => ({ id: t.id, name: t.name })) };
+  }
+  async submitBookRequest(slug: string, p: PublicBookRequest): Promise<void> {
+    if (!this.hotel || slug.trim().toLowerCase() !== this.publicSlug) throw new DataError("INVALID", "This link is not valid.");
+    const name = (p.name ?? "").trim(), phone = (p.phone ?? "").trim();
+    if (!name || name.length > 80) throw new DataError("INVALID", "Please enter your name.");
+    if (!/^[0-9+ ()-]{6,20}$/.test(phone)) throw new DataError("INVALID", "Please enter a valid phone number.");
+    const n = nightsBetween(p.check_in, p.check_out);
+    if (!p.check_in || p.check_in < this.today() || !(n > 0) || n > 60) throw new DataError("INVALID", "Please choose valid dates (up to 60 nights).");
+    if (!(p.adults >= 1 && p.adults <= 20)) throw new DataError("INVALID", "Please enter the number of guests.");
+    const recent = this.bookingRequests.filter((r) => r.phone === phone && Date.now() - new Date(r.created_at).getTime() < 86400000).length;
+    if (recent >= 5) throw new DataError("INVALID", "Too many requests. Please call the hotel.");
+    const type = this.types.find((t) => t.id === p.room_type_id);
+    this.bookingRequests.push({ id: this.id("breq"), name, phone, email: p.email?.trim() || null, check_in: p.check_in, check_out: p.check_out, adults: p.adults,
+      room_type_id: type?.id ?? null, type_name: type?.name ?? null, note: p.note?.trim().slice(0, 500) || null, status: "new", created_at: new Date().toISOString() });
+  }
+  async preCheckinGet(token: string): Promise<PreCheckinInfo | null> {
+    const r = this.res.find((x) => x.checkinToken === token.trim());
+    if (!r || !this.hotel) return null;
+    const g = this.guests.find((x) => x.id === r.guestId)!;
+    return { hotel: this.hotel.name, guest: g.name.split(" ")[0], check_in: r.checkIn, check_out: r.checkOut, open: r.status === "booked", done_at: r.preCheckin?.at ?? null };
+  }
+  async preCheckinSave(token: string, p: PreCheckinInput): Promise<void> {
+    const r = this.res.find((x) => x.checkinToken === token.trim());
+    if (!r || r.status !== "booked") throw new DataError("INVALID", "This link is no longer open. Please speak to the front desk.");
+    if (!["aadhaar", "passport", "driving_licence", "voter_id", "other"].includes(p.id_type)) throw new DataError("INVALID", "Please choose your ID type.");
+    if (!p.id_number?.trim()) throw new DataError("INVALID", "Please enter your ID number.");
+    const g = this.guests.find((x) => x.id === r.guestId)!;
+    g.idType = p.id_type; g.idNumber = p.id_number.trim().slice(0, 40); g.isForeign = !!p.is_foreign; g.retainUntil = null;
+    g.nationality = p.is_foreign ? p.nationality?.trim().slice(0, 60) || null : null;
+    if (p.is_foreign) g.formC = this.cleanFormC(p.form_c);
+    r.preCheckin = { at: new Date().toISOString(), arrival_time: p.arrival_time?.trim().slice(0, 20) || null };
   }
 
   async getGuestId(guestId: string): Promise<GuestIdInfo> {

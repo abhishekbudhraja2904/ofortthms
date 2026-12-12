@@ -890,6 +890,18 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     async setBlockedDoors(id, doors) {
       await run(sb.from("staff_cards").update({ blocked_doors: [...new Set(doors)] }).eq("id", id));
     },
+    async listFormC() {
+      const rows = await run<any[]>(sb.from("form_c_list").select("stay_id,guest_id,guest_name,room,nationality,id_type,id_number,checked_in_at,in_house,form_c").order("checked_in_at", { ascending: false }));
+      return rows;
+    },
+    async saveFormC(guestId, data) { await run(sb.rpc("save_form_c", { p_guest: guestId, p: data })); },
+    async getPublicSlug() { return run<string>(sb.rpc("ensure_public_slug")); },
+    async listBookingRequests() {
+      const rows = await run<any[]>(sb.from("booking_requests").select("id,name,phone,email,check_in,check_out,adults,room_type_id,note,status,created_at,room_types(name)").order("created_at", { ascending: false }).limit(200));
+      return rows.map((r) => ({ ...r, adults: num(r.adults), type_name: r.room_types?.name ?? null, room_types: undefined }));
+    },
+    async setBookingRequestStatus(id, status) { await run(sb.from("booking_requests").update({ status }).eq("id", id)); },
+    async getCheckinLink(reservationId) { return run<any>(sb.rpc("checkin_link", { p_res: reservationId })); },
     async getGuestId(guestId) {
       const g = await run<any>(sb.from("guests").select("id,name,id_type,id_number,is_foreign,nationality,retain_until").eq("id", guestId).single());
       return { guest_id: g.id, guest_name: g.name, id_type: g.id_type, id_number: g.id_number, is_foreign: !!g.is_foreign, nationality: g.nationality, retain_until: g.retain_until };
@@ -961,5 +973,27 @@ export function createSupabaseAuth(sb: any, storage?: Storage): AuthApi {
       if (error) throw new DataError("NOT_ALLOWED", signInMessage(error));
     },
     async signOut() { await sb.auth.signOut(); },
+  };
+}
+
+/**
+ * The public pages (booking request, self check-in). No sign-in: they call only four database functions that check
+ * everything they are given. The message the function raises is meant for the guest, so it is passed on as it is.
+ */
+export function createSupabasePublicApi(sb: any): import("../domain/types.ts").PublicApi {
+  const call = async <T>(fn: string, args: Record<string, unknown>): Promise<T> => {
+    let res: { data: T; error: any };
+    try { res = await sb.rpc(fn, args); } catch { throw new DataError("OFFLINE", "Could not reach the server. Please check your internet and try again."); }
+    if (res.error) {
+      const m = String(res.error.message ?? "");
+      throw new DataError("INVALID", /^(Please|This link|Too many)/.test(m) ? m : "Something went wrong. Please try again, or call the hotel.");
+    }
+    return res.data;
+  };
+  return {
+    publicHotel: async (slug) => (await call<any>("public_hotel", { p_slug: slug })) ?? null,
+    submitBookRequest: async (slug, p) => { await call("public_book_request", { p_slug: slug, p }); },
+    preCheckinGet: async (token) => (await call<any>("precheckin_get", { p_token: token })) ?? null,
+    preCheckinSave: async (token, p) => { await call("precheckin_save", { p_token: token, p }); },
   };
 }

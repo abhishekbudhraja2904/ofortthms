@@ -1,4 +1,5 @@
 import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { CheckinLinkWindow } from "./GuestLinks.tsx";
 import type { DataApi } from "../data/api.ts";
 import type { FreeRoom, ReservationRow, ReservationSource, RoomType } from "../domain/types.ts";
 import { PICKABLE, isSite, sourceLabel } from "../domain/sources.ts";
@@ -20,6 +21,7 @@ export function Reservations({ api, initial, lock, staff = "" }: { api: DataApi;
   const [creating, setCreating] = useState(initial === "new");
   const [importing, setImporting] = useState(false);
   const [assign, setAssign] = useState<ReservationRow | null>(null);
+  const [linkFor, setLinkFor] = useState<ReservationRow | null>(null);
   const [cancel, setCancel] = useState<ReservationRow | null>(null);
   const [dates, setDates] = useState<ReservationRow | null>(null);
   const [newGroup, setNewGroup] = useState(initial === "newgroup");
@@ -68,6 +70,7 @@ export function Reservations({ api, initial, lock, staff = "" }: { api: DataApi;
                     <td style={{ padding: 10, whiteSpace: "nowrap" }}>
                       {r.status === "booked" && <>
                         <button className="btn sec sm" onClick={() => setAdv(r)}>Advance</button>{" "}
+                        <button className="btn sec sm" onClick={() => setLinkFor(r)}>Check-in link</button>{" "}
                         <button className="btn sec sm" onClick={() => setAssign(r)}>{r.room_number ? "Change room" : "Assign room"}</button>{" "}
                         <button className="btn sec sm" onClick={() => setDates(r)}>Change dates</button>{" "}
                         <button className="btn red sm" onClick={() => setCancel(r)}>Cancel</button></>}
@@ -82,6 +85,7 @@ export function Reservations({ api, initial, lock, staff = "" }: { api: DataApi;
       </div>
       {importing && <ImportBookings api={api} onClose={() => setImporting(false)} onDone={load} />}
       {creating && <NewBooking api={api} onClose={() => setCreating(false)} onSaved={() => { setCreating(false); load(); }} />}
+      {linkFor && <CheckinLinkWindow api={api} res={linkFor} onClose={() => setLinkFor(null)} />}
       {assign && <AssignRoom api={api} res={assign} onClose={() => setAssign(null)} onSaved={() => { setAssign(null); load(); }} />}
       {dates && <ChangeDates api={api} res={dates} onClose={() => setDates(null)} onSaved={() => { setDates(null); load(); }} />}
       {newGroup && <NewGroupSheet api={api} onClose={() => setNewGroup(false)} onSaved={(id) => { setNewGroup(false); load(); setGroup(id); }} />}
