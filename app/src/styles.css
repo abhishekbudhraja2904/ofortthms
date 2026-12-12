@@ -556,3 +556,28 @@ html[data-theme=dark]{--amberText:#F5C86A}
 .bqrow{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;font:inherit;color:var(--ink);background:transparent;border:0;border-bottom:1px dashed var(--line);padding:9px 2px;cursor:pointer}
 .bqrow:hover{background:rgba(0,0,0,.025)}
 .bqadd{border:1px solid var(--line);border-radius:10px;padding:10px;margin:6px 0}
+
+/* Service pages */
+.svc-amc{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.svc-amc.live{border-left:4px solid #86BE5E}
+.svc-steps{display:flex;gap:6px;margin:10px 0}
+.svc-step{flex:1;font-size:12px;color:var(--mute,#778);text-align:center}
+.svc-step i{display:block;height:6px;border-radius:3px;background:rgba(128,140,160,.3);margin-bottom:4px}
+.svc-step.on{color:inherit;font-weight:600}.svc-step.on i{background:#86BE5E}
+.svc-req{padding:12px 0;border-top:1px solid rgba(128,140,160,.2)}.svc-req:first-of-type{border-top:0}
+.svc-reqtop{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.svc-pick,.svc-rooms{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.svc-due{border-left:4px solid #e0a030}
+.svc-check{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid rgba(128,140,160,.2)}
+.svc-health{display:flex;gap:24px;align-items:center;flex-wrap:wrap}
+.svc-score b{font-size:44px;line-height:1}.svc-score span{opacity:.6}
+.svc-parts{flex:1;min-width:240px;display:grid;gap:10px}
+.svc-partrow{display:flex;justify-content:space-between;font-size:13px;margin-bottom:3px}
+.svc-bar{height:8px;border-radius:4px;background:rgba(128,140,160,.25)}.svc-bar i{display:block;height:100%;border-radius:4px;background:#86BE5E}
+.svc-guide{border-top:1px solid rgba(128,140,160,.2)}
+.svc-guidehead{all:unset;cursor:pointer;display:flex;justify-content:space-between;width:100%;padding:12px 0;box-sizing:border-box}
+.svc-guidebody{padding:0 0 12px;display:grid;gap:6px}
+.svc-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+.svc-stat{border:1px solid rgba(128,140,160,.25);border-radius:10px;padding:14px;text-align:center}.svc-stat b{display:block;font-size:30px}.svc-stat span{font-size:13px;opacity:.7}
+@media print{.svc-stats{grid-template-columns:repeat(3,1fr)}}
+a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;flex:none}

@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import { MemoryDataApi } from "../src/data/memory.ts";
+import { buildSetupPayload, defaultSetup } from "../src/domain/setup.ts";
+import { addMonths, batteryInfo, checksInfo, healthScore, parseRooms, requestMessage, todayIST, whatsappLink, checkRequest, cardsLow, emptyServiceState } from "../src/domain/service.ts";
+
+const today = "2026-12-10";
+const s = emptyServiceState();
+s.installed_on = addMonths(today, -9);
+s.battery_rooms = [{ room: "101", changed_at: null }, { room: "102", changed_at: null }];
+assert.equal(batteryInfo(s, today).due_now, true);
+s.battery_rooms[0].changed_at = today; s.battery_rooms[1].changed_at = today;
+assert.equal(batteryInfo(s, today).due_now, false);
+assert.equal(batteryInfo(s, today).done, 2);
+assert.equal(checksInfo(s, today).due_now, true);
+s.checks_done = ["3:keys", "3:bolts"];
+assert.equal(checksInfo(s, today).due_now, false);
+assert.equal(healthScore(s, today).score, 100);
+assert.deepEqual(parseRooms("101-103, 201"), ["101", "102", "103", "201"]);
+assert.ok(checkRequest({ title: "", product: "x" }));
+assert.equal(checkRequest({ title: "a", product: "x" }), null);
+assert.ok(whatsappLink("hi").startsWith("https://wa.me/919312435438?text="));
+assert.ok(requestMessage("H", { product: "p", rooms: "1", title: "t", detail: "" }).includes("Problem: t"));
+assert.equal(cardsLow({ ...s, cards: { qty: 5, low_at: 10 } }), true);
+assert.equal(todayIST(new Date("2026-12-10T20:00:00Z")), "2026-12-11");
+
+const api = new MemoryDataApi();
+const su = defaultSetup(); su.hotel.name = "Svc Hotel"; su.ownerName = "Owner"; su.prefix = "SV";
+await api.createHotelFromSetup(buildSetupPayload(su) as any);
+const st = await api.getServiceState();
+st.requests.unshift({ id: "x", product: "p", rooms: "", title: "t", detail: "", status: "received", created_at: new Date().toISOString(), solved_at: null, video_sent: false });
+await api.saveServiceState(st);
+assert.equal((await api.getServiceState()).requests[0].id, "x");
+console.log("service tests passed");

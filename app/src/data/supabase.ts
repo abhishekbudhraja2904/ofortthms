@@ -1,3 +1,4 @@
+import { emptyServiceState, type ServiceState } from "../domain/service.ts";
 // The real back end: a thin layer over the views and functions in supabase/migrations.
 // Takes a supabase-js client (v2) so this file does not need the package itself.
 // NOT TESTED AGAINST A LIVE SUPABASE PROJECT. The database side (0001 to 0004) is tested; see docs/stage-1-2.md.
@@ -145,6 +146,8 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
       const r = await run<any>(sb.rpc("my_features"));
       return r ? { plan_code: r.plan_code ?? null, features: Array.isArray(r.features) ? r.features : [] } : null;
     },
+    async adminGetAmc(hotelId) { const r = await run<any[]>(sb.rpc("service_get_amc", { p_hotel: hotelId })); return { live: !!r[0]?.amc_live, until: r[0]?.amc_until ?? null }; },
+    async adminSetAmc(hotelId, live, until) { await run(sb.rpc("service_set_amc", { p_hotel: hotelId, p_live: live, p_until: until })); },
     async adminSetFeatures(hotelId, plan, features) { await run(sb.rpc("admin_set_features", { p_hotel: hotelId, p_plan: plan, p_features: features })); },
     async isPlatformAdmin() { return !!(await run<boolean>(sb.rpc("am_platform_admin"))); },
     async channexConnectHotel(hotelId: string): Promise<ChannexConnectResult> {
@@ -271,6 +274,21 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     },
     async setGuestFlags(guestId, f) {
       await run(sb.rpc("set_guest_flags", { p_guest: guestId, p_notes: f.notes, p_block: f.blocked, p_reason: f.reason }));
+    },
+    // ───── the Service tab (one saved record per hotel; see migration 0036) ─────
+    async getServiceState() {
+      const m = await mine(); if (!m) throw new DataError("NOT_FOUND", "no hotel");
+      const rows = await run<any[]>(sb.from("service_state").select("data,amc_live,amc_until").eq("hotel_id", m.hotel_id).limit(1));
+      // the AMC switch lives in its own columns that only OFORTT can write; it always wins over anything inside the data
+      return { ...emptyServiceState(), ...(rows[0]?.data ?? {}), amc: { live: !!rows[0]?.amc_live, until: rows[0]?.amc_until ?? null } } as ServiceState;
+    },
+    async saveServiceState(state) {
+      const m = await mine(); if (!m) throw new DataError("NOT_FOUND", "no hotel");
+      const data = { ...state, amc: undefined }, updated_at = new Date().toISOString();
+      // update first, insert only if there is no row yet: staff may write "data" but not the hotel or the AMC columns, so an upsert would be refused
+      const have = await run<any[]>(sb.from("service_state").select("hotel_id").eq("hotel_id", m.hotel_id).limit(1));
+      if (have.length) await run(sb.from("service_state").update({ data, updated_at }).eq("hotel_id", m.hotel_id));
+      else await run(sb.from("service_state").insert({ hotel_id: m.hotel_id, data, updated_at }));
     },
     async listTickets(): Promise<Ticket[]> {
       const rows = await run<any[]>(sb.from("maintenance_tickets").select("id,room_id,place,title,detail,priority,status,created_at,done_at,done_note,rooms(number)").order("created_at", { ascending: false }).limit(300));

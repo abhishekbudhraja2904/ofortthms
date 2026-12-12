@@ -3,6 +3,7 @@
 //   SupabaseDataApi (supabase.ts) the real thing, a thin layer over the functions in supabase/migrations
 import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
+import type { ServiceState } from "../domain/service.ts";
 import type { ReportData } from "../domain/report.ts";
 import type {
   BoardRoom, ApprovalRow, CashExpected, CashHandover, OwnerToday, CheckInInput, Day, DayClose, ExportData, FolioInfo, NewDayClose, FreeRoom, NewCharge, NewPayment, Hotel, NewReservation, NewGroupBooking, GroupRoomInput, ReservationFilter, ReservationRow, RoomType, NewCard, StayInfo, HkTask, HkStaff, NewRooms, CreditNote, NewCreditNote, InvoiceListRow,
@@ -271,6 +272,12 @@ export interface DataApi {
   listGuests(query?: string): Promise<GuestSummary[]>;
   /** Notes and the do-not-book list. Only the owner or a manager can change the list. */
   setGuestFlags(guestId: string, flags: GuestFlags): Promise<void>;
+  /** The Service tab: problem reports to OFORTT, lock care reminders, card stock, room notes, referrals. One saved record per hotel. */
+  /** Platform owner only: the OFORTT AMC switch for one hotel. */
+  adminGetAmc(hotelId: string): Promise<{ live: boolean; until: string | null }>;
+  adminSetAmc(hotelId: string, live: boolean, until: string | null): Promise<void>;
+  getServiceState(): Promise<ServiceState>;
+  saveServiceState(state: ServiceState): Promise<void>;
   listTickets(): Promise<Ticket[]>;
   createTicket(t: NewTicket): Promise<string>;
   updateTicket(id: string, patch: { status: TicketStatus; done_note?: string }): Promise<void>;

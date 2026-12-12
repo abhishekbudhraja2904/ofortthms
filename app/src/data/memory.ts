@@ -14,6 +14,7 @@ import type {
 } from "../domain/types.ts";
 import { roomNumber } from "../domain/setup.ts";
 import { buildReport, istDay } from "../domain/report.ts";
+import { emptyServiceState, addMonths, type ServiceState } from "../domain/service.ts";
 import type { Pricing } from "../domain/pricing.ts";
 import type { ReportData } from "../domain/report.ts";
 import { DataError, checkHotelPatch } from "./api.ts";
@@ -1261,6 +1262,8 @@ export class MemoryDataApi implements DataApi {
 
   // The demo shows everything.
   async myFeatures(): Promise<HotelFeatures | null> { return this.hotel ? { plan_code: "Advanced", features: ["restaurant", "banquet"] } : null; }
+  async adminGetAmc(_h: string): Promise<{ live: boolean; until: string | null }> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
+  async adminSetAmc(_h: string, _l: boolean, _u: string | null): Promise<void> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async adminSetFeatures(_h: string, _p: string, _f: Feature[]): Promise<void> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async getSubscription(): Promise<SubscriptionInfo | null> { return { state: "ok", days_left: null, valid_until: null, message: null, grace_days: 14 }; }
   async isPlatformAdmin(): Promise<boolean> { return false; }
@@ -1307,6 +1310,32 @@ export class MemoryDataApi implements DataApi {
     g.notes = f.notes.trim() || null; g.blocked = f.blocked; g.blockReason = f.blocked ? f.reason.trim() : null;
   }
 
+  private service: ServiceState | null = null;
+  /** The Service tab record. With demo data it starts as a hotel installed 11 months ago, so the reminders and the free AMC show. */
+  async getServiceState(): Promise<ServiceState> {
+    this.needHotel();
+    if (!this.service) {
+      this.service = emptyServiceState();
+      if (this.seed) {
+        const today = this.today(); const installed = addMonths(today, -11);
+        const rooms = [...this.rooms].map((r) => r.number).sort((a, b) => a.length - b.length || a.localeCompare(b));
+        const day = (n: number) => { const d = new Date(today + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString(); };
+        this.service = { ...emptyServiceState(),
+          amc: { live: true, until: addMonths(installed, 13) }, installed_on: addMonths(installed, -0),
+          battery_rooms: rooms.map((n, i) => ({ room: n, changed_at: i < Math.ceil(rooms.length * 0.4) ? day(-3).slice(0, 10) : null })),
+          cards: { qty: 40, low_at: 50 },
+          room_notes: { [rooms[Math.min(7, rooms.length - 1)] ?? "203"]: { model: "OFORTT RFID L-200", note: "Handle replaced in March" } },
+          requests: [
+            { id: "svc-1", product: "RFID hotel door lock", rooms: rooms[Math.min(7, rooms.length - 1)] ?? "203", title: "Card not opening the door", detail: "", status: "being_fixed", created_at: day(-2), solved_at: null, video_sent: true },
+            { id: "svc-2", product: "RFID hotel door lock", rooms: rooms[4] ?? "105", title: "Lock is beeping or low battery", detail: "", status: "solved", created_at: day(-40), solved_at: day(-39), video_sent: false },
+          ],
+          referrals: [{ id: "ref-1", name: "Hotel Sunrise", phone: "9876543210", status: "approved", created_at: day(-30) }],
+        };
+      }
+    }
+    return JSON.parse(JSON.stringify(this.service));
+  }
+  async saveServiceState(state: ServiceState): Promise<void> { this.needHotel(); this.service = JSON.parse(JSON.stringify(state)); }
   private tickets: Array<Ticket & { roomId: string | null }> = [];
   private lost: LostItem[] = [];
   async listTickets(): Promise<Ticket[]> {

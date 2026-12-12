@@ -95,6 +95,10 @@ export function PlatformPage({ api }: { api: DataApi }) {
     return { plan_code: x.plan_code.trim() || undefined, monthly: x.monthly.trim() === "" ? null : Number(x.monthly),
       valid_until: x.valid_until || null, warn_days: wd, grace_days: gd, message: x.message.trim() || null };
   };
+  const [amc, setAmc] = useState<{ live: boolean; until: string } | null>(null);
+  const amcAct = useAction();
+  const loadAmc = (id: string) => { setAmc(null); api.adminGetAmc(id).then((a) => setAmc({ live: a.live, until: a.until ?? "" })).catch(() => setAmc(null)); };
+  const saveAmc = (h: PlatformHotel, a: { live: boolean; until: string }) => amcAct.run(async () => { await api.adminSetAmc(h.hotel_id, a.live, a.until || null); setAmc(a); toast(`${h.name}: AMC perks ${a.live ? "switched on" : "switched off"}`); });
   const saveFeatures = (h: PlatformHotel) => act.run(async () => { await api.adminSetFeatures(h.hotel_id, plan, feats); toast(`${h.name}: plan and features saved`); await load(); });
   const save = (h: PlatformHotel) => act.run(async () => { await api.adminSaveSubscription(h.hotel_id, patchOf(d!)); toast("Saved"); await load(); });
   const startPay = (h: PlatformHotel) => {
@@ -311,6 +315,19 @@ export function PlatformPage({ api }: { api: DataApi }) {
                     ))}
                     <p className="sm mute" style={{ margin: "8px 0" }}>Switching a feature off keeps its old records readable; only new entries stop.</p>
                     <button className="btn sec" disabled={act.busy} onClick={() => saveFeatures(h)}>Save plan and features</button>
+                  </div>
+                  <div className="pfeat">
+                    <b>OFORTT AMC</b>
+                    <p className="sm mute" style={{ margin: "6px 0 8px" }}>Switch on for hotels under AMC. Their Service tab then shows all the AMC perks: lock care reminders, video-call support, yearly report and free months for referrals.</p>
+                    {!amc ? <div className="sm mute">Loading…</div> : (
+                      <>
+                        <label className="pfrow"><input type="checkbox" checked={amc.live} disabled={amcAct.busy} onChange={(e) => saveAmc(h, { ...amc, live: e.target.checked })} /> AMC perks switched on</label>
+                        <div className="field" style={{ marginTop: 8 }}><label className="f" htmlFor={"pl-amc-" + h.hotel_id}>AMC covered till (optional)</label>
+                          <input id={"pl-amc-" + h.hotel_id} type="date" value={amc.until} onChange={(e) => setAmc({ ...amc, until: e.target.value })} /></div>
+                        <button className="btn sm sec" disabled={amcAct.busy} onClick={() => saveAmc(h, amc)}>Save AMC date</button>
+                      </>
+                    )}
+                    {amcAct.error && <div className="sm" style={{ marginTop: 8, color: "var(--bad, #b3261e)" }}>{amcAct.error}</div>}
                   </div>
                   <div style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--line)" }}>
                     <b>Online booking sites (Channex)</b>

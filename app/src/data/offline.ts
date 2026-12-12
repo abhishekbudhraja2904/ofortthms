@@ -12,6 +12,7 @@
 //    the PC reconnects, so invoice numbers stay in sequence. The list of provisional-to-real numbers is kept.
 import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
+import type { ServiceState } from "../domain/service.ts";
 import type { ReportData } from "../domain/report.ts";
 import type {
   BoardRoom, CheckInInput, Day, FolioInfo, FreeRoom, Hotel, HkTask, HkStaff, CreditNote, NewCreditNote, InvoiceListRow, NewCard, NewCharge, NewPayment, NewReservation, NewGroupBooking, GroupRoomInput, NewRooms,
@@ -582,6 +583,10 @@ export class OfflineApi implements DataApi, OfflineControl {
   setPayTo(stayId: string, toStayId: string | null): Promise<void> { return this.needsInternet("setPayTo", "Sending a bill to another room", [stayId, toStayId]); }
   closeMovedBill(stayId: string): Promise<void> { return this.needsInternet("closeMovedBill", "Closing the bill", [stayId]); }
   setGuestFlags(guestId: string, flags: GuestFlags): Promise<void> { return this.needsInternet("setGuestFlags", "Changing guest notes", [guestId, flags]); }
+  adminGetAmc(hotelId: string): Promise<{ live: boolean; until: string | null }> { return this.needsInternet("adminGetAmc", "The AMC switch", [hotelId]) as Promise<{ live: boolean; until: string | null }>; }
+  adminSetAmc(hotelId: string, live: boolean, until: string | null): Promise<void> { return this.needsInternet("adminSetAmc", "The AMC switch", [hotelId, live, until]); }
+  getServiceState(): Promise<ServiceState> { return this.needsInternet("getServiceState", "The Service tab", []) as Promise<ServiceState>; }
+  saveServiceState(state: ServiceState): Promise<void> { return this.needsInternet("saveServiceState", "Saving in the Service tab", [state]); }
   listTickets(): Promise<Ticket[]> { return this.needsInternet("listTickets", "Maintenance tickets", []) as Promise<Ticket[]>; }
   createTicket(t: NewTicket): Promise<string> { return this.needsInternet("createTicket", "Reporting a problem", [t]) as Promise<string>; }
   updateTicket(id: string, patch: { status: TicketStatus; done_note?: string }): Promise<void> { return this.needsInternet("updateTicket", "Updating a ticket", [id, patch]); }

@@ -24,6 +24,7 @@ import { Wizard } from "./Wizard.tsx";
 import { CardDeskPage } from "./CardDesk.tsx";
 import { RatesPage } from "./Rates.tsx";
 import { MaintenancePage, LostFoundPage } from "./Maintenance.tsx";
+import { ServiceRequestsPage, LockCarePage, ServiceGuidesPage, ServiceRoomsPage, ServiceYearlyPage, ServiceReferPage } from "./Service.tsx";
 import { HelpPage } from "./Help.tsx";
 import { TapeChartPage } from "./TapeChart.tsx";
 import { TodayPage, ApprovalsPage, CashHandoverPage } from "./Owner.tsx";
@@ -36,7 +37,7 @@ import { CheckOutSheet } from "./CheckOut.tsx";
 import { BillModal } from "./Billing.tsx";
 import type { BoardRoom, ReservationRow } from "../domain/types.ts";
 
-type Page = "home" | "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "rates" | "maintenance" | "lostfound" | "platform" | "restaurant" | "banquet";
+type Page = "home" | "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "rates" | "maintenance" | "lostfound" | "platform" | "restaurant" | "banquet" | "service" | "lockcare" | "svcguides" | "svcrooms" | "svcyearly" | "svcrefer";
 
 /** Menu entries that hold several pages show them as tabs at the top, so the menu stays short. The first page is where the entry opens. */
 const TABS: Partial<Record<Page, { page: Page; label: string }[]>> = {
@@ -46,6 +47,7 @@ const TABS: Partial<Record<Page, { page: Page; label: string }[]>> = {
   guests: [{ page: "guests", label: "Guests" }, { page: "guestids", label: "Guest IDs" }],
   billing: [{ page: "billing", label: "Bills" }, { page: "invoices", label: "Invoices" }],
   dayclose: [{ page: "dayclose", label: "Day close" }, { page: "cashhand", label: "Cash handover" }, { page: "approvals", label: "Approvals" }],
+  service: [{ page: "service", label: "Report a problem" }, { page: "lockcare", label: "Lock care" }, { page: "svcguides", label: "Guides" }, { page: "svcrooms", label: "Room register" }, { page: "svcyearly", label: "Yearly report" }, { page: "svcrefer", label: "Refer a hotel" }],
   rooms: [{ page: "rooms", label: "Rooms and floors" }, { page: "rates", label: "Rates and items" }, { page: "hotelstaff", label: "Hotel and staff" }],
 };
 const entryOf = (p: Page): Page => (Object.keys(TABS) as Page[]).find((k) => TABS[k]!.some((t) => t.page === p)) ?? p;
@@ -67,6 +69,7 @@ const NAV: { group: string; items: { page: Page; label: string; icon: string }[]
   ] },
   { group: "Setup", items: [
     { page: "rooms", label: "Hotel setup", icon: "M3 21h18 M5 21V7l7-4 7 4v14 M9 21v-6h6v6" },
+    { page: "service", label: "Service", icon: "M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.2-.6-.6-2.2z" },
     { page: "help", label: "Help and support", icon: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3 M12 17h.01" },
   ] },
 ];
@@ -75,8 +78,8 @@ const PLATFORM_NAV = { group: "Platform", items: [{ page: "platform" as Page, la
 /** Which menu pages each job sees. This only tidies the menu; the database enforces the real rules. */
 const ROLE_PAGES: Record<StaffRole, Page[] | "all"> = {
   owner: "all",
-  manager: ["home", "desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "reports", "rooms", "guestids", "staffcards", "hotelstaff", "restaurant", "banquet"],
-  front_desk: ["home", "desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "guestids", "restaurant", "banquet"],
+  manager: ["home", "desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "reports", "rooms", "guestids", "staffcards", "hotelstaff", "restaurant", "banquet", "service", "lockcare", "svcguides", "svcrooms", "svcyearly", "svcrefer"],
+  front_desk: ["home", "desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "guestids", "restaurant", "banquet", "service", "lockcare", "svcguides", "svcrooms", "svcyearly", "svcrefer"],
   housekeeping: ["housekeeping", "maintenance", "lostfound"],
   accountant: ["billing", "invoices", "dayclose", "reports"],
 };
@@ -289,6 +292,12 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
           {page === "approvals" && <ApprovalsPage api={api} role={role} onChanged={() => setApprovalTick((n) => n + 1)} />}
           {page === "cashhand" && <CashHandoverPage api={api} role={role} />}
           {page === "maintenance" && <MaintenancePage api={api} />}
+          {page === "service" && <ServiceRequestsPage api={api} />}
+          {page === "lockcare" && <LockCarePage api={api} />}
+          {page === "svcguides" && <ServiceGuidesPage />}
+          {page === "svcrooms" && <ServiceRoomsPage api={api} />}
+          {page === "svcyearly" && <ServiceYearlyPage api={api} />}
+          {page === "svcrefer" && <ServiceReferPage api={api} />}
           {page === "lostfound" && <LostFoundPage api={api} canClose={role !== "housekeeping"} />}
           {page === "rates" && <RatesPage api={api} canEdit={role === "owner" || role === null} onChanged={loadHotel} />}
           {page === "hotelstaff" && <HotelStaffPage api={api} canEdit={role === "owner" || role === null} onHotelChanged={loadHotel} goHelp={() => setPage("help")} />}
