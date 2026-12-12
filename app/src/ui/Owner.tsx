@@ -195,7 +195,7 @@ export function TodayPage({ api, hotelName, go }: { api: DataApi; hotelName: str
         {tile("Leaving", String(facts.departures))}
         {t.money.refunds > 0 && tile("Refunds given", inr(t.money.refunds))}
       </div>
-      <button className="linkbtn" style={{ marginTop: 16 }} aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
+      <button className="btn sec" style={{ marginTop: 16, width: "100%", whiteSpace: "normal" }} aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
         {showAll ? "Hide" : "Show"} all voids, refunds, credit notes and cash differences this week ({t.flags.length})</button>
       {showAll && (t.flags.length === 0 ? <p className="mute">Nothing this week.</p> : (
         <div className="card" style={{ padding: 0, marginTop: 8 }}>
