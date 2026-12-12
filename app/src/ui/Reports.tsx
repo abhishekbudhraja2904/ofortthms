@@ -118,7 +118,7 @@ export function ReportsPage({ api }: { api: DataApi }) {
       {error && <div className="banner" role="alert">{error} <button className="btn sm sec" onClick={load}>Try again</button></div>}
       {!data && !error && <p className="mute">Loading…</p>}
       {data && (
-        <div className="print-area" style={{ display: "grid", gap: 16 }}>
+        <div className="print-area rpt" style={{ display: "grid", gap: 16 }}>
           <div>
             <h3 style={{ margin: "0 0 8px" }}>Rooms right now</h3>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(150px,1fr))", gap: 12 }}>
