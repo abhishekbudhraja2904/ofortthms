@@ -563,6 +563,7 @@ html[data-theme=dark]{--amberText:#F5C86A}
 /* Service pages */
 .svc-amc{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .svc-amc.live{border-left:4px solid #86BE5E}
+.svc-amc ~ .card{margin-top:16px}
 .svc-steps{display:flex;gap:6px;margin:10px 0}
 .svc-step{flex:1;font-size:12px;color:var(--mute,#778);text-align:center}
 .svc-step i{display:block;height:6px;border-radius:3px;background:rgba(128,140,160,.3);margin-bottom:4px}
