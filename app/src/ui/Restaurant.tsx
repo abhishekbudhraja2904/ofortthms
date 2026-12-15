@@ -1,7 +1,9 @@
 // Restaurant: menu, table/parcel/room bills, payment with its own GST invoice (RS series), or charge to a room.
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import type { DataApi } from "../data/api.ts";
-import type { BoardRoom, MenuItem, MenuItemInput, OrderType, PaymentMode, RestaurantBill, RestaurantBillDetail, StaffRole } from "../domain/types.ts";
+import type { BoardRoom, DishStock, MenuItem, MenuItemInput, OrderType, PaymentMode, RestaurantBill, RestaurantBillDetail, RestaurantOffer, RestaurantTable, StaffRole, StockItem } from "../domain/types.ts";
+import { otherBills, tableTiles, type TableTile } from "../domain/restaurantplus.ts";
+import { DiscountSheet, DishStockFields, dishStockValues, KotView, MergeSheet, OffersSetup, RestaurantReportPage, SplitSheet, StockPage, TableMap, TablesSetup, type KotShow } from "./RestaurantPlus.tsx";
 import { todayIn } from "../domain/availability.ts";
 import { Modal, useAction, useToast } from "./kit.tsx";
 import { InvoiceView, money } from "./Billing.tsx";
@@ -14,33 +16,64 @@ const newKey = () => Math.random().toString(36).slice(2) + Date.now().toString(3
 const time = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 
 export function RestaurantPage({ api, role }: { api: DataApi; role: StaffRole | null }) {
-  const canMenu = role === null || role === "owner" || role === "manager";
-  const [tab, setTab] = useState<"orders" | "menu">("orders");
+  const canSetup = role === null || role === "owner" || role === "manager";
+  const canReport = canSetup || role === "accountant";
+  const [tab, setTab] = useState<"orders" | "stock" | "report" | "setup">("orders");
+  const tabs: { key: typeof tab; label: string; show: boolean }[] = [
+    { key: "orders", label: "Orders", show: true }, { key: "stock", label: "Stock", show: canSetup }, { key: "report", label: "Sales", show: canReport }, { key: "setup", label: "Setup", show: canSetup },
+  ];
   return (
     <div>
       <div className="pagetabs" role="tablist">
-        <button role="tab" aria-selected={tab === "orders"} className={tab === "orders" ? "on" : ""} onClick={() => setTab("orders")}>Orders</button>
-        {canMenu && <button role="tab" aria-selected={tab === "menu"} className={tab === "menu" ? "on" : ""} onClick={() => setTab("menu")}>Menu</button>}
+        {tabs.filter((t) => t.show).map((t) => <button key={t.key} role="tab" aria-selected={tab === t.key} className={tab === t.key ? "on" : ""} onClick={() => setTab(t.key)}>{t.label}</button>)}
       </div>
-      {tab === "orders" ? <Orders api={api} /> : <MenuEditor api={api} />}
+      {tab === "orders" && <Orders api={api} role={role} />}
+      {tab === "stock" && canSetup && <StockPage api={api} />}
+      {tab === "report" && canReport && <RestaurantReportPage api={api} />}
+      {tab === "setup" && canSetup && <Setup api={api} />}
     </div>
   );
 }
 
-function Orders({ api }: { api: DataApi }) {
+function Setup({ api }: { api: DataApi }) {
+  const [part, setPart] = useState<"dishes" | "tables" | "offers">("dishes");
+  return (
+    <div>
+      <div className="hkchips" role="group" aria-label="Setup">
+        {([["dishes", "Dishes"], ["tables", "Tables"], ["offers", "Offers"]] as const).map(([k, l]) => <button key={k} className={"hkchip" + (part === k ? " on" : "")} aria-pressed={part === k} onClick={() => setPart(k)}>{l}</button>)}
+      </div>
+      {part === "dishes" && <MenuEditor api={api} />}
+      {part === "tables" && <TablesSetup api={api} />}
+      {part === "offers" && <OffersSetup api={api} />}
+    </div>
+  );
+}
+
+const signed = (n: number) => (n < 0 ? "−" + money(-n) : money(n));
+
+function Orders({ api, role }: { api: DataApi; role: StaffRole | null }) {
   const toast = useToast();
   const { busy, error, setError, run } = useAction();
+  const canFree = role === null || role === "owner" || role === "manager";
   const [menu, setMenu] = useState<MenuItem[]>([]);
   const [open, setOpen] = useState<RestaurantBill[]>([]);
   const [today, setToday] = useState<RestaurantBill[]>([]);
+  const [tables, setTables] = useState<RestaurantTable[]>([]);
+  const [offers, setOffers] = useState<RestaurantOffer[]>([]);
   const [cur, setCur] = useState<string | null>(null);
   const [bill, setBill] = useState<RestaurantBillDetail | null>(null);
   const [drafts, setDrafts] = useState<Record<string, Draft[]>>({});
   const [section, setSection] = useState<string | null>(null);
   const [q, setQ] = useState("");
-  const [newOpen, setNewOpen] = useState(false);
+  const [note, setNote] = useState("");
+  const [newOpen, setNewOpen] = useState<null | OrderType>(null);
   const [payOpen, setPayOpen] = useState(false);
   const [roomOpen, setRoomOpen] = useState(false);
+  const [discOpen, setDiscOpen] = useState(false);
+  const [splitOpen, setSplitOpen] = useState(false);
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [kot, setKot] = useState<(KotShow & { billId: string }) | null>(null);
+  const [kotOpen, setKotOpen] = useState(false);
   const [printed, setPrinted] = useState<RestaurantBillDetail | null>(null);
   const [loadErr, setLoadErr] = useState("");
 
@@ -49,6 +82,8 @@ function Orders({ api }: { api: DataApi }) {
     try {
       const [m, o, t] = await Promise.all([api.listMenu(), api.listRestaurantBills({ open: true }), api.listRestaurantBills({ since })]);
       setMenu(m); setOpen(o); setToday(t); setLoadErr("");
+      api.listRestaurantTables().then(setTables).catch(() => setTables([]));
+      api.listRestaurantOffers().then(setOffers).catch(() => setOffers([]));
     } catch (e) { setLoadErr((e as Error).message); }
   }, [api, since]);
   useEffect(() => { load(); }, [load]);
@@ -60,27 +95,38 @@ function Orders({ api }: { api: DataApi }) {
 
   const sections = useMemo(() => [...new Set(menu.map((m) => m.section))], [menu]);
   const shown = menu.filter((m) => (!section || m.section === section) && (!q.trim() || m.name.toLowerCase().includes(q.trim().toLowerCase())));
+  const tiles = useMemo(() => tableTiles(tables, open), [tables, open]);
+  const others = useMemo(() => otherBills(open), [open]);
   const draft = cur ? drafts[cur] ?? [] : [];
   const setDraft = (f: (d: Draft[]) => Draft[]) => cur && setDrafts((all) => ({ ...all, [cur]: f(all[cur] ?? []) }));
   const add = (m: MenuItem) => {
-    if (!cur) { setError("Start a bill first: press “+ New bill”."); return; }
     setError("");
     setDraft((d) => { const i = d.findIndex((x) => x.item.id === m.id); if (i < 0) return [...d, { key: newKey(), item: m, qty: 1 }]; const c = [...d]; c[i] = { ...c[i], qty: c[i].qty + 1 }; return c; });
   };
   const bump = (key: string, by: number) => setDraft((d) => d.map((x) => (x.key === key ? { ...x, qty: x.qty + by } : x)).filter((x) => x.qty > 0));
 
+  const live = bill?.charges.filter((c) => !c.voided) ?? [];
+  const discLines = live.filter((c) => c.category === "discount");
+  const discount = r2(discLines.reduce((a, c) => a + c.amount, 0));
   const draftTaxable = r2(draft.reduce((a, d) => a + d.item.price * d.qty, 0));
   const draftTax = r2(draft.reduce((a, d) => a + d.item.price * d.qty * (d.item.gst_rate ?? 0) / 100, 0));
   const total = r2((bill?.total ?? 0) + draftTaxable + draftTax);
   const due = r2(total - (bill?.paid ?? 0));
+  const hasPosted = live.length > 0;
+  const plain = !!bill && bill.paid === 0 && discLines.length === 0;
+  const nDraft = draft.reduce((a, d) => a + d.qty, 0);
 
-  /** Saves the not-yet-saved dishes onto the bill. */
-  const post = async () => {
+  /** Sends the not-yet-saved dishes to the kitchen: they go on the bill, a ticket is made, stock is used. */
+  const sendDraft = async (showTicket: boolean) => {
     if (!cur || draft.length === 0) return;
-    await api.addRestaurantItems(cur, draft.map((d) => ({ description: d.qty > 1 ? `${d.item.name} × ${d.qty}` : d.item.name, amount: r2(d.item.price * d.qty), gst_rate: d.item.gst_rate ?? 0, client_ref: d.key })));
-    setDrafts((all) => ({ ...all, [cur]: [] }));
+    const sent = draft;
+    const r = await api.sendToKitchen(cur, sent.map((d) => ({ menu_item_id: d.item.id, name: d.item.name, qty: d.qty, amount: r2(d.item.price * d.qty), gst_rate: d.item.gst_rate ?? 0, client_ref: d.key })), note.trim() || undefined, newKey());
+    setDrafts((all) => ({ ...all, [cur]: [] })); setNote("");
+    const k = { billId: cur, no: r.kot_no, label: bill?.label ?? "", lines: sent.map((d) => ({ name: d.item.name, qty: d.qty })), note: note.trim() || null, at: new Date() };
+    setKot(k);
+    if (showTicket) setKotOpen(true); else toast(`Kitchen ticket #${r.kot_no} made`);
   };
-  const keepOpen = () => run(async () => { await post(); toast("Saved on the bill"); await Promise.all([load(), loadBill(cur)]); });
+  const send = () => run(async () => { await sendDraft(true); await Promise.all([load(), loadBill(cur)]); });
   const remove = (chargeId: string, name: string) => {
     const reason = window.prompt(`Why remove “${name}”?`, "Ordered by mistake");
     if (!reason) return;
@@ -88,93 +134,140 @@ function Orders({ api }: { api: DataApi }) {
   };
   const closeEmpty = () => run(async () => { if (!cur) return; await api.closeEmptyRestaurantBill(cur); setCur(null); toast("Bill closed"); await load(); });
   const afterSettle = async () => { setCur(null); await load(); };
+  const openTable = (t: TableTile) => run(async () => { const id = await api.openRestaurantBill({ order_type: "dine_in", table_id: t.id, client_ref: newKey() }); await load(); setCur(id); });
+  const pick = (id: string) => { setCur(id); setError(""); setNote(""); };
+  const removeDiscount = () => run(async () => { if (!cur) return; await api.removeRestaurantDiscount(cur); toast("Discount removed"); await Promise.all([load(), loadBill(cur)]); });
 
   const todayPaid = today.filter((b) => b.invoice_no);
   const todayTotal = r2(todayPaid.reduce((a, b) => a + b.total, 0));
-  const hasPosted = !!bill && bill.charges.some((c) => !c.voided);
+  const needFirst = draft.length > 0 ? "Send the new dishes to the kitchen first." : undefined;
 
   return (
     <div className="rest">
       {loadErr && <div className="banner bad" role="alert">{loadErr}</div>}
-      <div className="hkchips" role="group" aria-label="Open bills">
-        {open.map((b) => (
-          <button key={b.id} className={"hkchip" + (cur === b.id ? " on" : "")} aria-pressed={cur === b.id} onClick={() => { setCur(b.id); setError(""); }}>
-            {b.label}{(drafts[b.id]?.length ?? 0) > 0 ? " •" : ""} <span className="mute" style={{ color: "inherit", opacity: 0.75 }}>{money(b.total)}</span>
-          </button>
-        ))}
-        <button className="btn sm" onClick={() => setNewOpen(true)}>+ New bill</button>
-        <span className="mute sm" style={{ marginLeft: "auto", alignSelf: "center" }}>Today: {todayPaid.length} paid bills · {money(todayTotal)}</span>
+
+      <div className="rt-sum" aria-label="Today">
+        <div><span>Open orders</span><b>{open.length}</b></div>
+        <div><span>Paid bills today</span><b>{todayPaid.length}</b></div>
+        <div><span>Sales today</span><b>{money(todayTotal)}</b></div>
       </div>
 
-      <div className="rgrid">
-        <section className="card">
-          <div className="hkchips" style={{ marginBottom: 10 }}>
-            <button className={"hkchip" + (!section ? " on" : "")} onClick={() => setSection(null)}>All</button>
-            {sections.map((s) => <button key={s} className={"hkchip" + (section === s ? " on" : "")} onClick={() => setSection(section === s ? null : s)}>{s}</button>)}
-          </div>
-          <input className="inp" placeholder="Search dishes" value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 10 }} />
-          {menu.length === 0 && <p className="mute">No dishes yet. The owner or manager adds them in the Menu tab.</p>}
-          <div className="rmenu">
-            {shown.map((m) => {
-              const off = !m.available || m.gst_rate === null;
-              return (
-                <button key={m.id} className="rdish" disabled={off} onClick={() => add(m)} title={m.gst_rate === null ? "Set the GST rate in the Menu tab first" : undefined}>
-                  <b>{m.name}</b>
-                  <span>{money(m.price)}{off && <em> · {!m.available ? "Not available" : "GST not set"}</em>}</span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
+      <section className="card rt-map">
+        <div className="rt-head">
+          <h3>Tables</h3>
+          <div className="rt-legend"><span><i className="free" />Free</span><span><i className="busy" />Order open</span></div>
+        </div>
+        {tiles.length === 0
+          ? <p className="mute sm">{canFree ? "No tables yet. Add them in Setup, Tables." : "No tables yet. Ask the owner or a manager to add them."} You can still start a parcel or room order below.</p>
+          : <TableMap tiles={tiles} curId={cur} busy={busy} onFree={openTable} onBusy={(b) => pick(b.id)} />}
+        <div className="rt-other">
+          <span className="lbl">Other orders</span>
+          {others.map((b) => (
+            <button key={b.id} className={"hkchip" + (cur === b.id ? " on" : "")} aria-pressed={cur === b.id} onClick={() => pick(b.id)}>
+              {b.label}{(drafts[b.id]?.length ?? 0) > 0 ? " •" : ""} <span style={{ opacity: 0.75 }}>{money(b.total)}</span>
+            </button>
+          ))}
+          <button className="btn sec sm" onClick={() => setNewOpen("parcel")}>+ Parcel</button>
+          <button className="btn sec sm" onClick={() => setNewOpen("room")}>+ Room guest</button>
+          {tiles.length === 0 && <button className="btn sec sm" onClick={() => setNewOpen("dine_in")}>+ Table order</button>}
+        </div>
+      </section>
 
-        <section className="card rbill">
-          {!cur || !bill ? (
-            <p className="mute">Pick an open bill above, or press “+ New bill”.</p>
-          ) : (
-            <>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-                <h3 style={{ margin: 0 }}>{bill.label}</h3>
-                <span className="chip" style={{ background: "rgba(127,127,127,.18)", color: "inherit" }}>{TYPE_LABEL[bill.order_type]} · {time(bill.created_at)}</span>
-              </div>
-              <div className="rlines">
-                {bill.charges.filter((c) => !c.voided).map((c) => (
-                  <div key={c.id} className="rline">
-                    <span>{c.description}</span><span>{money(c.amount)}</span>
-                    <button className="srchx" aria-label={"Remove " + c.description} disabled={busy} onClick={() => remove(c.id, c.description)}>×</button>
-                  </div>
-                ))}
-                {draft.map((d) => (
-                  <div key={d.key} className="rline new">
-                    <span>{d.item.name}</span>
-                    <span className="rqty"><button onClick={() => bump(d.key, -1)} aria-label="One less">−</button>{d.qty}<button onClick={() => bump(d.key, 1)} aria-label="One more">+</button></span>
-                    <span>{money(r2(d.item.price * d.qty))}</span>
-                  </div>
-                ))}
-                {!hasPosted && draft.length === 0 && <p className="mute sm">Tap dishes on the left to add them.</p>}
-              </div>
-              {draft.length > 0 && <p className="sm" style={{ color: "var(--amberText)" }}>Dishes in yellow are not saved yet.</p>}
-              <div className="rsum">
-                <div><span>Before GST</span><span>{money(r2((bill.taxable) + draftTaxable))}</span></div>
-                <div><span>GST</span><span>{money(r2(bill.tax + draftTax))}</span></div>
-                {bill.paid > 0 && <div><span>Paid</span><span>{money(bill.paid)}</span></div>}
-                <div className="big"><span>{bill.paid > 0 ? "Still to pay" : "Total"}</span><span>{money(due)}</span></div>
-              </div>
-              {error && <div className="banner" role="alert">{error}</div>}
-              <div className="ractions">
-                <button className="btn" disabled={busy || total === 0} onClick={() => run(async () => { await post(); await loadBill(cur); setPayOpen(true); })}>Take payment and print bill</button>
-                {bill.paid === 0 && <button className="btn sec" disabled={busy || total === 0} onClick={() => run(async () => { await post(); await loadBill(cur); setRoomOpen(true); })}>{bill.order_type === "room" && bill.room ? `Charge to room ${bill.room}` : "Charge to a room"}</button>}
-                <button className="btn sec" disabled={busy || draft.length === 0} onClick={keepOpen}>Keep open</button>
-                {!hasPosted && draft.length === 0 && bill.paid === 0 && <button className="btn sec" disabled={busy} onClick={closeEmpty}>Close empty bill</button>}
-              </div>
-            </>
-          )}
-          {!cur && error && <div className="banner" role="alert">{error}</div>}
-        </section>
-      </div>
+      {!cur || !bill ? (
+        <p className="mute rt-hint">{error ? "" : "Tap a free table to start an order, or pick an order that is already open."}</p>
+      ) : (
+        <div className="rgrid">
+          <section className="card">
+            <div className="rt-head"><h3>Menu</h3>
+              <input className="inp" aria-label="Search dishes" placeholder="Search dishes" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 220 }} /></div>
+            <div className="hkchips" style={{ marginBottom: 10 }}>
+              <button className={"hkchip" + (!section ? " on" : "")} onClick={() => setSection(null)}>All</button>
+              {sections.map((s) => <button key={s} className={"hkchip" + (section === s ? " on" : "")} onClick={() => setSection(section === s ? null : s)}>{s}</button>)}
+            </div>
+            {menu.length === 0 && <p className="mute">No dishes yet. The owner or manager adds them in Setup, Dishes.</p>}
+            <div className="rmenu">
+              {shown.map((m) => {
+                const off = !m.available || m.gst_rate === null;
+                return (
+                  <button key={m.id} className="rdish" disabled={off} onClick={() => add(m)} title={m.gst_rate === null ? "Set the GST rate in Setup, Dishes first" : undefined}>
+                    <b>{m.name}</b>
+                    <span>{money(m.price)}{off && <em> · {!m.available ? "Not available" : "GST not set"}</em>}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
 
-      {newOpen && <NewBill api={api} onClose={() => setNewOpen(false)} onMade={async (id) => { setNewOpen(false); await load(); setCur(id); setError(""); }} />}
+          <section className="card rbill">
+            <div className="rt-head">
+              <h3>{bill.label}</h3>
+              <span className="chip" style={{ background: "rgba(127,127,127,.18)", color: "inherit" }}>{TYPE_LABEL[bill.order_type]} · {time(bill.created_at)}</span>
+            </div>
+            <div className="rlines">
+              {live.map((c) => c.category === "discount" ? (
+                <div key={c.id} className="rline disc"><span>{c.description}</span><span>{signed(c.amount)}</span><span /></div>
+              ) : (
+                <div key={c.id} className="rline">
+                  <span>{c.description}</span><span>{money(c.amount)}</span>
+                  <button className="srchx" aria-label={"Remove " + c.description} disabled={busy} onClick={() => remove(c.id, c.description)}>×</button>
+                </div>
+              ))}
+              {draft.map((d) => (
+                <div key={d.key} className="rline new">
+                  <span>{d.item.name}</span>
+                  <span className="rqty"><button onClick={() => bump(d.key, -1)} aria-label="One less">−</button>{d.qty}<button onClick={() => bump(d.key, 1)} aria-label="One more">+</button></span>
+                  <span>{money(r2(d.item.price * d.qty))}</span>
+                </div>
+              ))}
+              {!hasPosted && draft.length === 0 && <p className="mute sm">Tap dishes on the left to add them.</p>}
+            </div>
+            {draft.length > 0 && (
+              <>
+                <p className="sm" style={{ color: "var(--amberText)", margin: "0 0 8px" }}>Dishes in yellow are not sent yet.</p>
+                <input className="inp" aria-label="Note for the kitchen" placeholder="Note for the kitchen (optional)" value={note} onChange={(e) => setNote(e.target.value)} style={{ marginBottom: 10 }} />
+              </>
+            )}
+            <div className="rsum">
+              {discount < 0 && <div><span>Items</span><span>{money(r2(bill.taxable - discount + draftTaxable))}</span></div>}
+              {discount < 0 && <div className="disc"><span>Discount</span><span>{signed(discount)}</span></div>}
+              {discount >= 0 && <div><span>Before GST</span><span>{money(r2(bill.taxable + draftTaxable))}</span></div>}
+              {discount < 0 && <div><span>After discount</span><span>{money(r2(bill.taxable + draftTaxable))}</span></div>}
+              <div><span>GST</span><span>{money(r2(bill.tax + draftTax))}</span></div>
+              {bill.paid > 0 && <div><span>Paid</span><span>{money(bill.paid)}</span></div>}
+              <div className="big"><span>{bill.paid > 0 ? "Still to pay" : "Total"}</span><span>{money(due)}</span></div>
+            </div>
+            {error && <div className="banner" role="alert">{error}</div>}
+
+            <div className="ractions">
+              {draft.length > 0
+                ? <button className="btn" disabled={busy} onClick={send}>Send to kitchen · {nDraft} {nDraft === 1 ? "item" : "items"}</button>
+                : <button className="btn" disabled={busy || total === 0} onClick={() => run(async () => { await loadBill(cur); setPayOpen(true); })}>Take payment · {money(due)}</button>}
+              <div className="rt-second">
+                {draft.length > 0 && <button className="btn sec sm" disabled={busy || total === 0} onClick={() => run(async () => { await sendDraft(false); await loadBill(cur); setPayOpen(true); })}>Pay now</button>}
+                {bill.paid === 0 && <button className="btn sec sm" disabled={busy || total === 0} onClick={() => run(async () => { await sendDraft(false); await loadBill(cur); setRoomOpen(true); })}>{bill.order_type === "room" && bill.room ? `Charge to room ${bill.room}` : "Charge to a room"}</button>}
+              </div>
+            </div>
+            <div className="rt-more">
+              <span className="lbl">This bill</span>
+              {plain && hasPosted && <button className="btn sec sm" disabled={busy || draft.length > 0} title={needFirst} onClick={() => setDiscOpen(true)}>Discount</button>}
+              {discLines.length > 0 && bill.paid === 0 && canFree && <button className="btn sec sm" disabled={busy} onClick={removeDiscount}>Remove discount</button>}
+              {plain && live.length > 1 && <button className="btn sec sm" disabled={busy || draft.length > 0} title={needFirst} onClick={() => setSplitOpen(true)}>Split bill</button>}
+              {plain && open.length > 1 && <button className="btn sec sm" disabled={busy || draft.length > 0} title={needFirst} onClick={() => setMergeOpen(true)}>Merge with another</button>}
+              {kot && kot.billId === cur && <button className="btn sec sm" onClick={() => setKotOpen(true)}>Last kitchen ticket</button>}
+              {!hasPosted && draft.length === 0 && bill.paid === 0 && <button className="btn sec sm" disabled={busy} onClick={closeEmpty}>Close empty bill</button>}
+            </div>
+            {discLines.length > 0 && bill.paid === 0 && <p className="mute sm" style={{ marginTop: 8 }}>Dishes added after a discount are not discounted. Split and merge need the discount removed first.</p>}
+          </section>
+        </div>
+      )}
+
+      {newOpen && <NewBill api={api} first={newOpen} onClose={() => setNewOpen(null)} onMade={async (id) => { setNewOpen(null); await load(); pick(id); }} />}
       {payOpen && bill && <PayBill api={api} bill={bill} onClose={() => setPayOpen(false)} onDone={async (d) => { setPayOpen(false); if (d.invoice) setPrinted(d); else { await loadBill(cur); await load(); } }} />}
       {roomOpen && bill && <ToRoom api={api} bill={bill} onClose={() => setRoomOpen(false)} onDone={async (room) => { setRoomOpen(false); toast(`Added to room ${room}'s bill`); await afterSettle(); }} />}
+      {discOpen && bill && <DiscountSheet api={api} bill={bill} offers={offers} canFree={canFree} onClose={() => setDiscOpen(false)} onDone={async () => { setDiscOpen(false); toast("Discount applied"); await Promise.all([load(), loadBill(cur)]); }} />}
+      {splitOpen && bill && <SplitSheet api={api} bill={bill} onClose={() => setSplitOpen(false)} onDone={async (_id, label) => { setSplitOpen(false); toast(`Moved to a new bill: ${label}`); await Promise.all([load(), loadBill(cur)]); }} />}
+      {mergeOpen && bill && <MergeSheet api={api} bill={bill} others={open.filter((b) => b.id !== bill.id)} onClose={() => setMergeOpen(false)} onDone={async (intoId, label) => { setMergeOpen(false); toast(`Merged into ${label}`); await load(); pick(intoId); }} />}
+      {kotOpen && kot && <KotView kot={kot} onClose={() => setKotOpen(false)} />}
       {printed?.invoice && (
         <Modal title={"Bill " + printed.invoice.invoice_no} onClose={() => { setPrinted(null); afterSettle(); }}>
           <InvoiceView inv={printed.invoice} />
@@ -188,9 +281,9 @@ function Orders({ api }: { api: DataApi }) {
   );
 }
 
-function NewBill({ api, onClose, onMade }: { api: DataApi; onClose: () => void; onMade: (id: string) => void }) {
+function NewBill({ api, first, onClose, onMade }: { api: DataApi; first: OrderType; onClose: () => void; onMade: (id: string) => void }) {
   const { busy, error, run } = useAction();
-  const [type, setType] = useState<OrderType>("dine_in");
+  const [type, setType] = useState<OrderType>(first);
   const [label, setLabel] = useState("");
   const [stay, setStay] = useState("");
   const [rooms, setRooms] = useState<BoardRoom[]>([]);
@@ -282,16 +375,26 @@ function MenuEditor({ api }: { api: DataApi }) {
   const [edit, setEdit] = useState<MenuItemInput | null>(null);
   const [price, setPrice] = useState("");
   const [gst, setGst] = useState("");
-  const load = useCallback(() => api.listMenu().then(setMenu).catch((e) => setError((e as Error).message)), [api, setError]);
+  const [stock, setStock] = useState<StockItem[]>([]);
+  const [links, setLinks] = useState<DishStock[]>([]);
+  const [use, setUse] = useState<Record<string, string>>({});
+  const load = useCallback(() => {
+    api.listStock().then(setStock).catch(() => setStock([]));
+    api.listDishStock().then(setLinks).catch(() => setLinks([]));
+    return api.listMenu().then(setMenu).catch((e) => setError((e as Error).message));
+  }, [api, setError]);
   useEffect(() => { load(); }, [load]);
   const sections = [...new Set(menu.map((m) => m.section))];
-  const start = (m: MenuItemInput) => { setEdit({ ...m }); setPrice(m.price ? String(m.price) : ""); setGst(m.gst_rate === null ? "" : String(m.gst_rate)); setError(""); };
+  const start = (m: MenuItemInput) => { setUse(dishStockValues(m.id, links)); setEdit({ ...m }); setPrice(m.price ? String(m.price) : ""); setGst(m.gst_rate === null ? "" : String(m.gst_rate)); setError(""); };
   const save = () => run(async () => {
     if (!edit) return;
     const p = Number(price), g = gst.trim() === "" ? null : Number(gst);
     if (!(p >= 0) || price.trim() === "") throw new Error("Enter the price before GST.");
     if (g !== null && !(g >= 0 && g <= 40)) throw new Error("GST must be between 0 and 40 per cent.");
-    await api.saveMenuItem({ ...edit, price: p, gst_rate: g, sort: edit.id ? edit.sort : menu.length });
+    const entries = Object.entries(use).filter(([, v]) => v.trim() !== "").map(([id, v]) => ({ stock_item_id: id, qty: Number(v) }));
+    if (entries.some((e) => !(e.qty >= 0))) throw new Error("Stock used must be a number, or blank.");
+    const id = await api.saveMenuItem({ ...edit, price: p, gst_rate: g, sort: edit.id ? edit.sort : menu.length });
+    if (stock.length > 0) await api.setDishStock(id, entries);
     toast(edit.id ? "Dish saved" : "Dish added"); setEdit(null); await load();
   });
   const del = (m: MenuItem) => { if (window.confirm(`Remove “${m.name}” from the menu? Old bills keep it.`)) run(async () => { await api.deleteMenuItem(m.id); await load(); }); };
@@ -300,7 +403,7 @@ function MenuEditor({ api }: { api: DataApi }) {
   return (
     <div className="card">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-        <div><h3 style={{ margin: 0 }}>Menu</h3><p className="mute sm" style={{ margin: "4px 0 0" }}>Prices are before GST. Set the GST rate for each dish; a dish without one can't be billed.</p></div>
+        <div><h3 style={{ margin: 0 }}>Dishes</h3><p className="mute sm" style={{ margin: "4px 0 0" }}>Prices are before GST. Set the GST rate for each dish; a dish without one can't be billed.</p></div>
         <button className="btn sm" onClick={() => start({ ...BLANK, section: sections[0] ?? "" })}>+ Add dish</button>
       </div>
       {noGst > 0 && <div className="banner" style={{ marginTop: 10 }}>{noGst} {noGst === 1 ? "dish has" : "dishes have"} no GST rate yet.</div>}
@@ -329,6 +432,7 @@ function MenuEditor({ api }: { api: DataApi }) {
           <div className="field"><label className="f" htmlFor="me-p">Price before GST (₹)</label><input id="me-p" className="inp" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></div>
           <div className="field"><label className="f" htmlFor="me-g">GST %</label><input id="me-g" className="inp" inputMode="decimal" value={gst} onChange={(e) => setGst(e.target.value)} placeholder="Ask your accountant, then enter" /></div>
           <label className="sm" style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={edit.available} onChange={(e) => setEdit({ ...edit, available: e.target.checked })} /> Available today</label>
+          <DishStockFields stock={stock} values={use} onChange={setUse} />
           {error && <div className="banner" role="alert">{error}</div>}
         </Sheet>
       )}

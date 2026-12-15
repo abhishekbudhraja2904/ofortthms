@@ -73,7 +73,7 @@ const bqrow = (r: any) => ({ id: r.id, hall_id: r.hall_id, hall: r.hall, folio_i
   customer_name: r.customer_name, phone: r.phone ?? null, guests: r.guests ?? null, status: r.status, notes: r.notes ?? null, bill_status: r.bill_status,
   taxable: Number(r.taxable), tax: Number(r.tax), total: Number(r.total), paid: Number(r.paid), balance: Number(r.balance), invoice_no: r.invoice_no ?? null, group_id: r.group_id ?? null, kept_amount: Number(r.kept_amount ?? 0) });
 const rbill = (r: any) => ({ id: r.id, order_type: r.order_type, label: r.label ?? "", for_stay: r.for_stay ?? null, room: r.room ?? null, status: r.status, created_at: r.created_at,
-  taxable: Number(r.taxable), tax: Number(r.tax), total: Number(r.total), paid: Number(r.paid), balance: Number(r.balance), invoice_no: r.invoice_no ?? null });
+  taxable: Number(r.taxable), tax: Number(r.tax), total: Number(r.total), paid: Number(r.paid), balance: Number(r.balance), invoice_no: r.invoice_no ?? null, table_id: r.table_id ?? null });
 
 /**
  * `makeLoginClient` gives a separate, throwaway Supabase client used only to create a new staff login, so the
@@ -353,6 +353,89 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     },
     async restaurantToRoom(billId, stayId) { await run(sb.rpc("restaurant_to_room", { p_bill: billId, p_stay: stayId })); },
     async closeEmptyRestaurantBill(billId) { await run(sb.rpc("close_empty_restaurant_bill", { p_bill: billId })); },
+    // ───── restaurant plus ─────
+    async listRestaurantTables() {
+      const rows = await run<any[]>(sb.from("restaurant_tables").select("id,name,seats,active,sort").order("sort").order("name"));
+      return rows.map((r) => ({ id: r.id, name: r.name, seats: r.seats ?? null, active: !!r.active, sort: r.sort ?? 0 }));
+    },
+    async saveRestaurantTable(t) {
+      const name = t.name.trim(); if (!name) throw new DataError("INVALID", "Enter the table's name.");
+      const row = { name, seats: t.seats || null, active: t.active, sort: t.sort };
+      try {
+        if (t.id) { await run(sb.from("restaurant_tables").update(row).eq("id", t.id)); return t.id; }
+        const m = await mine(); if (!m) throw new DataError("NOT_FOUND", "no hotel");
+        const r = await run<any>(sb.from("restaurant_tables").insert({ ...row, hotel_id: m.hotel_id }).select("id").single());
+        return r.id as string;
+      } catch (e) { if (/duplicate key/.test((e as Error).message)) throw new DataError("INVALID", "There is already a table with that name."); throw e; }
+    },
+    async deleteRestaurantTable(id) {
+      try { await run(sb.from("restaurant_tables").delete().eq("id", id)); }
+      catch (e) { if (/foreign key|violates/.test((e as Error).message)) throw new DataError("INVALID", "This table has bills. Mark it not in use instead."); throw e; }
+    },
+    async listRestaurantOffers() {
+      const rows = await run<any[]>(sb.from("restaurant_offers").select("id,code,kind,value,active").order("code"));
+      return rows.map((r) => ({ id: r.id, code: r.code, kind: r.kind, value: Number(r.value), active: !!r.active }));
+    },
+    async saveRestaurantOffer(o) {
+      const code = o.code.trim(); if (!code) throw new DataError("INVALID", "Enter a name for the offer.");
+      if (!(o.value > 0)) throw new DataError("INVALID", "Enter the discount.");
+      if (o.kind === "percent" && o.value >= 100) throw new DataError("INVALID", "A percentage offer must be less than 100.");
+      const row = { code, kind: o.kind, value: o.value, active: o.active };
+      try {
+        if (o.id) { await run(sb.from("restaurant_offers").update(row).eq("id", o.id)); return o.id; }
+        const m = await mine(); if (!m) throw new DataError("NOT_FOUND", "no hotel");
+        const r = await run<any>(sb.from("restaurant_offers").insert({ ...row, hotel_id: m.hotel_id }).select("id").single());
+        return r.id as string;
+      } catch (e) { if (/duplicate key/.test((e as Error).message)) throw new DataError("INVALID", "There is already an offer with that name."); throw e; }
+    },
+    async deleteRestaurantOffer(id) { await run(sb.from("restaurant_offers").delete().eq("id", id)); },
+    async sendToKitchen(billId, lines, note, clientRef) {
+      const r = await run<any>(sb.rpc("send_to_kitchen", { p: { folio_id: billId, note: note ?? null, client_ref: clientRef ?? null,
+        lines: lines.map((l) => ({ menu_item_id: l.menu_item_id ?? null, name: l.name, qty: l.qty, amount: l.amount, gst_rate: l.gst_rate, client_ref: l.client_ref ?? null })) } }));
+      return { kot_id: r.kot_id, kot_no: Number(r.kot_no), day: r.day };
+    },
+    async applyRestaurantDiscount(billId, d) { await run(sb.rpc("apply_restaurant_discount", { p: { folio_id: billId, ...d } })); },
+    async removeRestaurantDiscount(billId) { await run(sb.rpc("remove_restaurant_discount", { p_bill: billId })); },
+    async splitRestaurantBill(billId, chargeIds, label) { return run<string>(sb.rpc("split_restaurant_bill", { p_bill: billId, p_charges: chargeIds, p_label: label ?? null })); },
+    async mergeRestaurantBills(fromId, intoId) { await run(sb.rpc("merge_restaurant_bills", { p_from: fromId, p_into: intoId })); },
+    async listStock() {
+      const rows = await run<any[]>(sb.from("stock_items").select("id,name,unit,on_hand,low_at,active").order("name"));
+      return rows.map((r) => ({ id: r.id, name: r.name, unit: r.unit, on_hand: Number(r.on_hand), low_at: Number(r.low_at), active: !!r.active }));
+    },
+    async saveStockItem(i) {
+      const name = i.name.trim(); if (!name) throw new DataError("INVALID", "Enter the item's name.");
+      const row = { name, unit: i.unit.trim() || "pcs", low_at: i.low_at || 0, active: i.active };
+      try {
+        if (i.id) { await run(sb.from("stock_items").update(row).eq("id", i.id)); return i.id; }
+        const m = await mine(); if (!m) throw new DataError("NOT_FOUND", "no hotel");
+        const r = await run<any>(sb.from("stock_items").insert({ ...row, hotel_id: m.hotel_id }).select("id").single());
+        return r.id as string;
+      } catch (e) { if (/duplicate key/.test((e as Error).message)) throw new DataError("INVALID", "There is already a stock item with that name."); throw e; }
+    },
+    async deleteStockItem(id) {
+      try { await run(sb.from("stock_items").delete().eq("id", id)); }
+      catch (e) { if (/foreign key|violates/.test((e as Error).message)) throw new DataError("INVALID", "This item has a history. Mark it not in use instead."); throw e; }
+    },
+    async changeStock(id, amount, reason, note) { return Number(await run<any>(sb.rpc("stock_change", { p_item: id, p_amount: amount, p_reason: reason, p_note: note ?? null }))); },
+    async listDishStock() {
+      const rows = await run<any[]>(sb.from("menu_stock").select("menu_item_id,stock_item_id,qty"));
+      return rows.map((r) => ({ menu_item_id: r.menu_item_id, stock_item_id: r.stock_item_id, qty: Number(r.qty) }));
+    },
+    async setDishStock(menuItemId, links) {
+      const m = await mine(); if (!m) throw new DataError("NOT_FOUND", "no hotel");
+      await run(sb.from("menu_stock").delete().eq("menu_item_id", menuItemId));
+      const rows = links.filter((l) => l.qty > 0).map((l) => ({ hotel_id: m.hotel_id, menu_item_id: menuItemId, stock_item_id: l.stock_item_id, qty: l.qty }));
+      if (rows.length) await run(sb.from("menu_stock").insert(rows));
+    },
+    async restaurantReport(from, to) {
+      const r = await run<any>(sb.rpc("restaurant_report", { p_from: from, p_to: to }));
+      return {
+        days: (r.days ?? []).map((d: any) => ({ day: d.day, bills: Number(d.bills), taxable: Number(d.taxable), tax: Number(d.tax), total: Number(d.total) })),
+        modes: (r.modes ?? []).map((m: any) => ({ mode: m.mode, amount: Number(m.amount) })),
+        top: (r.top ?? []).map((t: any) => ({ name: t.name, qty: Number(t.qty), amount: Number(t.amount) })),
+        discounts: (r.discounts ?? []).map((d: any) => ({ at: d.at, bill: d.bill, description: d.description, amount: Number(d.amount), by: d.by ?? "" })),
+      };
+    },
 
     async listHalls() {
       const rows = await run<any[]>(sb.from("halls").select("id,name,capacity,active,sort").order("sort").order("name"));

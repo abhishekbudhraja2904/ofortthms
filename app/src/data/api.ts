@@ -8,7 +8,7 @@ import type { ReportData } from "../domain/report.ts";
 import type {
   BoardRoom, ApprovalRow, CashExpected, CashHandover, OwnerToday, CheckInInput, Day, DayClose, ExportData, FolioInfo, NewDayClose, FreeRoom, NewCharge, NewPayment, Hotel, NewReservation, NewGroupBooking, GroupRoomInput, ReservationFilter, ReservationRow, RoomType, NewCard, StayInfo, HkTask, HkStaff, NewRooms, CreditNote, NewCreditNote, InvoiceListRow,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdInfo, GuestIdInput, FormCData, FormCRow, BookingRequest, BookingRequestStatus, CheckinLink, GuestIdStatusRow, IdSettings,
- StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestFlags, Ticket, NewTicket, TicketStatus, LostItem, NewLostItem, GuestVisit, SubscriptionInfo, PaymentMode, HotelFeatures, Feature, MenuItem, MenuItemInput, RestaurantBill, RestaurantBillDetail, NewRestaurantBill, RestaurantLine, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
+ StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestFlags, Ticket, NewTicket, TicketStatus, LostItem, NewLostItem, GuestVisit, SubscriptionInfo, PaymentMode, HotelFeatures, Feature, MenuItem, MenuItemInput, RestaurantTable, RestaurantTableInput, RestaurantOffer, RestaurantOfferInput, DiscountInput, KitchenLine, KotResult, StockItem, StockItemInput, DishStock, StockReason, RestaurantReport, RestaurantBill, RestaurantBillDetail, NewRestaurantBill, RestaurantLine, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
 } from "../domain/types.ts";
 
 export type DataErrorCode = "ROOM_TAKEN" | "INVALID" | "NOT_ALLOWED" | "NOT_FOUND" | "OFFLINE" | "UNKNOWN" | "APPROVAL_SENT";
@@ -230,6 +230,27 @@ export interface DataApi {
   payRestaurantBill(billId: string, pay: { mode: PaymentMode; amount: number; reference?: string; client_ref?: string }, invoice?: { customerName?: string; customerGstin?: string }): Promise<string | null>;
   restaurantToRoom(billId: string, stayId: string): Promise<void>;
   closeEmptyRestaurantBill(billId: string): Promise<void>;
+  // Restaurant plus
+  listRestaurantTables(): Promise<RestaurantTable[]>;
+  saveRestaurantTable(t: RestaurantTableInput): Promise<string>;
+  deleteRestaurantTable(id: string): Promise<void>;
+  listRestaurantOffers(): Promise<RestaurantOffer[]>;
+  saveRestaurantOffer(o: RestaurantOfferInput): Promise<string>;
+  deleteRestaurantOffer(id: string): Promise<void>;
+  /** Saves the dishes on the bill, makes the kitchen ticket and uses up stock, all together. */
+  sendToKitchen(billId: string, lines: KitchenLine[], note?: string, clientRef?: string): Promise<KotResult>;
+  applyRestaurantDiscount(billId: string, d: DiscountInput): Promise<void>;
+  removeRestaurantDiscount(billId: string): Promise<void>;
+  splitRestaurantBill(billId: string, chargeIds: string[], label?: string): Promise<string>;
+  mergeRestaurantBills(fromId: string, intoId: string): Promise<void>;
+  listStock(): Promise<StockItem[]>;
+  saveStockItem(i: StockItemInput): Promise<string>;
+  deleteStockItem(id: string): Promise<void>;
+  /** received and wasted add or take away that amount; count sets the amount. Returns what is now in stock. */
+  changeStock(id: string, amount: number, reason: StockReason, note?: string): Promise<number>;
+  listDishStock(): Promise<DishStock[]>;
+  setDishStock(menuItemId: string, links: { stock_item_id: string; qty: number }[]): Promise<void>;
+  restaurantReport(from: string, to: string): Promise<RestaurantReport>;
   // Banquet (needs the internet; the hotel must have the banquet feature)
   listHalls(): Promise<Hall[]>;
   saveHall(h: HallInput): Promise<string>;

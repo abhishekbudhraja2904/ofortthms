@@ -212,7 +212,7 @@ export interface NewCard {
 
 // ───── Stage 1.4: bill, payments, invoice, check-out ─────
 
-export type ChargeCategory = "room" | "food" | "laundry" | "minibar" | "service" | "other";
+export type ChargeCategory = "room" | "food" | "laundry" | "minibar" | "service" | "other" | "discount";
 export type PaymentMode = "cash" | "upi" | "card" | "other";
 
 export interface ChargeRow {
@@ -499,11 +499,30 @@ export type MenuItemInput = Omit<MenuItem, "id"> & { id?: string };
 export type OrderType = "dine_in" | "parcel" | "room";
 export interface RestaurantBill {
   id: string; order_type: OrderType; label: string; for_stay: string | null; room: string | null; status: "open" | "closed"; created_at: string;
-  taxable: number; tax: number; total: number; paid: number; balance: number; invoice_no: string | null;
+  taxable: number; tax: number; total: number; paid: number; balance: number; invoice_no: string | null; table_id: string | null;
 }
 export interface RestaurantBillDetail extends RestaurantBill { charges: ChargeRow[]; payments: PaymentRow[]; invoice: InvoiceRow | null }
-export interface NewRestaurantBill { order_type: OrderType; label?: string; for_stay?: string | null; client_ref?: string }
+export interface NewRestaurantBill { order_type: OrderType; label?: string; for_stay?: string | null; table_id?: string | null; client_ref?: string }
 export interface RestaurantLine { description: string; amount: number; gst_rate: number; client_ref?: string }
+
+// restaurant plus: tables, kitchen tickets, offers and discounts, stock, sales report
+export interface RestaurantTable { id: string; name: string; seats: number | null; active: boolean; sort: number }
+export type RestaurantTableInput = Omit<RestaurantTable, "id"> & { id?: string };
+export interface RestaurantOffer { id: string; code: string; kind: "percent" | "flat"; value: number; active: boolean }
+export type RestaurantOfferInput = Omit<RestaurantOffer, "id"> & { id?: string };
+export type DiscountInput = { offer_id: string } | { kind: "percent" | "flat"; value: number; reason: string };
+export interface KitchenLine { menu_item_id?: string | null; name: string; qty: number; amount: number; gst_rate: number; client_ref?: string }
+export interface KotResult { kot_id: string; kot_no: number; day: string }
+export interface StockItem { id: string; name: string; unit: string; on_hand: number; low_at: number; active: boolean }
+export type StockItemInput = Omit<StockItem, "id" | "on_hand"> & { id?: string };
+export interface DishStock { menu_item_id: string; stock_item_id: string; qty: number }
+export type StockReason = "received" | "wasted" | "count";
+export interface RestaurantReport {
+  days: { day: string; bills: number; taxable: number; tax: number; total: number }[];
+  modes: { mode: PaymentMode; amount: number }[];
+  top: { name: string; qty: number; amount: number }[];
+  discounts: { at: string; bill: string; description: string; amount: number; by: string }[];
+}
 
 // ───── banquet ─────
 export interface Hall { id: string; name: string; capacity: number | null; active: boolean; sort: number }

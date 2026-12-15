@@ -18,7 +18,7 @@ import type {
   BoardRoom, CheckInInput, Day, FolioInfo, FreeRoom, Hotel, HkTask, HkStaff, CreditNote, NewCreditNote, InvoiceListRow, NewCard, NewCharge, NewPayment, NewReservation, NewGroupBooking, GroupRoomInput, NewRooms,
   ReservationFilter, ReservationRow, RoomType, StayInfo, DayClose, ExportData, NewDayClose,
   StaffCard, NewStaffCard, StaffCardStatus, GuestIdType, GuestIdInfo, GuestIdInput, GuestIdStatusRow, IdSettings,
-  StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestFlags, Ticket, NewTicket, TicketStatus, LostItem, NewLostItem, GuestVisit, SubscriptionInfo, PaymentMode, HotelFeatures, Feature, MenuItem, MenuItemInput, RestaurantBill, RestaurantBillDetail, NewRestaurantBill, RestaurantLine, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
+  StaffRole, HotelPatch, StaffMember, NewStaff, GuestSummary, GuestFlags, Ticket, NewTicket, TicketStatus, LostItem, NewLostItem, GuestVisit, SubscriptionInfo, PaymentMode, HotelFeatures, Feature, MenuItem, MenuItemInput, RestaurantTable, RestaurantTableInput, RestaurantOffer, RestaurantOfferInput, DiscountInput, KitchenLine, KotResult, StockItem, StockItemInput, DishStock, StockReason, RestaurantReport, RestaurantBill, RestaurantBillDetail, NewRestaurantBill, RestaurantLine, PlatformHotel, SubscriptionPatch, NewOwnerLogin, NewSubPayment, SubPaymentSummary,
   ApprovalRow, CashExpected, CashHandover, OwnerToday, OwnerFlag,
 } from "../domain/types.ts";
 import { DataError, isNetworkError } from "./api.ts";
@@ -623,6 +623,24 @@ export class OfflineApi implements DataApi, OfflineControl {
   payRestaurantBill(billId: string, pay: { mode: PaymentMode; amount: number; reference?: string; client_ref?: string }, invoice?: { customerName?: string; customerGstin?: string }): Promise<string | null> { return this.needsInternet("payRestaurantBill", "The restaurant", [billId, pay, invoice]); }
   restaurantToRoom(billId: string, stayId: string): Promise<void> { return this.needsInternet("restaurantToRoom", "The restaurant", [billId, stayId]); }
   closeEmptyRestaurantBill(billId: string): Promise<void> { return this.needsInternet("closeEmptyRestaurantBill", "The restaurant", [billId]); }
+  listRestaurantTables(): Promise<RestaurantTable[]> { return this.needsInternet("listRestaurantTables", "The restaurant", []); }
+  saveRestaurantTable(t: RestaurantTableInput): Promise<string> { return this.needsInternet("saveRestaurantTable", "The restaurant", [t]); }
+  deleteRestaurantTable(id: string): Promise<void> { return this.needsInternet("deleteRestaurantTable", "The restaurant", [id]); }
+  listRestaurantOffers(): Promise<RestaurantOffer[]> { return this.needsInternet("listRestaurantOffers", "The restaurant", []); }
+  saveRestaurantOffer(o: RestaurantOfferInput): Promise<string> { return this.needsInternet("saveRestaurantOffer", "The restaurant", [o]); }
+  deleteRestaurantOffer(id: string): Promise<void> { return this.needsInternet("deleteRestaurantOffer", "The restaurant", [id]); }
+  sendToKitchen(billId: string, lines: KitchenLine[], note?: string, clientRef?: string): Promise<KotResult> { return this.needsInternet("sendToKitchen", "The restaurant", [billId, lines, note, clientRef]); }
+  applyRestaurantDiscount(billId: string, d: DiscountInput): Promise<void> { return this.needsInternet("applyRestaurantDiscount", "The restaurant", [billId, d]); }
+  removeRestaurantDiscount(billId: string): Promise<void> { return this.needsInternet("removeRestaurantDiscount", "The restaurant", [billId]); }
+  splitRestaurantBill(billId: string, chargeIds: string[], label?: string): Promise<string> { return this.needsInternet("splitRestaurantBill", "The restaurant", [billId, chargeIds, label]); }
+  mergeRestaurantBills(fromId: string, intoId: string): Promise<void> { return this.needsInternet("mergeRestaurantBills", "The restaurant", [fromId, intoId]); }
+  listStock(): Promise<StockItem[]> { return this.needsInternet("listStock", "Restaurant stock", []); }
+  saveStockItem(i: StockItemInput): Promise<string> { return this.needsInternet("saveStockItem", "Restaurant stock", [i]); }
+  deleteStockItem(id: string): Promise<void> { return this.needsInternet("deleteStockItem", "Restaurant stock", [id]); }
+  changeStock(id: string, amount: number, reason: StockReason, note?: string): Promise<number> { return this.needsInternet("changeStock", "Restaurant stock", [id, amount, reason, note]); }
+  listDishStock(): Promise<DishStock[]> { return this.needsInternet("listDishStock", "Restaurant stock", []); }
+  setDishStock(menuItemId: string, links: { stock_item_id: string; qty: number }[]): Promise<void> { return this.needsInternet("setDishStock", "Restaurant stock", [menuItemId, links]); }
+  restaurantReport(from: string, to: string): Promise<RestaurantReport> { return this.needsInternet("restaurantReport", "The restaurant report", [from, to]); }
   listHalls(): Promise<Hall[]> { return this.needsInternet("listHalls", "Banquet bookings", []); }
   saveHall(h: HallInput): Promise<string> { return this.needsInternet("saveHall", "Banquet bookings", [h]); }
   deleteHall(id: string): Promise<void> { return this.needsInternet("deleteHall", "Banquet bookings", [id]); }

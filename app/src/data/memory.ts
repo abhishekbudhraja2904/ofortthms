@@ -4,6 +4,7 @@
 import { addDays, isActive, nightsBetween, roomIsFree, todayIn } from "../domain/availability.ts";
 type OrderTypeM = import("../domain/types.ts").OrderType;
 import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AdvanceInfo, AdvanceRow, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief } from "../domain/types.ts";
+import type { RestaurantTable, RestaurantTableInput, RestaurantOffer, RestaurantOfferInput, DiscountInput, KitchenLine, KotResult, StockItem, StockItemInput, DishStock, StockReason, RestaurantReport } from "../domain/types.ts";
 import type { Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetSlot, BanquetStatus } from "../domain/types.ts";
 import type {
   BoardRoom, BoardStatus, CardRow, ChargeRow, CheckInInput, Day, FolioInfo, FreeRoom, InvoiceRow, NewCharge, NewPayment, PaymentRow, Hotel, NewCard, NewReservation, NewGroupBooking, GroupRoomInput, StayInfo, ReservationFilter, ReservationRow,
@@ -1050,7 +1051,7 @@ export class MemoryDataApi implements DataApi, PublicApi {
     ["Starters", "Paneer tikka", 320], ["Starters", "Veg pakora", 180], ["Main course", "Dal makhani", 280], ["Main course", "Chicken curry", 380],
     ["Main course", "Shahi paneer", 300], ["Breads", "Butter naan", 60], ["Breads", "Tandoori roti", 30], ["Drinks", "Masala tea", 40], ["Drinks", "Fresh lime soda", 90],
   ].map(([section, name, price], i) => ({ id: "mi" + i, section: section as string, name: name as string, price: price as number, gst_rate: 5, available: true, sort: i }));
-  private rbills: Array<{ id: string; order_type: OrderTypeM; label: string; for_stay: string | null; status: "open" | "closed"; created_at: string; charges: ChargeRec[]; payments: PayRec[]; invoice: InvoiceRow | null; clientRef: string | null }> = [];
+  private rbills: Array<{ id: string; order_type: OrderTypeM; label: string; for_stay: string | null; status: "open" | "closed"; created_at: string; charges: ChargeRec[]; payments: PayRec[]; invoice: InvoiceRow | null; clientRef: string | null; table_id: string | null }> = [];
   private rbillOf(id: string) { const b = this.rbills.find((x) => x.id === id); if (!b) throw new DataError("NOT_FOUND", "restaurant bill not found"); return b; }
   private rrow(b: MemoryDataApi["rbills"][number]): RestaurantBill {
     const live = b.charges.filter((c) => !c.voided);
@@ -1058,7 +1059,7 @@ export class MemoryDataApi implements DataApi, PublicApi {
     const paid = this.r2(b.payments.reduce((a, x) => a + (x.kind === "payment" ? x.amount : -x.amount), 0));
     const room = b.for_stay ? this.describe("stay", b.for_stay).room ?? null : null;
     return { id: b.id, order_type: b.order_type, label: b.label, for_stay: b.for_stay, room, status: b.status, created_at: b.created_at,
-      taxable, tax, total: this.r2(taxable + tax), paid, balance: this.r2(taxable + tax - paid), invoice_no: b.invoice?.invoice_no ?? null };
+      taxable, tax, total: this.r2(taxable + tax), paid, balance: this.r2(taxable + tax - paid), invoice_no: b.invoice?.invoice_no ?? null, table_id: b.table_id };
   }
   async listMenu(): Promise<MenuItem[]> { this.needHotel(); return JSON.parse(JSON.stringify(this.menu)); }
   async saveMenuItem(item: MenuItemInput): Promise<string> {
@@ -1085,9 +1086,17 @@ export class MemoryDataApi implements DataApi, PublicApi {
       if (!st) throw new DataError("INVALID", "that guest is not staying now");
       label = label || "Room " + (this.describe("stay", st.id).room ?? "");
     }
+    let tableId: string | null = null;
+    if (input.table_id) {
+      if (input.order_type !== "dine_in") throw new DataError("INVALID", "only dine-in bills have a table");
+      const tb = this.rtables.find((x) => x.id === input.table_id && x.active);
+      if (!tb) throw new DataError("INVALID", "that table is not in use");
+      if (this.rbills.some((b) => b.table_id === tb.id && b.status === "open")) throw new DataError("INVALID", "That table already has an open bill");
+      tableId = tb.id; label = label || tb.name;
+    }
     const id = this.id("rb");
     this.rbills.push({ id, order_type: input.order_type, label: label || (input.order_type === "parcel" ? "Parcel" : "Table"), for_stay: input.order_type === "room" ? input.for_stay ?? null : null,
-      status: "open", created_at: new Date().toISOString(), charges: [], payments: [], invoice: null, clientRef: input.client_ref ?? null });
+      status: "open", created_at: new Date().toISOString(), charges: [], payments: [], invoice: null, clientRef: input.client_ref ?? null, table_id: tableId });
     return id;
   }
   async addRestaurantItems(billId: string, lines: RestaurantLine[]) {
@@ -1143,6 +1152,155 @@ export class MemoryDataApi implements DataApi, PublicApi {
     if (b.charges.some((c) => !c.voided)) throw new DataError("INVALID", "remove the items first");
     if (b.payments.length) throw new DataError("INVALID", "money was taken on this bill");
     b.status = "closed";
+  }
+
+  // ───── restaurant plus (demo copy of the 0039 rules) ─────
+  private rtables: RestaurantTable[] = Array.from({ length: 8 }, (_, i) => ({ id: "rt" + i, name: "T" + (i + 1), seats: i < 4 ? 4 : i < 6 ? 2 : 6, active: true, sort: i }));
+  private roffers: RestaurantOffer[] = [{ id: "ro1", code: "WELCOME10", kind: "percent", value: 10, active: true }, { id: "ro2", code: "Rs 100 off", kind: "flat", value: 100, active: true }];
+  private stockItems: StockItem[] = [{ id: "st1", name: "Paneer", unit: "kg", on_hand: 8, low_at: 3, active: true }, { id: "st2", name: "Dal", unit: "kg", on_hand: 12, low_at: 4, active: true }, { id: "st3", name: "Tea leaves", unit: "kg", on_hand: 1.5, low_at: 2, active: true }];
+  private dishStock: DishStock[] = [{ menu_item_id: "mi0", stock_item_id: "st1", qty: 0.15 }, { menu_item_id: "mi2", stock_item_id: "st2", qty: 0.12 }, { menu_item_id: "mi7", stock_item_id: "st3", qty: 0.01 }];
+  private kots: Array<{ id: string; billId: string; no: number; day: string; clientRef: string | null; lines: { name: string; qty: number; amount: number; menu_item_id: string | null }[] }> = [];
+  async listRestaurantTables(): Promise<RestaurantTable[]> { this.needHotel(); return JSON.parse(JSON.stringify(this.rtables)).sort((a: RestaurantTable, b: RestaurantTable) => a.sort - b.sort || a.name.localeCompare(b.name)); }
+  async saveRestaurantTable(t: RestaurantTableInput): Promise<string> {
+    const name = t.name.trim(); if (!name) throw new DataError("INVALID", "Enter the table's name.");
+    if (this.rtables.some((x) => x.id !== t.id && x.name.toLowerCase() === name.toLowerCase())) throw new DataError("INVALID", "There is already a table with that name.");
+    const row = { name, seats: t.seats || null, active: t.active, sort: t.sort };
+    if (t.id) { const x = this.rtables.find((y) => y.id === t.id); if (!x) throw new DataError("NOT_FOUND", "table not found"); Object.assign(x, row); return x.id; }
+    const id = this.id("rt"); this.rtables.push({ id, ...row }); return id;
+  }
+  async deleteRestaurantTable(id: string) {
+    if (this.rbills.some((b) => b.table_id === id)) throw new DataError("INVALID", "This table has bills. Mark it not in use instead.");
+    this.rtables = this.rtables.filter((x) => x.id !== id);
+  }
+  async listRestaurantOffers(): Promise<RestaurantOffer[]> { this.needHotel(); return JSON.parse(JSON.stringify(this.roffers)); }
+  async saveRestaurantOffer(o: RestaurantOfferInput): Promise<string> {
+    const code = o.code.trim(); if (!code) throw new DataError("INVALID", "Enter a name for the offer.");
+    if (!(o.value > 0)) throw new DataError("INVALID", "Enter the discount.");
+    if (o.kind === "percent" && o.value >= 100) throw new DataError("INVALID", "A percentage offer must be less than 100.");
+    if (this.roffers.some((x) => x.id !== o.id && x.code.toLowerCase() === code.toLowerCase())) throw new DataError("INVALID", "There is already an offer with that name.");
+    const row = { code, kind: o.kind, value: o.value, active: o.active };
+    if (o.id) { const x = this.roffers.find((y) => y.id === o.id); if (!x) throw new DataError("NOT_FOUND", "offer not found"); Object.assign(x, row); return x.id; }
+    const id = this.id("ro"); this.roffers.push({ id, ...row }); return id;
+  }
+  async deleteRestaurantOffer(id: string) { this.roffers = this.roffers.filter((x) => x.id !== id); }
+  async sendToKitchen(billId: string, lines: KitchenLine[], note?: string, clientRef?: string): Promise<KotResult> {
+    const b = this.rbillOf(billId);
+    if (clientRef) { const same = this.kots.find((k) => k.clientRef === clientRef); if (same) return { kot_id: same.id, kot_no: same.no, day: same.day }; }
+    if (b.status !== "open") throw new DataError("INVALID", "this bill is already settled");
+    if (!lines.length) throw new DataError("INVALID", "add at least one dish");
+    for (const l of lines) { if (!(l.qty > 0) || l.qty !== Math.trunc(l.qty)) throw new DataError("INVALID", "quantity must be a whole number"); if (!(l.amount > 0)) throw new DataError("INVALID", "amount must be more than zero"); }
+    const day = this.today(); const no = this.kots.filter((k) => k.day === day).length + 1; const id = this.id("kot");
+    const kl: { name: string; qty: number; amount: number; menu_item_id: string | null }[] = [];
+    for (const l of lines) {
+      if (!(l.client_ref && b.charges.some((c) => c.clientRef === l.client_ref)))
+        b.charges.push({ id: this.id("chg"), category: "food", description: l.qty > 1 ? `${l.name} × ${l.qty}` : l.name, amount: l.amount, gst_rate: l.gst_rate, tax: 0, charge_date: day, voided: false, void_reason: null, clientRef: l.client_ref ?? null });
+      kl.push({ name: l.name, qty: l.qty, amount: l.amount, menu_item_id: l.menu_item_id ?? null });
+      if (l.menu_item_id) for (const ds of this.dishStock.filter((d) => d.menu_item_id === l.menu_item_id)) {
+        const si = this.stockItems.find((x) => x.id === ds.stock_item_id); if (si) si.on_hand = Math.round((si.on_hand - ds.qty * l.qty) * 1000) / 1000;
+      }
+    }
+    this.kots.push({ id, billId, no, day, clientRef: clientRef ?? null, lines: kl });
+    void note;
+    return { kot_id: id, kot_no: no, day };
+  }
+  private plainBill(billId: string) {
+    const b = this.rbillOf(billId);
+    if (b.status !== "open") throw new DataError("INVALID", "this bill is already settled");
+    if (b.payments.length) throw new DataError("INVALID", "money was already taken on this bill");
+    if (b.charges.some((c) => c.category === "discount" && !c.voided)) throw new DataError("INVALID", "remove the discount first");
+    return b;
+  }
+  async applyRestaurantDiscount(billId: string, d: DiscountInput) {
+    const b = this.plainBill(billId);
+    let kind: "percent" | "flat", value: number, label: string;
+    if ("offer_id" in d) {
+      const o = this.roffers.find((x) => x.id === d.offer_id && x.active); if (!o) throw new DataError("INVALID", "that offer is not available");
+      kind = o.kind; value = o.value; label = o.code;
+    } else {
+      kind = d.kind; value = d.value; label = d.reason.trim();
+      if (label.length < 3) throw new DataError("INVALID", "write the reason for the discount");
+    }
+    if (!(value > 0)) throw new DataError("INVALID", "enter the discount");
+    const live = b.charges.filter((c) => !c.voided && c.category !== "discount");
+    const gross = this.r2(live.reduce((a, c) => a + c.amount, 0));
+    if (gross <= 0) throw new DataError("INVALID", "add items before giving a discount");
+    if (kind === "percent" && value >= 100) throw new DataError("INVALID", "a discount must be less than 100 per cent");
+    const amount = kind === "percent" ? this.r2(gross * value / 100) : this.r2(value);
+    if (amount <= 0 || amount >= gross) throw new DataError("INVALID", `the discount must be more than zero and less than the bill (${gross})`);
+    const rates = [...new Set(live.map((c) => c.gst_rate))].sort((a, b2) => a - b2);
+    let done = 0;
+    rates.forEach((r, i) => {
+      const sum = this.r2(live.filter((c) => c.gst_rate === r).reduce((a, c) => a + c.amount, 0));
+      const part = i === rates.length - 1 ? this.r2(amount - done) : this.r2(sum * amount / gross);
+      if (part > sum) throw new DataError("INVALID", "the discount is too large for this bill");
+      done = this.r2(done + part);
+      if (part > 0) b.charges.push({ id: this.id("chg"), category: "discount", description: `Discount: ${label}${kind === "percent" ? ` (${value}%)` : ""}`, amount: -part, gst_rate: r, tax: 0, charge_date: this.today(), voided: false, void_reason: null, clientRef: null });
+    });
+  }
+  async removeRestaurantDiscount(billId: string) {
+    const b = this.rbillOf(billId);
+    if (b.status !== "open") throw new DataError("INVALID", "this bill is already settled");
+    if (b.payments.length) throw new DataError("INVALID", "money was already taken on this bill");
+    for (const c of b.charges) if (c.category === "discount" && !c.voided) { c.voided = true; c.void_reason = "Discount removed"; }
+  }
+  async splitRestaurantBill(billId: string, chargeIds: string[], label?: string): Promise<string> {
+    const b = this.plainBill(billId);
+    const live = b.charges.filter((c) => !c.voided);
+    const moving = live.filter((c) => chargeIds.includes(c.id));
+    if (!moving.length || moving.length !== chargeIds.length) throw new DataError("INVALID", "pick items on this bill to move");
+    if (moving.length === live.length) throw new DataError("INVALID", "leave at least one item on this bill");
+    const id = this.id("rb");
+    this.rbills.push({ id, order_type: b.order_type, label: label?.trim() || b.label + " (split)", for_stay: b.for_stay, status: "open", created_at: new Date().toISOString(),
+      charges: moving, payments: [], invoice: null, clientRef: null, table_id: null });
+    b.charges = b.charges.filter((c) => !chargeIds.includes(c.id));
+    return id;
+  }
+  async mergeRestaurantBills(fromId: string, intoId: string) {
+    if (fromId === intoId) throw new DataError("INVALID", "pick two different bills");
+    const a = this.plainBill(fromId), b = this.plainBill(intoId);
+    b.charges.push(...a.charges); a.charges = []; a.status = "closed";
+    for (const k of this.kots) if (k.billId === a.id) k.billId = b.id;
+  }
+  async listStock(): Promise<StockItem[]> { this.needHotel(); return JSON.parse(JSON.stringify(this.stockItems)).sort((a: StockItem, b: StockItem) => a.name.localeCompare(b.name)); }
+  async saveStockItem(i: StockItemInput): Promise<string> {
+    const name = i.name.trim(); if (!name) throw new DataError("INVALID", "Enter the item's name.");
+    if (this.stockItems.some((x) => x.id !== i.id && x.name.toLowerCase() === name.toLowerCase())) throw new DataError("INVALID", "There is already a stock item with that name.");
+    const row = { name, unit: i.unit.trim() || "pcs", low_at: i.low_at || 0, active: i.active };
+    if (i.id) { const x = this.stockItems.find((y) => y.id === i.id); if (!x) throw new DataError("NOT_FOUND", "stock item not found"); Object.assign(x, row); return x.id; }
+    const id = this.id("st"); this.stockItems.push({ id, on_hand: 0, ...row }); return id;
+  }
+  async deleteStockItem(id: string) { this.stockItems = this.stockItems.filter((x) => x.id !== id); this.dishStock = this.dishStock.filter((d) => d.stock_item_id !== id); }
+  async changeStock(id: string, amount: number, reason: StockReason, _note?: string): Promise<number> {
+    const s = this.stockItems.find((x) => x.id === id); if (!s) throw new DataError("NOT_FOUND", "stock item not found");
+    if (!(amount >= 0) || (reason !== "count" && amount === 0)) throw new DataError("INVALID", "enter the amount");
+    s.on_hand = Math.round((reason === "received" ? s.on_hand + amount : reason === "wasted" ? s.on_hand - amount : amount) * 1000) / 1000;
+    return s.on_hand;
+  }
+  async listDishStock(): Promise<DishStock[]> { this.needHotel(); return JSON.parse(JSON.stringify(this.dishStock)); }
+  async setDishStock(menuItemId: string, links: { stock_item_id: string; qty: number }[]) {
+    this.dishStock = this.dishStock.filter((d) => d.menu_item_id !== menuItemId);
+    for (const l of links) if (l.qty > 0) this.dishStock.push({ menu_item_id: menuItemId, stock_item_id: l.stock_item_id, qty: l.qty });
+  }
+  async restaurantReport(from: string, to: string): Promise<RestaurantReport> {
+    if (to < from) throw new DataError("INVALID", "choose a shorter period");
+    const inRange = (iso: string) => { const d = istDay(iso); return d >= from && d <= to; };
+    const byDay = new Map<string, { bills: number; taxable: number; tax: number; total: number }>();
+    for (const b of this.rbills) if (b.invoice && inRange(b.invoice.issued_at)) {
+      const d = istDay(b.invoice.issued_at); const x = byDay.get(d) ?? { bills: 0, taxable: 0, tax: 0, total: 0 };
+      x.bills += 1; x.taxable = this.r2(x.taxable + b.invoice.taxable); x.tax = this.r2(x.tax + b.invoice.cgst + b.invoice.sgst); x.total = this.r2(x.total + b.invoice.total); byDay.set(d, x);
+    }
+    const modes = new Map<PaymentMode, number>();
+    for (const b of this.rbills) for (const p of b.payments) if (inRange(p.received_at)) modes.set(p.mode, this.r2((modes.get(p.mode) ?? 0) + (p.kind === "payment" ? p.amount : -p.amount)));
+    const top = new Map<string, { qty: number; amount: number }>();
+    for (const k of this.kots) if (k.day >= from && k.day <= to) for (const l of k.lines) { const x = top.get(l.name) ?? { qty: 0, amount: 0 }; x.qty += l.qty; x.amount = this.r2(x.amount + l.amount); top.set(l.name, x); }
+    const discounts: RestaurantReport["discounts"] = [];
+    for (const b of this.rbills) for (const c of b.charges) if (c.category === "discount" && !c.voided) discounts.push({ at: new Date().toISOString(), bill: b.label, description: c.description, amount: -c.amount, by: "Owner" });
+    return {
+      days: [...byDay].sort(([a], [b2]) => a.localeCompare(b2)).map(([day, x]) => ({ day, ...x })),
+      modes: [...modes].map(([mode, amount]) => ({ mode, amount })).sort((a, b2) => b2.amount - a.amount),
+      top: [...top].map(([name, x]) => ({ name, ...x })).sort((a, b2) => b2.qty - a.qty || a.name.localeCompare(b2.name)).slice(0, 10),
+      discounts,
+    };
   }
 
   // ───── banquet (demo) ─────
