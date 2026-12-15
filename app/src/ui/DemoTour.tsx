@@ -20,26 +20,42 @@ const btn = (text: string, exact = false) => buttons(document).find((b) => (exac
 /** The first real block of the page: not the search bar, the tabs or a banner. */
 const content = () => [...document.querySelectorAll<HTMLElement>(".main > *")].find((e) => !e.matches(".srch, .pagetabs, .banner, [role=alert]") && e.getBoundingClientRect().height > 40) ?? null;
 
-interface Step { nav?: string; tab?: string; find?: () => Element | null; title: string; body: string; click?: boolean; prep?: () => void; end?: boolean }
+/** A box that is not one element: lets the highlight cover several blocks of the page together. */
+interface Box { box: () => { left: number; top: number; width: number; height: number; right: number; bottom: number } }
+type Target = Element | Box;
+const isBox = (t: Target): t is Box => "box" in t;
+const rectOf = (t: Target) => (isBox(t) ? t.box() : t.getBoundingClientRect());
+const pageTop = (): Box | null => {
+  const kids = [...document.querySelectorAll<HTMLElement>(".main > *")].filter((e) => !e.matches(".srch, .pagetabs, .banner, [role=alert]") && e.getBoundingClientRect().height > 40).slice(0, 2);
+  if (!kids.length) return null;
+  return { box: () => {
+    const rs = kids.map((k) => k.getBoundingClientRect());
+    const left = Math.min(...rs.map((r) => r.left)), right = Math.max(...rs.map((r) => r.right)), top = Math.min(...rs.map((r) => r.top));
+    const bottom = Math.min(Math.max(...rs.map((r) => r.bottom)), window.innerHeight - 90);
+    return { left, right, top, bottom, width: right - left, height: Math.max(bottom - top, 60) };
+  } };
+};
+
+interface Step { nav?: string; tab?: string; find?: () => Target | null; title: string; body: string; click?: boolean; prep?: () => void; end?: boolean }
 
 const STEPS: Step[] = [
-  { nav: "Today", find: content, title: "Today: the hotel on one page", body: "Who is arriving and leaving, how many rooms are in use, the money collected, and what needs attention. This is where an owner or manager starts the morning." },
+  { nav: "Today", find: pageTop, title: "Today: the hotel on one page", body: "Who is arriving and leaving, how many rooms are in use, the money collected, and what needs attention. This is where an owner or manager starts the morning." },
   { nav: "Front desk", tab: "Rooms", find: () => document.querySelector(".rack"), title: "Every room at a glance", body: "Each tile is a room: ready, staying, arriving or being cleaned. Click a room to see what can be done with it." },
   { nav: "Front desk", tab: "Tape chart", find: () => document.querySelector(".tp-grid"), title: "Every room, every day", body: "Bookings laid out across the days, with the number of free rooms counted under each date." },
-  { nav: "Keys and cards", find: content, title: "Check-in and room keys", body: "Check guests in and make their room keys here. The OFORT key encoder plugs into this screen. In this demo a pretend encoder is used, so you can try it." },
-  { nav: "Guests", tab: "Form C", find: content, title: "Foreign guests and Form C", body: "The details of foreign guests are gathered here for Form C." },
-  { nav: "Housekeeping", tab: "Cleaning", find: content, title: "Cleaning jobs", body: "When a guest checks out, the room goes on the cleaning list. Housekeeping ticks it off when it is ready." },
+  { nav: "Keys and cards", find: pageTop, title: "Check-in and room keys", body: "Check guests in and make their room keys here. The OFORT key encoder plugs into this screen. In this demo a pretend encoder is used, so you can try it." },
+  { nav: "Guests", tab: "Form C", find: pageTop, title: "Foreign guests and Form C", body: "The details of foreign guests are gathered here for Form C." },
+  { nav: "Housekeeping", tab: "Cleaning", find: pageTop, title: "Cleaning jobs", body: "When a guest checks out, the room goes on the cleaning list. Housekeeping ticks it off when it is ready." },
   { nav: "Restaurant", tab: "Orders", find: () => document.querySelector(".rt-tables"), title: "Restaurant: start from the table map", body: "A free table is a dashed tile. A busy table shows the amount and how long the order has been open." },
   { nav: "Restaurant", tab: "Orders", find: () => buttons(document).find((b) => /^T\d+, free/.test(b.getAttribute("aria-label") ?? "")) ?? null, click: true, title: "Try it: tap a free table", body: "This opens an order for that table." },
   { nav: "Restaurant", tab: "Orders", find: () => document.querySelector(".rdish:not([disabled])"), title: "Add a few dishes", body: "Click a dish for each one the guest orders, then press Next." },
   { nav: "Restaurant", tab: "Orders", find: () => btn("Send to kitchen"), click: true, title: "Send it to the kitchen", body: "One tap puts the dishes on the bill and makes a numbered kitchen ticket. Stock is used up for dishes that have stock linked." },
   { find: () => document.querySelector(".ov .modal, .ov > div"), title: "The kitchen ticket", body: "Print it or copy it for the kitchen. Each ticket has its own number for the day. Press Next when you have looked." },
   { nav: "Restaurant", tab: "Orders", prep: () => { btn("Done", true)?.click(); }, find: () => btn("Discount", true), title: "Discounts, under control", body: "Pick a ready-made offer such as WELCOME10. Any other discount needs the owner or a manager and a written reason, and every discount is recorded." },
-  { nav: "Restaurant", tab: "Stock", find: content, title: "Restaurant stock", body: "Link a dish to what one serving uses and the stock goes down as dishes are sent to the kitchen. Low items are flagged." },
-  { nav: "Restaurant", tab: "Sales", find: content, title: "Restaurant sales", body: "Sales, how guests paid, best sellers and every discount given, for today, yesterday, a week or a month." },
-  { nav: "Billing", tab: "Bills", find: content, title: "Bills and GST invoices", body: "Every guest's bill in one place, with GST invoices you can print." },
-  { nav: "Day close and cash", tab: "Day close", find: content, title: "Close the day", body: "At night, check the day's money. Cash handover and approvals are in the tabs beside it." },
-  { nav: "Reports", find: content, title: "Reports for the owner", body: "How the hotel is doing, in numbers you can print or save." },
+  { nav: "Restaurant", tab: "Stock", find: pageTop, title: "Restaurant stock", body: "Link a dish to what one serving uses and the stock goes down as dishes are sent to the kitchen. Low items are flagged." },
+  { nav: "Restaurant", tab: "Sales", find: pageTop, title: "Restaurant sales", body: "Sales, how guests paid, best sellers and every discount given, for today, yesterday, a week or a month." },
+  { nav: "Billing", tab: "Bills", find: pageTop, title: "Bills and GST invoices", body: "Every guest's bill in one place, with GST invoices you can print." },
+  { nav: "Day close and cash", tab: "Day close", find: pageTop, title: "Close the day", body: "At night, check the day's money. Cash handover and approvals are in the tabs beside it." },
+  { nav: "Reports", find: pageTop, title: "Reports for the owner", body: "How the hotel is doing, in numbers you can print or save." },
   { find: () => null, end: true, title: "That is the tour", body: "Everything you saw works on real hotel data too. You are now free to click around. Nothing here is saved, and Reset puts it all back." },
 ];
 
@@ -68,7 +84,7 @@ const CSS = `
 .dm-card .dm-row{display:flex;flex-direction:column;gap:8px;margin-top:16px}
 .dm-card .dm-b{border-radius:11px;padding:12px 16px;font-weight:600;font-size:15px;border:2px solid #1D5FD1;background:#1D5FD1;color:#fff}
 .dm-card .dm-b.dm-s{background:#fff;color:#1D5FD1}
-.dm-spot{position:fixed;z-index:85;pointer-events:none;border-radius:12px;box-shadow:0 0 0 9999px rgba(8,20,48,.6);outline:3px solid #86BE5E;transition:all .25s ease}
+.dm-spot{position:fixed;z-index:85;pointer-events:none;border-radius:14px;box-shadow:0 0 0 4px #86BE5E,0 0 0 7px rgba(255,255,255,.9),0 0 28px 10px rgba(134,190,94,.75),0 0 0 9999px rgba(8,20,48,.66);transition:all .25s ease;animation:dm-pulse 1.6s ease-in-out infinite}@keyframes dm-pulse{50%{box-shadow:0 0 0 4px #86BE5E,0 0 0 7px rgba(255,255,255,.9),0 0 40px 18px rgba(134,190,94,.35),0 0 0 9999px rgba(8,20,48,.66)}}
 .dm-dim{position:fixed;inset:0;z-index:85;pointer-events:none;background:rgba(8,20,48,.6)}
 .dm-tip{position:fixed;z-index:95;width:min(350px,calc(100vw - 24px));background:#fff;color:#0A1F44;border-radius:14px;padding:16px 16px 12px;box-shadow:0 14px 44px rgba(0,0,0,.38)}
 .dm-tip .dm-n{font-size:12px;color:#5B6B86;font-weight:600;letter-spacing:.04em}
@@ -103,11 +119,11 @@ function Tour({ step, setStep, onClose, onRestart }: { step: number; setStep: (f
   const [rect, setRect] = useState<DOMRect | null>(null);
   const [pos, setPos] = useState({ left: 12, top: 12 });
   const tipRef = useRef<HTMLDivElement>(null);
-  const target = useRef<Element | null>(null);
+  const target = useRef<Target | null>(null);
 
   const measure = () => {
-    if (target.current && !document.contains(target.current)) target.current = s.find?.() ?? null;
-    setRect(target.current ? target.current.getBoundingClientRect() : null);
+    if (target.current && !isBox(target.current) && !document.contains(target.current)) target.current = s.find?.() ?? null;
+    setRect(target.current ? (rectOf(target.current) as DOMRect) : null);
   };
 
   useEffect(() => {
@@ -118,10 +134,10 @@ function Tour({ step, setStep, onClose, onRestart }: { step: number; setStep: (f
       if (s.nav) await navTo(s.nav, s.tab);
       for (let i = 0; i < 20 && !dead; i++) { const t = s.find?.() ?? null; if (t) { target.current = t; break; } if (!s.find) break; await sleep(150); }
       if (dead) return;
-      const t = target.current as HTMLElement | null;
-      if (t) { t.scrollIntoView({ block: t.getBoundingClientRect().height > window.innerHeight * 0.6 ? "start" : "center" }); await sleep(60); }
+      const t = target.current;
+      if (t) { if (isBox(t)) window.scrollTo(0, 0); else (t as HTMLElement).scrollIntoView({ block: t.getBoundingClientRect().height > window.innerHeight * 0.6 ? "start" : "center" }); await sleep(120); }
       measure();
-      if (t && s.click) { const h = () => setTimeout(() => { if (!dead) setStep((n) => n + 1); }, 500); t.addEventListener("click", h, { once: true }); off = () => t.removeEventListener("click", h); }
+      if (t && !isBox(t) && s.click) { const h = () => setTimeout(() => { if (!dead) setStep((n) => n + 1); }, 500); t.addEventListener("click", h, { once: true }); off = () => t.removeEventListener("click", h); }
     })();
     return () => { dead = true; off?.(); };
   }, [step]);
