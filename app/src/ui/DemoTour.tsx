@@ -86,7 +86,7 @@ const CSS = `
 .dm-card .dm-b.dm-s{background:#fff;color:#1D5FD1}
 .dm-spot{position:fixed;z-index:85;pointer-events:none;border-radius:14px;box-shadow:0 0 0 4px #86BE5E,0 0 0 7px rgba(255,255,255,.9),0 0 28px 10px rgba(134,190,94,.75),0 0 0 9999px rgba(8,20,48,.66);transition:all .25s ease;animation:dm-pulse 1.6s ease-in-out infinite}@keyframes dm-pulse{50%{box-shadow:0 0 0 4px #86BE5E,0 0 0 7px rgba(255,255,255,.9),0 0 40px 18px rgba(134,190,94,.35),0 0 0 9999px rgba(8,20,48,.66)}}
 .dm-dim{position:fixed;inset:0;z-index:85;pointer-events:none;background:rgba(8,20,48,.6)}
-.dm-tip{position:fixed;z-index:95;width:min(350px,calc(100vw - 24px));background:#fff;color:#0A1F44;border-radius:14px;padding:16px 16px 12px;box-shadow:0 14px 44px rgba(0,0,0,.38)}
+.dm-tip{position:fixed;z-index:95;width:min(350px,calc(100vw - 24px));background:#fff;color:#0A1F44;border-radius:14px;padding:16px 16px 12px;border:2px solid #86BE5E;box-shadow:0 0 0 4px rgba(134,190,94,.28),0 0 26px 8px rgba(134,190,94,.55),0 14px 44px rgba(0,0,0,.4);animation:dm-tipglow 2s ease-in-out infinite}@keyframes dm-tipglow{50%{box-shadow:0 0 0 7px rgba(134,190,94,.16),0 0 42px 14px rgba(134,190,94,.3),0 14px 44px rgba(0,0,0,.4)}}
 .dm-tip .dm-n{font-size:12px;color:#5B6B86;font-weight:600;letter-spacing:.04em}
 .dm-tip h3{font-family:'Space Grotesk',Inter,sans-serif;font-size:18px;margin:4px 0 6px}
 .dm-tip p{margin:0;line-height:1.5;color:#34476b;font-size:14px}
@@ -104,6 +104,7 @@ const CSS = `
 .dm-try ul{list-style:none;margin:0;padding:0}
 .dm-try li button{flex:none;border-radius:8px;border:2px solid #1D5FD1;background:#fff;color:#1D5FD1;font-weight:600;font-size:13px;padding:5px 10px}
 [data-theme=dark] .dm-card,[data-theme=dark] .dm-tip,[data-theme=dark] .dm-try{background:#1C2D52;color:#F2F5FB}
+[data-theme=dark] .dm-tip{border-color:#9BE06A;box-shadow:0 0 0 4px rgba(155,224,106,.3),0 0 30px 10px rgba(155,224,106,.6),0 14px 44px rgba(0,0,0,.5)}
 [data-theme=dark] .dm-card p,[data-theme=dark] .dm-tip p{color:#C8D3EA}
 [data-theme=dark] .dm-tip .dm-n,[data-theme=dark] .dm-try .dm-sub,[data-theme=dark] .dm-tip .dm-btns .dm-x{color:#A5B1CC}
 [data-theme=dark] .dm-tip .dm-cta{background:#14244A}
