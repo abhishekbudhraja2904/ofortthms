@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { missingSecrets, ttLockList, ttToken, type TtDeps } from "../worker/ttlock.ts";
+import { missingSecrets, ttLockList, ttSendKey, ttToken, type TtDeps } from "../worker/ttlock.ts";
 
 const md5 = async (s: string) => createHash("md5").update(s).digest("hex");
 const env = { TTLOCK_CLIENT_ID: "cid", TTLOCK_CLIENT_SECRET: "csecret", TTLOCK_USERNAME: "me@example.com", TTLOCK_PASSWORD: "Pass1234" };
@@ -60,5 +60,27 @@ function fake(answers: Record<string, unknown>, seen: { url: string; body: strin
   assert.equal(f.ok, false); assert.match(f.message, /-2018/);
   const down = await ttLockList(env, { md5, fetch: (async () => { throw new Error("net"); }) as unknown as typeof fetch });
   assert.equal(down.ok, false); assert.match(down.message, /Could not reach TTLock/);
+}
+// 5. sending a key: one lock is picked by itself, times are right, bad input is refused before anything is called
+{
+  const seen: { url: string; body: string }[] = [];
+  const answers = { "/oauth2/token": { access_token: "t" }, "/v3/lock/list": { list: [{ lockId: 11, lockAlias: "A" }] }, "/v3/key/send": { errcode: 0, keyId: 5 } };
+  const r = await ttSendKey(env, { receiver: " guest@example.com ", hours: 2 }, fake(answers, seen), 1700000000000);
+  assert.equal(r.ok, true); assert.match(r.message, /guest@example.com for 2 hours/);
+  const send = seen.find((s) => s.url.endsWith("/v3/key/send"))!.body;
+  assert.ok(send.includes("lockId=11") && send.includes("receiverUsername=guest%40example.com"));
+  assert.ok(send.includes("startDate=1700000000000") && send.includes("endDate=" + (1700000000000 + 7200000)));
+  // two locks and none chosen: nothing is sent
+  const seen2: { url: string; body: string }[] = [];
+  const two = await ttSendKey(env, { receiver: "a@b.co", hours: 1 }, fake({ ...answers, "/v3/lock/list": { list: [{ lockId: 1 }, { lockId: 2 }] } }, seen2));
+  assert.equal(two.ok, false); assert.ok(!seen2.some((s) => s.url.endsWith("/v3/key/send")));
+  // bad input never reaches TTLock
+  for (const bad of [{ receiver: "", hours: 2 }, { receiver: "a@b.co", hours: 0 }, { receiver: "a@b.co", hours: 500 }]) {
+    const s3: { url: string; body: string }[] = [];
+    assert.equal((await ttSendKey(env, bad, fake(answers, s3))).ok, false); assert.equal(s3.length, 0);
+  }
+  // TTLock refusing is passed on in plain words
+  const refused = await ttSendKey(env, { receiver: "a@b.co", hours: 1, lockId: 11 }, fake({ ...answers, "/v3/key/send": { errcode: 10004, errmsg: "user does not exist" } }));
+  assert.equal(refused.ok, false); assert.match(refused.message, /10004/);
 }
 console.log("ttlock: ok");

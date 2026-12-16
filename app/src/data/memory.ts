@@ -3,7 +3,7 @@
 // built and demonstrated without a server. The real rules live in supabase/migrations.
 import { addDays, isActive, nightsBetween, roomIsFree, todayIn } from "../domain/availability.ts";
 type OrderTypeM = import("../domain/types.ts").OrderType;
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockTestResult, AdvanceInfo, AdvanceRow, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockTestResult, TtlockSendResult, AdvanceInfo, AdvanceRow, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief } from "../domain/types.ts";
 import type { RestaurantTable, RestaurantTableInput, RestaurantOffer, RestaurantOfferInput, DiscountInput, KitchenLine, KotResult, StockItem, StockItemInput, DishStock, StockReason, RestaurantReport } from "../domain/types.ts";
 import type { Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetSlot, BanquetStatus } from "../domain/types.ts";
 import type {
@@ -1432,6 +1432,7 @@ export class MemoryDataApi implements DataApi, PublicApi {
   async channexBookingsStatus(): Promise<ChannexBookingsStatus> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async channexRunNow(): Promise<ChannexRunResult> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async channexTest(): Promise<ChannexTestResult> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
+  async ttlockSendTestKey(_receiver: string, _hours: number, _lockId?: number): Promise<TtlockSendResult> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async ttlockTest(): Promise<TtlockTestResult> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async adminListHotels(): Promise<PlatformHotel[]> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async adminCreateOwnerLogin(_input: NewOwnerLogin): Promise<void> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }

@@ -57,6 +57,32 @@ export async function ttToken(env: TtEnv, deps: TtDeps = real): Promise<{ ok: tr
   return { ok: false, message: `TTLock refused the sign-in${code ? ` (code ${code})` : ""}${j.errmsg ? `: ${String(j.errmsg).slice(0, 120)}` : ""}.` };
 }
 
+export interface TtSendInput { receiver: string; lockId?: number; hours: number }
+
+/** Sends one time-limited phone key (eKey) from our TTLock account to another TTLock account. This one CHANGES things: the receiver gets a key. */
+export async function ttSendKey(env: TtEnv, input: TtSendInput, deps: TtDeps = real, now: number = Date.now()): Promise<TtResult> {
+  const receiver = String(input.receiver ?? "").trim();
+  const hours = Number(input.hours);
+  if (receiver.length < 3 || receiver.length > 100) return { ok: false, message: "Type the email or phone number of the TTLock account that should get the key." };
+  if (!Number.isFinite(hours) || hours < 1 || hours > 72) return { ok: false, message: "The key can last between 1 and 72 hours." };
+  const t = await ttToken(env, deps);
+  if (!t.ok) return { ok: false, message: t.message };
+  let lockId = Number(input.lockId ?? 0);
+  if (!lockId) {
+    const l = await ttLockList(env, deps, now);
+    if (!l.ok) return l;
+    if (!l.locks || l.locks.length !== 1) return { ok: false, message: "There is more than one lock in the account. Pick which lock first." };
+    lockId = l.locks[0].id;
+  }
+  const j = await post(deps, base(env) + "/v3/key/send", {
+    clientId: env.TTLOCK_CLIENT_ID!, accessToken: t.token, lockId, receiverUsername: receiver,
+    keyName: "HMS test key", startDate: now, endDate: now + Math.round(hours * 3600000), remarks: "Sent from the HMS", date: now,
+  });
+  if (!j) return { ok: false, message: "Could not reach TTLock. Nothing was sent. Try again in a minute." };
+  if (j.errcode) return { ok: false, message: `TTLock did not send the key (code ${Number(j.errcode)})${j.errmsg ? `: ${String(j.errmsg).slice(0, 120)}` : ""}. Check the receiver is a different TTLock account from the one that owns the lock.` };
+  return { ok: true, message: `Key sent to ${receiver} for ${hours} ${hours === 1 ? "hour" : "hours"}. It should show in their TTLock app within a few seconds.` };
+}
+
 /** Lists the locks in the account. Read only. */
 export async function ttLockList(env: TtEnv, deps: TtDeps = real, now: number = Date.now()): Promise<TtResult> {
   const t = await ttToken(env, deps);

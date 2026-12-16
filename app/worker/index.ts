@@ -4,7 +4,7 @@
 
 import { changes, chunk, desired, type JobHotel } from "./ari.ts";
 import { slimRevision } from "./bookings.ts";
-import { ttLockList, type TtEnv } from "./ttlock.ts";
+import { ttLockList, ttSendKey, type TtEnv } from "./ttlock.ts";
 
 export interface Env extends TtEnv {
   ASSETS: { fetch(request: Request): Promise<Response> };
@@ -281,6 +281,13 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });
     if (!(await callerIsPlatformAdmin(request, env))) return json(403, { ok: false, message: "Only the platform owner can do this." });
     return json(200, await ttLockList(env));
+  }
+  if (path === "/api/ttlock/send-test-key") {
+    if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });
+    if (!(await callerIsPlatformAdmin(request, env))) return json(403, { ok: false, message: "Only the platform owner can do this." });
+    let b: any = {};
+    try { b = await request.json(); } catch { /* handled by the checks */ }
+    return json(200, await ttSendKey(env, { receiver: String(b?.receiver ?? ""), lockId: b?.lockId ? Number(b.lockId) : undefined, hours: Number(b?.hours ?? 2) }));
   }
   if (path === "/api/channex/sync-hotel") {
     if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });

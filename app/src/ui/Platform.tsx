@@ -2,7 +2,7 @@
 // Only a login listed as a platform admin gets any data here; everyone else is refused by the database.
 import React, { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
-import { FEATURES, type ChannexBookingsStatus, type ChannexRunResult, type ChannexSyncRow, type ChannexTestResult, type TtlockTestResult, type Feature, type PlatformHotel, type SubPaymentSummary, type SubscriptionState } from "../domain/types.ts";
+import { FEATURES, type ChannexBookingsStatus, type ChannexRunResult, type ChannexSyncRow, type ChannexTestResult, type TtlockTestResult, type TtlockSendResult, type Feature, type PlatformHotel, type SubPaymentSummary, type SubscriptionState } from "../domain/types.ts";
 import { todayIn } from "../domain/availability.ts";
 import { PasswordInput, useAction, useToast, fmtDay } from "./kit.tsx";
 import { money } from "./Billing.tsx";
@@ -53,6 +53,11 @@ export function PlatformPage({ api }: { api: DataApi }) {
   const chx = useAction();
   const tt = useAction();
   const [ttRes, setTtRes] = useState<TtlockTestResult | null>(null);
+  const ttSend = useAction();
+  const [ttTo, setTtTo] = useState("");
+  const [ttHours, setTtHours] = useState("2");
+  const [ttLock, setTtLock] = useState("");
+  const [ttSendRes, setTtSendRes] = useState<TtlockSendResult | null>(null);
   const [chxRes, setChxRes] = useState<ChannexTestResult | null>(null);
   const runAct = useAction();
   const [runRes, setRunRes] = useState<ChannexRunResult | null>(null);
@@ -65,6 +70,7 @@ export function PlatformPage({ api }: { api: DataApi }) {
   const connectAct = useAction();
   const [connectRes, setConnectRes] = useState<{ id: string; ok: boolean; message: string } | null>(null);
   const connectChannex = (hotelId: string) => connectAct.run(async () => { setConnectRes(null); const r = await api.channexConnectHotel(hotelId); setConnectRes({ id: hotelId, ...r }); });
+  const sendTtKey = () => ttSend.run(async () => { setTtSendRes(null); setTtSendRes(await api.ttlockSendTestKey(ttTo.trim(), Number(ttHours), ttLock ? Number(ttLock) : undefined)); });
   const testTtlock = () => tt.run(async () => { setTtRes(null); setTtRes(await api.ttlockTest()); });
   const testChannex = () => chx.run(async () => { setChxRes(null); setChxRes(await api.channexTest()); });
   const [nw, setNw] = useState({ name: "", email: "", password: "", phone: "" });
@@ -195,6 +201,18 @@ export function PlatformPage({ api }: { api: DataApi }) {
         {tt.error && <div className="sm" style={{ marginTop: 8, color: "var(--bad, #b3261e)" }}>{tt.error}</div>}
         {ttRes && <div className="sm" style={{ marginTop: 8, fontWeight: 600, color: ttRes.ok ? "var(--ok, #1b7a3a)" : "var(--bad, #b3261e)" }}>{ttRes.message}</div>}
         {ttRes?.ok && ttRes.locks && ttRes.locks.length > 0 && <div className="sm mute" style={{ marginTop: 4 }}>{ttRes.locks.map((l) => l.name + (l.battery != null ? ` (battery ${l.battery}%)` : "")).join(", ")}</div>}
+        <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--line)" }}>
+          <b>Send a test phone key</b>
+          <div className="sm mute">Sends a real key for a limited time to another TTLock account (not the one that owns the lock). It then shows in that account's TTLock app.</div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8, alignItems: "center" }}>
+            <input style={{ flex: "1 1 220px" }} placeholder="Email or phone of the TTLock account" value={ttTo} onChange={(e) => setTtTo(e.target.value)} />
+            {ttRes?.locks && ttRes.locks.length > 1 && <select value={ttLock} onChange={(e) => setTtLock(e.target.value)}><option value="">Pick a lock</option>{ttRes.locks.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>}
+            <select value={ttHours} onChange={(e) => setTtHours(e.target.value)}>{[1, 2, 6, 24].map((h) => <option key={h} value={h}>{h} {h === 1 ? "hour" : "hours"}</option>)}</select>
+            <button className="btn" disabled={ttSend.busy || ttTo.trim().length < 3} onClick={sendTtKey}>{ttSend.busy ? "Sending…" : "Send key"}</button>
+          </div>
+          {ttSend.error && <div className="sm" style={{ marginTop: 8, color: "var(--bad, #b3261e)" }}>{ttSend.error}</div>}
+          {ttSendRes && <div className="sm" style={{ marginTop: 8, fontWeight: 600, color: ttSendRes.ok ? "var(--ok, #1b7a3a)" : "var(--bad, #b3261e)" }}>{ttSendRes.message}</div>}
+        </div>
       </div>
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="arr"><div><b>Channex connection</b><div className="sm mute">Checks that the HMS can reach our Channex account (online booking sites). It only reads; it changes nothing at Channex or at any hotel.</div></div><button className="btn" disabled={chx.busy} onClick={testChannex}>{chx.busy ? "Testing…" : "Test Channex connection"}</button></div>

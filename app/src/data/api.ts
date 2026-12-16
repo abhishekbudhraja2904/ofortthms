@@ -1,7 +1,7 @@
 // What the screens need from the back end. Two implementations:
 //   MemoryDataApi   (memory.ts)   in-browser, for development and demos, same rules as the database
 //   SupabaseDataApi (supabase.ts) the real thing, a thin layer over the functions in supabase/migrations
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockTestResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockTestResult, TtlockSendResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
 import type { ServiceState } from "../domain/service.ts";
 import type { ReportData } from "../domain/report.ts";
@@ -276,6 +276,8 @@ export interface DataApi {
   channexTest(): Promise<ChannexTestResult>;
   /** Platform owner only. Read only: lists the locks in our TTLock account. */
   ttlockTest(): Promise<TtlockTestResult>;
+  /** Platform owner only. Sends a real time-limited phone key from our TTLock account to another TTLock account. */
+  ttlockSendTestKey(receiver: string, hours: number, lockId?: number): Promise<TtlockSendResult>;
   /** Platform owner only. Creates the hotel, its room types and rate plans at Channex and saves the links. Safe to run again: it only fills gaps. */
   channexConnectHotel(hotelId: string): Promise<ChannexConnectResult>;
   /** Platform owner only. Each connected hotel: when Channex was last updated, and any error. */
