@@ -2,7 +2,7 @@ import { emptyServiceState, type ServiceState } from "../domain/service.ts";
 // The real back end: a thin layer over the views and functions in supabase/migrations.
 // Takes a supabase-js client (v2) so this file does not need the package itself.
 // NOT TESTED AGAINST A LIVE SUPABASE PROJECT. The database side (0001 to 0004) is tested; see docs/stage-1-2.md.
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockTestResult, PhoneLockRow, HotelTtlock, TtlockSendResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockTestResult, PhoneLockRow, HotelTtlock, PhoneKeyRow, PhoneKeyResult, TtlockSendResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
 import type { AuthApi, DataApi } from "./api.ts";
 import { DataError, isNetworkError, checkHotelPatch } from "./api.ts";
 import { roomNumber } from "../domain/setup.ts";
@@ -81,6 +81,19 @@ const rbill = (r: any) => ({ id: r.id, order_type: r.order_type, label: r.label 
  */
 export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi {
   /** This person's own row at their hotel (never someone else's). */
+  /** Asks our server piece to do something at TTLock, as the signed-in person. */
+  async function workerPost(path: string, payload: unknown): Promise<PhoneKeyResult> {
+    let token = "";
+    try { token = (await sb.auth.getSession())?.data?.session?.access_token ?? ""; } catch { /* handled below */ }
+    if (!token) throw new DataError("NOT_ALLOWED", "Please sign in again.");
+    let r: Response;
+    try { r = await fetch(path, { method: "POST", headers: { authorization: "Bearer " + token, apikey: sb.supabaseKey ?? "", "content-type": "application/json" }, body: JSON.stringify(payload) }); }
+    catch { throw new DataError("OFFLINE", "No internet connection."); }
+    let body: any = null;
+    try { body = await r.json(); } catch { /* handled below */ }
+    if (!body || typeof body.ok !== "boolean") throw new DataError("UNKNOWN", "The server piece did not answer. It may not be deployed yet.");
+    return { ok: body.ok, message: String(body.message ?? ""), removed: typeof body.removed === "number" ? body.removed : undefined, failed: typeof body.failed === "number" ? body.failed : undefined };
+  }
   async function mine(): Promise<{ hotel_id: string; role: StaffRole } | null> {
     let uid: string | undefined;
     try { uid = (await sb.auth.getSession())?.data?.session?.user?.id; } catch { /* handled below */ }
@@ -248,6 +261,12 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
       if (!r.ok) throw new DataError("NOT_ALLOWED", String(body.message ?? "Not allowed."));
       return { ok: body.ok, message: String(body.message ?? ""), locks: Array.isArray(body.locks) ? body.locks.map((x: any) => ({ id: Number(x.id), name: String(x.name), battery: typeof x.battery === "number" ? x.battery : null })) : undefined };
     },
+    async listPhoneKeys(stayId) {
+      const rows = await run<any[]>(sb.from("phone_keys").select("id,receiver,ends_at,status,created_at").eq("stay_id", stayId).order("created_at", { ascending: false }));
+      return rows.map((r) => ({ id: r.id, receiver: r.receiver, ends_at: r.ends_at, status: r.status === "removed" ? "removed" as const : "active" as const, created_at: r.created_at }));
+    },
+    async issuePhoneKey(stayId, receiver) { return workerPost("/api/ttlock/issue", { stay_id: stayId, receiver }); },
+    async removePhoneKeys(stayId) { return workerPost("/api/ttlock/remove", { stay_id: stayId }); },
     async adminListTtlocks() {
       const rows = await run<any[]>(sb.rpc("admin_list_ttlocks"));
       return rows.map((r) => ({ hotel_id: r.hotel_id, hotel: r.hotel, ttlock_lock_id: Number(r.ttlock_lock_id), label: r.label ?? null, room: r.room ?? null }));

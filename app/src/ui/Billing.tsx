@@ -5,7 +5,8 @@ import type { BoardRoom, ChargeCategory, CreditNote, FolioInfo, InvoiceRow, Invo
 import { todayIn } from "../domain/availability.ts";
 import { readPricing } from "../domain/pricing.ts";
 import type { Item } from "../domain/pricing.ts";
-import { HotelCtx, Modal, fmtDay, useAction, useIsOffline, useToast } from "./kit.tsx";
+import { removeKeysAtCheckout } from "./PhoneKeys.tsx";
+import { FeaturesCtx, HotelCtx, Modal, fmtDay, useAction, useIsOffline, useToast } from "./kit.tsx";
 import { CheckOutSheet } from "./CheckOut.tsx";
 
 export const money = (n: number) => "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
@@ -125,6 +126,7 @@ export function BillModal({ api, stayId, onClose, onChanged }: { api: DataApi; s
     try { setOthers((await api.listRoomBoard()).filter((r) => r.status === "in_house" && r.stay_id && r.stay_id !== stayId)); } catch { setOthers([]); }
   };
   const hotelInfo = useContext(HotelCtx);
+  const feats = useContext(FeaturesCtx);
   const catalog = readPricing(hotelInfo?.pricing);
   const companies = catalog.companies ?? [];
   const items = catalog.items ?? [];
@@ -198,7 +200,8 @@ export function BillModal({ api, stayId, onClose, onChanged }: { api: DataApi; s
     const ok = await act(async () => { await api.checkOut(stayId); return true; });
     if (ok) {
       toast(`${f.guest_name} checked out`);
-      setNote("Room " + f.room_number + " is marked for cleaning. The guest's keys are marked ended in our records." +
+      const phoneNote = await removeKeysAtCheckout(api, !!feats?.features.includes("phone_keys"), stayId);
+      setNote("Room " + f.room_number + " is marked for cleaning. The guest's keys are marked ended in our records." + phoneNote +
         (early ? ` The lock itself still accepts them until ${when(f.expected_out_at)}.` : "") +
         (offline ? " No internet: this is saved on this PC and is sent to the server when the internet is back." : ""));
     }

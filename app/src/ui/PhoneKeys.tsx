@@ -1,7 +1,7 @@
 // Phone keys (Bluetooth locks via TTLock). A separate module from the RFID card system; a hotel sees it only when the platform owner switches it on.
 import { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
-import type { BoardRoom, HotelTtlock, PhoneLockRow, PlatformHotel, TtlockTestResult } from "../domain/types.ts";
+import type { BoardRoom, HotelTtlock, PhoneKeyRow, PhoneLockRow, PlatformHotel, TtlockTestResult } from "../domain/types.ts";
 import { useAction, useToast } from "./kit.tsx";
 
 const bad = { marginTop: 8, color: "var(--bad, #b3261e)" } as const;
@@ -93,4 +93,47 @@ export function PhoneLocksAdmin({ api, hotels, accountLocks }: { api: DataApi; h
       )}
     </div>
   );
+}
+
+const whenIst = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+
+/** In the keys sheet of a stay: send the guest a phone key, see the keys sent, take them back. */
+export function PhoneKeyBox({ api, stayId }: { api: DataApi; stayId: string }) {
+  const toast = useToast();
+  const { busy, error, run } = useAction();
+  const [keys, setKeys] = useState<PhoneKeyRow[]>([]);
+  const [to, setTo] = useState("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const load = useCallback(async () => { try { setKeys(await api.listPhoneKeys(stayId)); } catch { /* shown when an action is used */ } }, [api, stayId]);
+  useEffect(() => { load(); }, [load]);
+  const active = keys.filter((k) => k.status === "active");
+  const send = () => run(async () => {
+    setMsg(null); const r = await api.issuePhoneKey(stayId, to.trim()); setMsg({ ok: r.ok, text: r.message });
+    if (r.ok) { setTo(""); toast("Phone key sent"); } await load();
+  });
+  const remove = () => run(async () => { setMsg(null); const r = await api.removePhoneKeys(stayId); setMsg({ ok: r.ok, text: r.message }); await load(); });
+  return (
+    <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--line)" }}>
+      <b>Phone key</b>
+      <div className="sm mute">Sends a key to the guest's phone through the TTLock app. They need the TTLock app and an account; type the email or phone number they used for it. The key works until check-out.</div>
+      {keys.map((k) => <div key={k.id} className="sm" style={{ marginTop: 6 }}>{k.receiver} · {k.status === "active" ? `works until ${whenIst(k.ends_at)}` : "removed"}</div>)}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+        <input aria-label="Guest's TTLock email or phone" style={{ flex: "1 1 200px" }} placeholder="Guest's TTLock email or phone" value={to} onChange={(e) => setTo(e.target.value)} />
+        <button className="btn" disabled={busy || to.trim().length < 3} onClick={send}>{busy ? "Working…" : "Send phone key"}</button>
+        {active.length > 0 && <button className="btn sec" disabled={busy} onClick={remove}>Remove phone keys</button>}
+      </div>
+      {error && <div className="sm" style={bad}>{error}</div>}
+      {msg && <div className="sm" style={{ marginTop: 8, fontWeight: 600, color: msg.ok ? "var(--ok, #1b7a3a)" : "var(--bad, #b3261e)" }}>{msg.text}</div>}
+    </div>
+  );
+}
+
+/** After a check-out: take the guest's phone keys back. Returns a short note for the check-out message, or "" when there was nothing to do. */
+export async function removeKeysAtCheckout(api: DataApi, enabled: boolean, stayId: string): Promise<string> {
+  if (!enabled) return "";
+  try {
+    const r = await api.removePhoneKeys(stayId);
+    if (r.ok) return r.removed ? " Phone keys were removed." : "";
+    return " Phone keys could not be removed automatically (" + r.message + ") They still end at the planned check-out time. You can retry from the room's Keys.";
+  } catch { return " Phone keys could not be removed because TTLock could not be reached. They still end at the planned check-out time."; }
 }

@@ -83,6 +83,33 @@ export async function ttSendKey(env: TtEnv, input: TtSendInput, deps: TtDeps = r
   return { ok: true, message: `Key sent to ${receiver} for ${hours} ${hours === 1 ? "hour" : "hours"}. It should show in their TTLock app within a few seconds.` };
 }
 
+export interface TtEkey { lockId: number; receiver: string; startMs: number; endMs: number; keyName: string }
+
+/** Sends one time-limited phone key. Returns TTLock's key id so it can be removed later. */
+export async function ttSendEkey(env: TtEnv, k: TtEkey, deps: TtDeps = real, now: number = Date.now()): Promise<{ ok: true; keyId: number } | { ok: false; message: string }> {
+  const t = await ttToken(env, deps);
+  if (!t.ok) return { ok: false, message: t.message };
+  const j = await post(deps, base(env) + "/v3/key/send", {
+    clientId: env.TTLOCK_CLIENT_ID!, accessToken: t.token, lockId: k.lockId, receiverUsername: k.receiver,
+    keyName: k.keyName.slice(0, 40), startDate: k.startMs, endDate: k.endMs, remarks: "Sent from the HMS", date: now,
+  });
+  if (!j) return { ok: false, message: "Could not reach TTLock. Nothing was sent. Try again in a minute." };
+  if (j.errcode) return { ok: false, message: `TTLock did not send the key (code ${Number(j.errcode)})${j.errmsg ? `: ${String(j.errmsg).slice(0, 120)}` : ""}. Check that the guest's TTLock account (email or phone) is typed exactly as they registered it.` };
+  const keyId = Number(j.keyId);
+  if (!Number.isFinite(keyId) || keyId <= 0) return { ok: false, message: "TTLock answered without a key number, so the key was not recorded. Ask the guest to check their TTLock app, then try again." };
+  return { ok: true, keyId };
+}
+
+/** Takes a phone key back. */
+export async function ttDeleteEkey(env: TtEnv, keyId: number, deps: TtDeps = real, now: number = Date.now()): Promise<{ ok: boolean; message: string }> {
+  const t = await ttToken(env, deps);
+  if (!t.ok) return { ok: false, message: t.message };
+  const j = await post(deps, base(env) + "/v3/key/delete", { clientId: env.TTLOCK_CLIENT_ID!, accessToken: t.token, keyId, date: now });
+  if (!j) return { ok: false, message: "Could not reach TTLock." };
+  if (j.errcode) return { ok: false, message: `TTLock did not remove the key (code ${Number(j.errcode)})${j.errmsg ? `: ${String(j.errmsg).slice(0, 120)}` : ""}.` };
+  return { ok: true, message: "Removed." };
+}
+
 /** Lists the locks in the account. Read only. */
 export async function ttLockList(env: TtEnv, deps: TtDeps = real, now: number = Date.now()): Promise<TtResult> {
   const t = await ttToken(env, deps);

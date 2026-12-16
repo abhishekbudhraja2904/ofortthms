@@ -4,7 +4,7 @@
 
 import { changes, chunk, desired, type JobHotel } from "./ari.ts";
 import { slimRevision } from "./bookings.ts";
-import { ttLockList, ttSendKey, type TtEnv } from "./ttlock.ts";
+import { ttDeleteEkey, ttLockList, ttSendEkey, ttSendKey, type TtEnv } from "./ttlock.ts";
 
 export interface Env extends TtEnv {
   ASSETS: { fetch(request: Request): Promise<Response> };
@@ -24,6 +24,20 @@ const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
 /** True only when the caller is signed in to our Supabase as the platform owner. Supabase itself checks the login. */
+/** Calls one of our database functions as the signed-in person, so the database decides what they may do. */
+export async function callerRpc(request: Request, env: Env, fn: string, args: Record<string, unknown>): Promise<{ ok: true; data: any } | { ok: false; message: string }> {
+  const auth = request.headers.get("authorization") ?? "";
+  const apikey = request.headers.get("apikey") ?? "";
+  if (!auth.startsWith("Bearer ") || !apikey || !env.SUPABASE_URL) return { ok: false, message: "Please sign in again." };
+  try {
+    const r = await fetch(env.SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/rpc/" + fn, { method: "POST", headers: { authorization: auth, apikey, "content-type": "application/json" }, body: JSON.stringify(args) });
+    let j: any = null;
+    try { j = await r.json(); } catch { /* no body */ }
+    if (!r.ok) return { ok: false, message: String(j?.message ?? "Not allowed.").replace(/^not allowed:?\s*/i, "Not allowed. ").slice(0, 200) };
+    return { ok: true, data: j };
+  } catch { return { ok: false, message: "Could not reach the database. Try again." }; }
+}
+
 /** The lock ids the caller's hotel may use, or null when the caller is not an owner/manager of a hotel with Phone keys. */
 export async function callerTtlockIds(request: Request, env: Env): Promise<number[] | null> {
   const auth = request.headers.get("authorization") ?? "";
@@ -304,6 +318,40 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     if (!all.ok) return json(200, { ok: false, message: all.message });
     const own = (all.locks ?? []).filter((l) => mine.includes(l.id));
     return json(200, { ok: true, message: `${own.length} ${own.length === 1 ? "lock" : "locks"} for your hotel.`, locks: own });
+  }
+  if (path === "/api/ttlock/issue") {
+    if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });
+    let b: any = {}; try { b = await request.json(); } catch { /* checked below */ }
+    const stay = String(b?.stay_id ?? ""), receiver = String(b?.receiver ?? "").trim();
+    if (!stay || receiver.length < 3 || receiver.length > 100) return json(200, { ok: false, message: "Type the email or phone number the guest used for their TTLock account." });
+    const prep = await callerRpc(request, env, "phone_key_prepare", { p_stay: stay });
+    if (!prep.ok) return json(200, { ok: false, message: prep.message });
+    const { lock_id, room, start_ms, end_ms } = prep.data;
+    const sent = await ttSendEkey(env, { lockId: Number(lock_id), receiver, startMs: Number(start_ms), endMs: Number(end_ms), keyName: "Room " + room });
+    if (!sent.ok) return json(200, { ok: false, message: sent.message });
+    const rec = await callerRpc(request, env, "phone_key_record", { p_stay: stay, p_lock: Number(lock_id), p_key: sent.keyId, p_receiver: receiver, p_end_ms: Number(end_ms) });
+    if (!rec.ok) {
+      await ttDeleteEkey(env, sent.keyId);       // never leave a key out there that we have no record of
+      return json(200, { ok: false, message: "The key could not be recorded, so it was taken back. " + rec.message });
+    }
+    return json(200, { ok: true, message: `Phone key sent to ${receiver} for room ${room}. It works until check-out.` });
+  }
+  if (path === "/api/ttlock/remove") {
+    if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });
+    let b: any = {}; try { b = await request.json(); } catch { /* checked below */ }
+    const stay = String(b?.stay_id ?? "");
+    if (!stay) return json(200, { ok: false, message: "No stay given." });
+    const list = await callerRpc(request, env, "phone_keys_to_remove", { p_stay: stay });
+    if (!list.ok) return json(200, { ok: false, message: list.message });
+    const keys: { id: string; key_id: number }[] = Array.isArray(list.data) ? list.data : [];
+    if (keys.length === 0) return json(200, { ok: true, message: "No phone keys to remove.", removed: 0, failed: 0 });
+    let removed = 0, failed = 0, why = "";
+    for (const k of keys) {
+      const d = await ttDeleteEkey(env, Number(k.key_id));
+      if (d.ok) { const m = await callerRpc(request, env, "phone_key_mark_removed", { p_id: k.id }); if (m.ok) removed++; else { failed++; why = m.message; } }
+      else { failed++; why = d.message; }
+    }
+    return json(200, { ok: failed === 0, removed, failed, message: failed === 0 ? `${removed} phone ${removed === 1 ? "key" : "keys"} removed.` : `${failed} phone ${failed === 1 ? "key" : "keys"} could not be removed. ${why}` });
   }
   if (path === "/api/ttlock/send-test-key") {
     if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });

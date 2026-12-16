@@ -562,6 +562,10 @@ export interface ChannexTestResult { ok: boolean; message: string; properties?: 
 export interface PhoneLockRow { room_id: string; ttlock_lock_id: number }
 export interface HotelTtlock { hotel_id: string; hotel: string; ttlock_lock_id: number; label: string | null; room: string | null }
 
+/** A phone key sent for a stay, and what came of asking the server to send or remove keys. */
+export interface PhoneKeyRow { id: string; receiver: string; ends_at: string; status: "active" | "removed"; created_at: string }
+export interface PhoneKeyResult { ok: boolean; message: string; removed?: number; failed?: number }
+
 /** Result of sending a test phone key. */
 export interface TtlockSendResult { ok: boolean; message: string }
 

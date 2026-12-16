@@ -2,14 +2,15 @@
 // Wording rule (docs/lock-sdk-notes.md): locks are offline. A key stops working only when a newer key
 // for the room is used at the door, a lost-card card is shown there, or it expires. Never say "cancelled
 // at the lock" or "instantly".
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useContext, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { BoardRoom, CardRow, FreeRoom, ReservationRow, StayInfo } from "../domain/types.ts";
 import { todayIn } from "../domain/availability.ts";
 import type { LockProvider, LockStatus } from "../../../lock/types.ts";
 import { LockError } from "../../../lock/types.ts";
-import { Modal, fmtDay, useAction, useIsOffline, useToast } from "./kit.tsx";
+import { FeaturesCtx, Modal, fmtDay, useAction, useIsOffline, useToast } from "./kit.tsx";
 import { CheckInSheet } from "./CheckIn.tsx";
+import { PhoneKeyBox } from "./PhoneKeys.tsx";
 import type { IdDraft } from "./GuestIds.tsx";
 
 export const OLD_KEY_NOTE =
@@ -97,6 +98,7 @@ export function KeysPanel({ api, lock, stayId, staff, onChanged }: { api: DataAp
   const [lostIds, setLostIds] = useState<{ ids: string[]; dai: number } | null>(null);
   const { busy, error, run } = useAction();
   const toast = useToast();
+  const feats = useContext(FeaturesCtx);
 
   const load = useCallback(async () => {
     try { setStay(await api.getStay(stayId)); setLoadError(""); } catch (e) { setLoadError((e as Error).message); }
@@ -163,6 +165,7 @@ export function KeysPanel({ api, lock, stayId, staff, onChanged }: { api: DataAp
         <button className="btn" disabled={busy || !canWrite} onClick={issueOne}>{busy ? "Writing…" : stay.cards.length ? "Make another key" : "Make key card"}</button>
       </div>
       {active.length > 0 && !lostPick && <p className="sm mute" style={{ marginTop: 10 }}>Tap a key above if the guest lost it.</p>}
+      {!!feats?.features.includes("phone_keys") && <PhoneKeyBox api={api} stayId={stayId} />}
     </div>
   );
 }

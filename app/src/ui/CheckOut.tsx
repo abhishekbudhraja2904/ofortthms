@@ -6,9 +6,10 @@ import React, { useCallback, useContext, useEffect, useRef, useState } from "rea
 import type { DataApi } from "../data/api.ts";
 import type { ChargeCategory, FolioInfo, PaymentMode } from "../domain/types.ts";
 import { readPricing, type Item } from "../domain/pricing.ts";
-import { HotelCtx, fmtDay, useIsOffline, useToast } from "./kit.tsx";
+import { FeaturesCtx, HotelCtx, fmtDay, useIsOffline, useToast } from "./kit.tsx";
 import { BillModal, money } from "./Billing.tsx";
 import { Sheet } from "./CheckIn.tsx";
+import { removeKeysAtCheckout } from "./PhoneKeys.tsx";
 
 const newRef = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
@@ -37,6 +38,7 @@ export function CheckOutSheet({ api, stayId, onClose, onDone }: { api: DataApi; 
   const toast = useToast();
   const offline = useIsOffline();
   const hotel = useContext(HotelCtx);
+  const feats = useContext(FeaturesCtx);
   const catalog = readPricing(hotel?.pricing);
   const items: Item[] = catalog.items ?? [];
   const companies = catalog.companies ?? [];
@@ -139,7 +141,8 @@ export function CheckOutSheet({ api, stayId, onClose, onDone }: { api: DataApi; 
   const checkOut = async () => {
     const early = Date.parse(f.expected_out_at) > Date.now();
     const ok = await act(() => api.checkOut(stayId), `${f.guest_name} checked out`);
-    if (ok) setFinished(`Room ${f.room_number} is marked for cleaning. The guest's keys are marked ended in our records.` +
+    const phoneNote = ok ? await removeKeysAtCheckout(api, !!feats?.features.includes("phone_keys"), stayId) : "";
+    if (ok) setFinished(`Room ${f.room_number} is marked for cleaning. The guest's keys are marked ended in our records.` + phoneNote +
       (early ? ` The lock itself still accepts them until ${when(f.expected_out_at)}, or until the next guest's new key is used on this door.` : "") +
       (offline ? " No internet: this is saved on this PC and sent to the server when the internet is back." : ""));
   };

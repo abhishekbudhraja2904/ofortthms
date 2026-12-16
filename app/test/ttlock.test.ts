@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { missingSecrets, ttLockList, ttSendKey, ttToken, type TtDeps } from "../worker/ttlock.ts";
+import { missingSecrets, ttDeleteEkey, ttLockList, ttSendEkey, ttSendKey, ttToken, type TtDeps } from "../worker/ttlock.ts";
 
 const md5 = async (s: string) => createHash("md5").update(s).digest("hex");
 const env = { TTLOCK_CLIENT_ID: "cid", TTLOCK_CLIENT_SECRET: "csecret", TTLOCK_USERNAME: "me@example.com", TTLOCK_PASSWORD: "Pass1234" };
@@ -82,5 +82,22 @@ function fake(answers: Record<string, unknown>, seen: { url: string; body: strin
   // TTLock refusing is passed on in plain words
   const refused = await ttSendKey(env, { receiver: "a@b.co", hours: 1, lockId: 11 }, fake({ ...answers, "/v3/key/send": { errcode: 10004, errmsg: "user does not exist" } }));
   assert.equal(refused.ok, false); assert.match(refused.message, /10004/);
+}
+// 6. phone keys for a stay: the key id comes back, times are passed as given, a missing id is not trusted, removal calls key/delete
+{
+  const seen: { url: string; body: string }[] = [];
+  const ok = await ttSendEkey(env, { lockId: 11, receiver: "g@x.co", startMs: 1000, endMs: 9000, keyName: "Room 101" }, fake({ "/oauth2/token": { access_token: "t" }, "/v3/key/send": { keyId: 777 } }, seen), 5);
+  assert.deepEqual(ok, { ok: true, keyId: 777 });
+  const body = seen.find((x) => x.url.endsWith("/v3/key/send"))!.body;
+  assert.ok(body.includes("startDate=1000") && body.includes("endDate=9000") && body.includes("lockId=11") && body.includes("keyName=Room+101"));
+  const noId = await ttSendEkey(env, { lockId: 11, receiver: "g@x.co", startMs: 1, endMs: 2, keyName: "R" }, fake({ "/oauth2/token": { access_token: "t" }, "/v3/key/send": { errcode: 0 } }));
+  assert.equal(noId.ok, false);
+  const refused = await ttSendEkey(env, { lockId: 11, receiver: "g@x.co", startMs: 1, endMs: 2, keyName: "R" }, fake({ "/oauth2/token": { access_token: "t" }, "/v3/key/send": { errcode: -3002, errmsg: "no such user" } }));
+  assert.equal(refused.ok, false); assert.match((refused as any).message, /-3002/);
+  const s2: { url: string; body: string }[] = [];
+  const del = await ttDeleteEkey(env, 777, fake({ "/oauth2/token": { access_token: "t" }, "/v3/key/delete": { errcode: 0 } }, s2), 5);
+  assert.equal(del.ok, true); assert.ok(s2[1].body.includes("keyId=777"));
+  const delBad = await ttDeleteEkey(env, 777, fake({ "/oauth2/token": { access_token: "t" }, "/v3/key/delete": { errcode: -2018 } }));
+  assert.equal(delBad.ok, false);
 }
 console.log("ttlock: ok");
