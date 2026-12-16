@@ -2,7 +2,7 @@ import { emptyServiceState, type ServiceState } from "../domain/service.ts";
 // The real back end: a thin layer over the views and functions in supabase/migrations.
 // Takes a supabase-js client (v2) so this file does not need the package itself.
 // NOT TESTED AGAINST A LIVE SUPABASE PROJECT. The database side (0001 to 0004) is tested; see docs/stage-1-2.md.
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockTestResult, TtlockSendResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockTestResult, PhoneLockRow, HotelTtlock, TtlockSendResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
 import type { AuthApi, DataApi } from "./api.ts";
 import { DataError, isNetworkError, checkHotelPatch } from "./api.ts";
 import { roomNumber } from "../domain/setup.ts";
@@ -220,6 +220,40 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
       if (!body || typeof body.ok !== "boolean") throw new DataError("UNKNOWN", "The server piece did not answer. It may not be deployed yet.");
       return { ok: body.ok, message: String(body.message ?? "") };
     },
+    async listPhoneLocks() {
+      const rows = await run<any[]>(sb.from("phone_locks").select("room_id,ttlock_lock_id"));
+      return rows.map((r) => ({ room_id: r.room_id as string, ttlock_lock_id: Number(r.ttlock_lock_id) }));
+    },
+    async setPhoneLock(roomId, lockId) {
+      try {
+        if (lockId == null) { await run(sb.from("phone_locks").delete().eq("room_id", roomId)); return; }
+        const m = await mine(); if (!m) throw new DataError("NOT_FOUND", "no hotel");
+        await run(sb.from("phone_locks").upsert({ hotel_id: m.hotel_id, room_id: roomId, ttlock_lock_id: lockId }, { onConflict: "hotel_id,room_id" }));
+      } catch (e) {
+        if (/duplicate key/.test((e as Error).message)) throw new DataError("INVALID", "That lock is already on another room.");
+        if (/foreign key/.test((e as Error).message)) throw new DataError("INVALID", "That lock has not been given to your hotel.");
+        throw e;
+      }
+    },
+    async phoneAccountLocks(): Promise<TtlockTestResult> {
+      let token = "";
+      try { token = (await sb.auth.getSession())?.data?.session?.access_token ?? ""; } catch { /* handled below */ }
+      if (!token) throw new DataError("NOT_ALLOWED", "Please sign in again.");
+      let r: Response;
+      try { r = await fetch("/api/ttlock/locks", { method: "POST", headers: { authorization: "Bearer " + token, apikey: sb.supabaseKey ?? "" } }); }
+      catch { throw new DataError("OFFLINE", "No internet connection."); }
+      let body: any = null;
+      try { body = await r.json(); } catch { /* handled below */ }
+      if (!body || typeof body.ok !== "boolean") throw new DataError("UNKNOWN", "The server piece did not answer. It may not be deployed yet.");
+      if (!r.ok) throw new DataError("NOT_ALLOWED", String(body.message ?? "Not allowed."));
+      return { ok: body.ok, message: String(body.message ?? ""), locks: Array.isArray(body.locks) ? body.locks.map((x: any) => ({ id: Number(x.id), name: String(x.name), battery: typeof x.battery === "number" ? x.battery : null })) : undefined };
+    },
+    async adminListTtlocks() {
+      const rows = await run<any[]>(sb.rpc("admin_list_ttlocks"));
+      return rows.map((r) => ({ hotel_id: r.hotel_id, hotel: r.hotel, ttlock_lock_id: Number(r.ttlock_lock_id), label: r.label ?? null, room: r.room ?? null }));
+    },
+    async adminAssignTtlock(hotelId, lockId, label) { await run(sb.rpc("admin_assign_ttlock", { p_hotel: hotelId, p_lock: lockId, p_label: label })); },
+    async adminUnassignTtlock(lockId) { await run(sb.rpc("admin_unassign_ttlock", { p_lock: lockId })); },
     async ttlockTest(): Promise<TtlockTestResult> {
       let token = "";
       try { token = (await sb.auth.getSession())?.data?.session?.access_token ?? ""; } catch { /* handled below */ }

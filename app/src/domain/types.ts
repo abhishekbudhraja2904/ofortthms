@@ -558,6 +558,10 @@ export interface GroupBrief { id: string; name: string; rooms: number; check_in:
 /** What the "Test Channex connection" button gets back. Never contains the key. */
 export interface ChannexTestResult { ok: boolean; message: string; properties?: string[] }
 
+/** Phone keys: a TTLock lock given to a hotel, and the room it is on. */
+export interface PhoneLockRow { room_id: string; ttlock_lock_id: number }
+export interface HotelTtlock { hotel_id: string; hotel: string; ttlock_lock_id: number; label: string | null; room: string | null }
+
 /** Result of sending a test phone key. */
 export interface TtlockSendResult { ok: boolean; message: string }
 

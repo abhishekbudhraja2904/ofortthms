@@ -10,7 +10,7 @@
 //    example, another PC booked the same room) is put on a "needs attention" list and is never lost.
 //  * A bill printed offline is a PROVISIONAL bill. The real GST invoice is numbered by the server when
 //    the PC reconnects, so invoice numbers stay in sequence. The list of provisional-to-real numbers is kept.
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockTestResult, TtlockSendResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockTestResult, PhoneLockRow, HotelTtlock, TtlockSendResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
 import type { ServiceState } from "../domain/service.ts";
 import type { ReportData } from "../domain/report.ts";
@@ -662,6 +662,12 @@ export class OfflineApi implements DataApi, OfflineControl {
   channexRunNow(): Promise<ChannexRunResult> { return this.slowServerCall("channexRunNow", "Sending to Channex", []); }
   channexTest(): Promise<ChannexTestResult> { return this.slowServerCall("channexTest", "The Channex test", []); }
   ttlockSendTestKey(receiver: string, hours: number, lockId?: number): Promise<TtlockSendResult> { return this.slowServerCall("ttlockSendTestKey", "Sending the phone key", [receiver, hours, lockId]); }
+  listPhoneLocks(): Promise<PhoneLockRow[]> { return this.needsInternet("listPhoneLocks", "Phone keys", []); }
+  setPhoneLock(roomId: string, lockId: number | null): Promise<void> { return this.needsInternet("setPhoneLock", "Phone keys", [roomId, lockId]); }
+  phoneAccountLocks(): Promise<TtlockTestResult> { return this.slowServerCall("phoneAccountLocks", "Phone keys", []); }
+  adminListTtlocks(): Promise<HotelTtlock[]> { return this.needsInternet("adminListTtlocks", "Phone keys", []); }
+  adminAssignTtlock(hotelId: string, lockId: number, label: string | null): Promise<void> { return this.needsInternet("adminAssignTtlock", "Phone keys", [hotelId, lockId, label]); }
+  adminUnassignTtlock(lockId: number): Promise<void> { return this.needsInternet("adminUnassignTtlock", "Phone keys", [lockId]); }
   ttlockTest(): Promise<TtlockTestResult> { return this.slowServerCall("ttlockTest", "The TTLock test", []); }
   adminListHotels(): Promise<PlatformHotel[]> { return this.needsInternet("adminListHotels", "The list of hotels", []); }
   adminCreateOwnerLogin(input: NewOwnerLogin): Promise<void> { return this.needsInternet("adminCreateOwnerLogin", "Adding a hotel", [input]); }

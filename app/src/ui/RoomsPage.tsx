@@ -1,13 +1,15 @@
 // Stage 1.5: rooms and floors after setup. Owner and manager add or remove rooms and change types.
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useContext, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { BoardRoom, RoomType } from "../domain/types.ts";
 import { floorLabel } from "../domain/setup.ts";
+import { PhoneLocksCard } from "./PhoneKeys.tsx";
 import { parseBulkLockNumbers, bulkSaveOrder } from "../domain/lockbulk.ts";
-import { useAction, useToast } from "./kit.tsx";
+import { FeaturesCtx, useAction, useToast } from "./kit.tsx";
 
 export function RoomsPage({ api, onChanged, canSetLocks = true }: { api: DataApi; onChanged?: () => void; canSetLocks?: boolean }) {
   const toast = useToast();
+  const feats = useContext(FeaturesCtx);
   const { busy, error, setError, run } = useAction();
   const [rooms, setRooms] = useState<BoardRoom[] | null>(null);
   const [types, setTypes] = useState<RoomType[]>([]);
@@ -75,6 +77,7 @@ export function RoomsPage({ api, onChanged, canSetLocks = true }: { api: DataApi
         <button className="btn" disabled={busy || !typeId} onClick={add}>Add rooms</button>
         <p className="sm mute" style={{ marginBottom: 0 }}>New rooms are numbered after the last room on that floor. A new floor number makes a new floor.</p>
       </div>
+      {canSetLocks && !!feats?.features.includes("phone_keys") && <PhoneLocksCard api={api} rooms={rooms} />}
       {canSetLocks && <div className="card" style={{ marginBottom: 18 }}>
         <h3 style={{ marginTop: 0 }}>Lock numbers in bulk <span className="sm mute">· {rooms.filter((r) => r.lock_no).length} of {rooms.length} rooms have one</span></h3>
         {!bulkOpen ? <button className="btn sec" onClick={() => setBulkOpen(true)}>Paste lock numbers</button> : <>

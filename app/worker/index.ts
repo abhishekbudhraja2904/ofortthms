@@ -24,6 +24,19 @@ const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
 /** True only when the caller is signed in to our Supabase as the platform owner. Supabase itself checks the login. */
+/** The lock ids the caller's hotel may use, or null when the caller is not an owner/manager of a hotel with Phone keys. */
+export async function callerTtlockIds(request: Request, env: Env): Promise<number[] | null> {
+  const auth = request.headers.get("authorization") ?? "";
+  const apikey = request.headers.get("apikey") ?? "";
+  if (!auth.startsWith("Bearer ") || !apikey || !env.SUPABASE_URL) return null;
+  try {
+    const r = await fetch(env.SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/rpc/my_ttlock_ids", { method: "POST", headers: { authorization: auth, apikey, "content-type": "application/json" }, body: "{}" });
+    if (!r.ok) return null;
+    const j = await r.json();
+    return Array.isArray(j) ? j.map(Number) : null;
+  } catch { return null; }
+}
+
 export async function callerIsPlatformAdmin(request: Request, env: Env): Promise<boolean> {
   const auth = request.headers.get("authorization") ?? "";
   const apikey = request.headers.get("apikey") ?? "";
@@ -281,6 +294,16 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });
     if (!(await callerIsPlatformAdmin(request, env))) return json(403, { ok: false, message: "Only the platform owner can do this." });
     return json(200, await ttLockList(env));
+  }
+  if (path === "/api/ttlock/locks") {
+    if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });
+    const mine = await callerTtlockIds(request, env);
+    if (mine === null) return json(403, { ok: false, message: "Phone keys are not switched on for your hotel, or you are not an owner or manager." });
+    if (mine.length === 0) return json(200, { ok: true, message: "No locks have been given to your hotel yet. Ask OFORT to add them.", locks: [] });
+    const all = await ttLockList(env);
+    if (!all.ok) return json(200, { ok: false, message: all.message });
+    const own = (all.locks ?? []).filter((l) => mine.includes(l.id));
+    return json(200, { ok: true, message: `${own.length} ${own.length === 1 ? "lock" : "locks"} for your hotel.`, locks: own });
   }
   if (path === "/api/ttlock/send-test-key") {
     if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });

@@ -2,6 +2,7 @@
 // Only a login listed as a platform admin gets any data here; everyone else is refused by the database.
 import React, { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
+import { PhoneLocksAdmin } from "./PhoneKeys.tsx";
 import { FEATURES, type ChannexBookingsStatus, type ChannexRunResult, type ChannexSyncRow, type ChannexTestResult, type TtlockTestResult, type TtlockSendResult, type Feature, type PlatformHotel, type SubPaymentSummary, type SubscriptionState } from "../domain/types.ts";
 import { todayIn } from "../domain/availability.ts";
 import { PasswordInput, useAction, useToast, fmtDay } from "./kit.tsx";
@@ -201,6 +202,7 @@ export function PlatformPage({ api }: { api: DataApi }) {
         {tt.error && <div className="sm" style={{ marginTop: 8, color: "var(--bad, #b3261e)" }}>{tt.error}</div>}
         {ttRes && <div className="sm" style={{ marginTop: 8, fontWeight: 600, color: ttRes.ok ? "var(--ok, #1b7a3a)" : "var(--bad, #b3261e)" }}>{ttRes.message}</div>}
         {ttRes?.ok && ttRes.locks && ttRes.locks.length > 0 && <div className="sm mute" style={{ marginTop: 4 }}>{ttRes.locks.map((l) => l.name + (l.battery != null ? ` (battery ${l.battery}%)` : "")).join(", ")}</div>}
+        <PhoneLocksAdmin api={api} hotels={rows ?? []} accountLocks={ttRes} />
         <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--line)" }}>
           <b>Send a test phone key</b>
           <div className="sm mute">Sends a real key for a limited time to another TTLock account (not the one that owns the lock). It then shows in that account's TTLock app.</div>

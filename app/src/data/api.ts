@@ -1,7 +1,7 @@
 // What the screens need from the back end. Two implementations:
 //   MemoryDataApi   (memory.ts)   in-browser, for development and demos, same rules as the database
 //   SupabaseDataApi (supabase.ts) the real thing, a thin layer over the functions in supabase/migrations
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockTestResult, TtlockSendResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockTestResult, PhoneLockRow, HotelTtlock, TtlockSendResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
 import type { ServiceState } from "../domain/service.ts";
 import type { ReportData } from "../domain/report.ts";
@@ -276,6 +276,15 @@ export interface DataApi {
   channexTest(): Promise<ChannexTestResult>;
   /** Platform owner only. Read only: lists the locks in our TTLock account. */
   ttlockTest(): Promise<TtlockTestResult>;
+  /** Phone keys (needs the feature). Which TTLock lock is on which room. */
+  listPhoneLocks(): Promise<PhoneLockRow[]>;
+  setPhoneLock(roomId: string, lockId: number | null): Promise<void>;
+  /** Owner or manager: the locks the platform owner gave to this hotel (names and battery from TTLock). */
+  phoneAccountLocks(): Promise<TtlockTestResult>;
+  /** Platform owner only: give locks to hotels, take them back, see who has what. */
+  adminListTtlocks(): Promise<HotelTtlock[]>;
+  adminAssignTtlock(hotelId: string, lockId: number, label: string | null): Promise<void>;
+  adminUnassignTtlock(lockId: number): Promise<void>;
   /** Platform owner only. Sends a real time-limited phone key from our TTLock account to another TTLock account. */
   ttlockSendTestKey(receiver: string, hours: number, lockId?: number): Promise<TtlockSendResult>;
   /** Platform owner only. Creates the hotel, its room types and rate plans at Channex and saves the links. Safe to run again: it only fills gaps. */
