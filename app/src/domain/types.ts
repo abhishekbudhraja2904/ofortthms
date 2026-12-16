@@ -460,8 +460,8 @@ export interface PlatformHotel {
   features?: Feature[];
 }
 /** Extra parts of the HMS the platform owner switches on per hotel. */
-export type Feature = "restaurant" | "banquet";
-export const FEATURES: { key: Feature; label: string }[] = [{ key: "restaurant", label: "Restaurant" }, { key: "banquet", label: "Banquet" }];
+export type Feature = "restaurant" | "banquet" | "phone_keys";
+export const FEATURES: { key: Feature; label: string }[] = [{ key: "restaurant", label: "Restaurant" }, { key: "banquet", label: "Banquet" }, { key: "phone_keys", label: "Phone keys (Bluetooth locks)" }];
 export interface HotelFeatures { plan_code: string | null; features: Feature[] }
 export interface SubscriptionPatch { plan_code?: string; monthly?: number | null; valid_until?: Day | null; warn_days?: number; grace_days?: number; status?: "trial" | "active" | "suspended" | "cancelled"; message?: string | null }
 
