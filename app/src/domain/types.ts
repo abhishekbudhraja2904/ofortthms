@@ -558,6 +558,9 @@ export interface GroupBrief { id: string; name: string; rooms: number; check_in:
 /** What the "Test Channex connection" button gets back. Never contains the key. */
 export interface ChannexTestResult { ok: boolean; message: string; properties?: string[] }
 
+/** Result of the read-only check that the HMS can reach our TTLock account. */
+export interface TtlockTestResult { ok: boolean; message: string; locks?: { id: number; name: string; battery: number | null }[] }
+
 /** Result of connecting one hotel to Channex. */
 export interface ChannexConnectResult { ok: boolean; message: string }
 

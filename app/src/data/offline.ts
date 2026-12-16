@@ -10,7 +10,7 @@
 //    example, another PC booked the same room) is put on a "needs attention" list and is never lost.
 //  * A bill printed offline is a PROVISIONAL bill. The real GST invoice is numbered by the server when
 //    the PC reconnects, so invoice numbers stay in sequence. The list of provisional-to-real numbers is kept.
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockTestResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
 import type { ServiceState } from "../domain/service.ts";
 import type { ReportData } from "../domain/report.ts";
@@ -661,6 +661,7 @@ export class OfflineApi implements DataApi, OfflineControl {
   channexBookingsStatus(): Promise<ChannexBookingsStatus> { return this.needsInternet("channexBookingsStatus", "The booking status", { last_poll_at: null, last_error: null, last_error_at: null, received: 0, recent: [] }); }
   channexRunNow(): Promise<ChannexRunResult> { return this.slowServerCall("channexRunNow", "Sending to Channex", []); }
   channexTest(): Promise<ChannexTestResult> { return this.slowServerCall("channexTest", "The Channex test", []); }
+  ttlockTest(): Promise<TtlockTestResult> { return this.slowServerCall("ttlockTest", "The TTLock test", []); }
   adminListHotels(): Promise<PlatformHotel[]> { return this.needsInternet("adminListHotels", "The list of hotels", []); }
   adminCreateOwnerLogin(input: NewOwnerLogin): Promise<void> { return this.needsInternet("adminCreateOwnerLogin", "Adding a hotel", [input]); }
   adminRecordPayment(hotelId: string, input: NewSubPayment): Promise<Day> { return this.needsInternet("adminRecordPayment", "Recording a payment", [hotelId, input]); }

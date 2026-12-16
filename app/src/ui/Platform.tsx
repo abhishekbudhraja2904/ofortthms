@@ -2,7 +2,7 @@
 // Only a login listed as a platform admin gets any data here; everyone else is refused by the database.
 import React, { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
-import { FEATURES, type ChannexBookingsStatus, type ChannexRunResult, type ChannexSyncRow, type ChannexTestResult, type Feature, type PlatformHotel, type SubPaymentSummary, type SubscriptionState } from "../domain/types.ts";
+import { FEATURES, type ChannexBookingsStatus, type ChannexRunResult, type ChannexSyncRow, type ChannexTestResult, type TtlockTestResult, type Feature, type PlatformHotel, type SubPaymentSummary, type SubscriptionState } from "../domain/types.ts";
 import { todayIn } from "../domain/availability.ts";
 import { PasswordInput, useAction, useToast, fmtDay } from "./kit.tsx";
 import { money } from "./Billing.tsx";
@@ -51,6 +51,8 @@ export function PlatformPage({ api }: { api: DataApi }) {
   const [q, setQ] = useState("");
   const addAct = useAction();
   const chx = useAction();
+  const tt = useAction();
+  const [ttRes, setTtRes] = useState<TtlockTestResult | null>(null);
   const [chxRes, setChxRes] = useState<ChannexTestResult | null>(null);
   const runAct = useAction();
   const [runRes, setRunRes] = useState<ChannexRunResult | null>(null);
@@ -63,6 +65,7 @@ export function PlatformPage({ api }: { api: DataApi }) {
   const connectAct = useAction();
   const [connectRes, setConnectRes] = useState<{ id: string; ok: boolean; message: string } | null>(null);
   const connectChannex = (hotelId: string) => connectAct.run(async () => { setConnectRes(null); const r = await api.channexConnectHotel(hotelId); setConnectRes({ id: hotelId, ...r }); });
+  const testTtlock = () => tt.run(async () => { setTtRes(null); setTtRes(await api.ttlockTest()); });
   const testChannex = () => chx.run(async () => { setChxRes(null); setChxRes(await api.channexTest()); });
   const [nw, setNw] = useState({ name: "", email: "", password: "", phone: "" });
   const [invite, setInvite] = useState<{ name: string; email: string; password: string; phone: string } | null>(null);
@@ -186,6 +189,12 @@ export function PlatformPage({ api }: { api: DataApi }) {
         {dueToday.length > 0 && (<><div className="sm" style={{ marginTop: 10, fontWeight: 700, color: "var(--amberText)" }}>Due today ({dueToday.length})</div>{dueToday.map((h) => alertRow(h, "due today"))}</>)}
         {late.length > 0 && (<><div className="sm" style={{ marginTop: 10, fontWeight: 700, color: "var(--red)" }}>Overdue ({late.length})</div>{late.map((h) => alertRow(h, `${-(h.days_left as number)} ${-(h.days_left as number) === 1 ? "day" : "days"} late${h.state === "read_only" ? ", on hold" : ""}`))}</>)}
         {lastMonth.length > 0 && (<><div className="sm" style={{ marginTop: 10, fontWeight: 700 }}>In the last month of their plan ({lastMonth.length})</div>{lastMonth.map((h) => alertRow(h, `${h.days_left} ${h.days_left === 1 ? "day" : "days"} left, ends ${fmtDay(h.valid_until as string)}`))}</>)}
+      </div>
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div className="arr"><div><b>TTLock connection</b><div className="sm mute">Checks that the HMS can reach our TTLock account (phone keys). It only reads the list of locks; it cannot open, add or change anything.</div></div><button className="btn" disabled={tt.busy} onClick={testTtlock}>{tt.busy ? "Testing…" : "Test TTLock connection"}</button></div>
+        {tt.error && <div className="sm" style={{ marginTop: 8, color: "var(--bad, #b3261e)" }}>{tt.error}</div>}
+        {ttRes && <div className="sm" style={{ marginTop: 8, fontWeight: 600, color: ttRes.ok ? "var(--ok, #1b7a3a)" : "var(--bad, #b3261e)" }}>{ttRes.message}</div>}
+        {ttRes?.ok && ttRes.locks && ttRes.locks.length > 0 && <div className="sm mute" style={{ marginTop: 4 }}>{ttRes.locks.map((l) => l.name + (l.battery != null ? ` (battery ${l.battery}%)` : "")).join(", ")}</div>}
       </div>
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="arr"><div><b>Channex connection</b><div className="sm mute">Checks that the HMS can reach our Channex account (online booking sites). It only reads; it changes nothing at Channex or at any hotel.</div></div><button className="btn" disabled={chx.busy} onClick={testChannex}>{chx.busy ? "Testing…" : "Test Channex connection"}</button></div>

@@ -1,0 +1,74 @@
+// TTLock connection. Same idea as Channex: the secrets live in Cloudflare, the browser asks the Worker, the Worker asks TTLock.
+// This first piece only READS (which locks are in our TTLock account). It cannot open, add, delete or change anything.
+
+export interface TtEnv {
+  /** Secret. From the TTLock open platform, after the application was approved. */
+  TTLOCK_CLIENT_ID?: string;
+  /** Secret. Same place. */
+  TTLOCK_CLIENT_SECRET?: string;
+  /** Secret. The login of the normal TTLock phone-app account that owns the locks (not the developer login). */
+  TTLOCK_USERNAME?: string;
+  /** Secret. The password of that same phone-app account. */
+  TTLOCK_PASSWORD?: string;
+  TTLOCK_BASE_URL?: string;
+}
+
+export interface TtDeps { fetch: typeof fetch; md5: (text: string) => Promise<string> }
+
+export const TT_BASE = "https://api.sciener.com";
+
+/** TTLock wants the password as 32 lower-case hex characters of its MD5. Cloudflare Workers can do MD5 in Web Crypto. */
+export async function md5hex(text: string): Promise<string> {
+  const d = await crypto.subtle.digest("MD5", new TextEncoder().encode(text));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+const real: TtDeps = { fetch: (...a) => fetch(...a), md5: md5hex };
+
+export interface TtLockRow { id: number; name: string; battery: number | null }
+export interface TtResult { ok: boolean; message: string; locks?: TtLockRow[] }
+
+export function missingSecrets(env: TtEnv): string[] {
+  const need: [keyof TtEnv, string][] = [["TTLOCK_CLIENT_ID", "TTLOCK_CLIENT_ID"], ["TTLOCK_CLIENT_SECRET", "TTLOCK_CLIENT_SECRET"], ["TTLOCK_USERNAME", "TTLOCK_USERNAME"], ["TTLOCK_PASSWORD", "TTLOCK_PASSWORD"]];
+  return need.filter(([k]) => !env[k]).map(([, n]) => n);
+}
+
+const form = (o: Record<string, string | number>) => new URLSearchParams(Object.entries(o).map(([k, v]) => [k, String(v)])).toString();
+const base = (env: TtEnv) => (env.TTLOCK_BASE_URL ?? TT_BASE).replace(/\/$/, "");
+
+async function post(deps: TtDeps, url: string, body: Record<string, string | number>): Promise<any | null> {
+  let r: Response;
+  try { r = await deps.fetch(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: form(body) }); } catch { return null; }
+  try { return await r.json(); } catch { return null; }
+}
+
+/** Signs in as the hotel's TTLock phone-app account and returns an access token. Never put the secrets in the message. */
+export async function ttToken(env: TtEnv, deps: TtDeps = real): Promise<{ ok: true; token: string } | { ok: false; message: string }> {
+  const miss = missingSecrets(env);
+  if (miss.length) return { ok: false, message: `Not set up yet. Add these secrets in Cloudflare, then deploy: ${miss.join(", ")}.` };
+  const j = await post(deps, base(env) + "/oauth2/token", {
+    client_id: env.TTLOCK_CLIENT_ID!, client_secret: env.TTLOCK_CLIENT_SECRET!,
+    username: env.TTLOCK_USERNAME!, password: await deps.md5(env.TTLOCK_PASSWORD!),
+  });
+  if (!j) return { ok: false, message: "Could not reach TTLock. Try again in a minute." };
+  if (typeof j.access_token === "string" && j.access_token) return { ok: true, token: j.access_token };
+  const code = Number(j.errcode ?? 0);
+  if (code === 10003 || code === 10004 || code === 10011) return { ok: false, message: "TTLock did not accept the client ID or secret. Check that both were copied in full from the approved application." };
+  if (code === 10007 || code === 10010 || code === 10002 || String(j.error ?? "").includes("invalid")) return { ok: false, message: "TTLock did not accept the phone-app username or password. Use the login of the TTLock phone app, not the developer login. If the app login is an email, try the email exactly as typed in the app." };
+  return { ok: false, message: `TTLock refused the sign-in${code ? ` (code ${code})` : ""}${j.errmsg ? `: ${String(j.errmsg).slice(0, 120)}` : ""}.` };
+}
+
+/** Lists the locks in the account. Read only. */
+export async function ttLockList(env: TtEnv, deps: TtDeps = real, now: number = Date.now()): Promise<TtResult> {
+  const t = await ttToken(env, deps);
+  if (!t.ok) return { ok: false, message: t.message };
+  const j = await post(deps, base(env) + "/v3/lock/list", { clientId: env.TTLOCK_CLIENT_ID!, accessToken: t.token, pageNo: 1, pageSize: 100, date: now });
+  if (!j) return { ok: false, message: "Could not reach TTLock. Try again in a minute." };
+  if (j.errcode) return { ok: false, message: `TTLock answered with an error (code ${Number(j.errcode)})${j.errmsg ? `: ${String(j.errmsg).slice(0, 120)}` : ""}.` };
+  const list: any[] = Array.isArray(j.list) ? j.list : [];
+  const locks: TtLockRow[] = list.map((x) => ({
+    id: Number(x.lockId),
+    name: String(x.lockAlias ?? x.lockName ?? x.lockId),
+    battery: typeof x.electricQuantity === "number" ? x.electricQuantity : null,
+  }));
+  return { ok: true, locks, message: locks.length === 0 ? "Connected to TTLock. There are no locks in this account yet." : `Connected to TTLock. ${locks.length} ${locks.length === 1 ? "lock" : "locks"} in the account.` };
+}

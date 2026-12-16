@@ -2,7 +2,7 @@ import { emptyServiceState, type ServiceState } from "../domain/service.ts";
 // The real back end: a thin layer over the views and functions in supabase/migrations.
 // Takes a supabase-js client (v2) so this file does not need the package itself.
 // NOT TESTED AGAINST A LIVE SUPABASE PROJECT. The database side (0001 to 0004) is tested; see docs/stage-1-2.md.
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockTestResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
 import type { AuthApi, DataApi } from "./api.ts";
 import { DataError, isNetworkError, checkHotelPatch } from "./api.ts";
 import { roomNumber } from "../domain/setup.ts";
@@ -206,6 +206,19 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
       try { body = await r.json(); } catch { /* handled below */ }
       if (!body || typeof body.ok !== "boolean") throw new DataError("UNKNOWN", "The server piece did not answer. It may not be deployed yet.");
       return { ok: body.ok, message: String(body.message ?? ""), properties: Array.isArray(body.properties) ? body.properties.map(String) : undefined };
+    },
+    async ttlockTest(): Promise<TtlockTestResult> {
+      let token = "";
+      try { token = (await sb.auth.getSession())?.data?.session?.access_token ?? ""; } catch { /* handled below */ }
+      if (!token) throw new DataError("NOT_ALLOWED", "Please sign in again.");
+      let r: Response;
+      try {
+        r = await fetch("/api/ttlock/test", { method: "POST", headers: { authorization: "Bearer " + token, apikey: sb.supabaseKey ?? "" } });
+      } catch { throw new DataError("OFFLINE", "No internet connection."); }
+      let body: any = null;
+      try { body = await r.json(); } catch { /* handled below */ }
+      if (!body || typeof body.ok !== "boolean") throw new DataError("UNKNOWN", "The server piece did not answer. It may not be deployed yet.");
+      return { ok: body.ok, message: String(body.message ?? ""), locks: Array.isArray(body.locks) ? body.locks.map((x: any) => ({ id: Number(x.id), name: String(x.name), battery: typeof x.battery === "number" ? x.battery : null })) : undefined };
     },
     async adminListHotels() {
       const rows = await run<any[]>(sb.rpc("admin_list_hotels"));
