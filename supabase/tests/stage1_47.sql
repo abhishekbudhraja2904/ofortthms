@@ -33,3 +33,19 @@ select t.fails(format('select admin_remove_ttlock_account(%L)', :'h'), 'not allo
 select t.fails('select * from admin_ttlock_accounts()', 'not allowed', 'nor list');
 select t.as_admin();
 \echo 47 ok
+
+-- 0050: finding an existing login
+select t.as_admin();
+insert into auth.users (id, email, raw_user_meta_data) values ('00000000-0000-0000-0000-000000000473', 'free47@x', '{}');
+\set fr 00000000-0000-0000-0000-000000000473
+select t.as_user(:'pa');
+select t.ok((select admin_find_login('free47@x') ->> 'hotel') is null and admin_find_login('free47@x') is not null, 'a login with no hotel is found and free');
+select t.ok((select admin_find_login('FREE47@x') ->> 'id') = :'fr', 'the email is matched without case');
+select t.ok(admin_find_login('nobody@x') is null, 'an unknown email gives nothing');
+select t.ok((select admin_find_login('own47@x') ->> 'hotel') = 'Acct Inn', 'a login that has a hotel names it');
+select admin_create_hotel(:'fr', '{"name":"Found Inn"}'::jsonb);
+select t.ok((select admin_find_login('free47@x') ->> 'hotel') = 'Found Inn', 'once it has a hotel, the hotel is named');
+select t.as_user(:'own');
+select t.fails($$select admin_find_login('own47@x')$$, 'not allowed', 'a hotel owner cannot look up logins');
+select t.as_admin();
+\echo 47b ok

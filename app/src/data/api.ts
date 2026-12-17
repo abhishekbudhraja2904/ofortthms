@@ -316,6 +316,8 @@ export interface DataApi {
   /** Platform owner only. Makes a login for a new hotel's owner. The hotel itself appears once they finish setup. */
   /** Returns the new login's id (null if the server did not say). */
   adminCreateOwnerLogin(input: NewOwnerLogin): Promise<string | null>;
+  /** Platform owner only: the login that already uses this email (and the hotel it belongs to, if any), or null. */
+  adminFindLogin(email: string): Promise<{ id: string; hotel: string | null } | null>;
   /** Platform owner: make the hotel for an owner login, so it is in the list before the owner signs in. */
   adminCreateHotel(ownerUserId: string, hotel: { name: string; city: string; phone: string; gstin: string }, ownerName: string): Promise<string>;
   /** The owner's first login: rooms for the hotel the platform owner made. Same payload as createHotelFromSetup. */

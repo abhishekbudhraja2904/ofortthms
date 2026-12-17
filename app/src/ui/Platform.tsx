@@ -85,7 +85,11 @@ export function PlatformPage({ api }: { api: DataApi }) {
   const addOwner = () => addAct.run(async () => {
     if (!nwHotel.name.trim()) throw new Error("Enter the hotel name.");
     if (nwHotel.gstin.trim() && !/^[0-9A-Za-z]{15}$/.test(nwHotel.gstin.trim())) throw new Error("A GSTIN has 15 letters and digits. Leave it blank if unsure.");
-    const uid = await api.adminCreateOwnerLogin(nw);
+    // An email that already has a login is reused, as long as that login is not already a hotel's. It keeps its own password.
+    const found = /^\S+@\S+\.\S+$/.test(nw.email.trim()) ? await api.adminFindLogin(nw.email) : null;
+    if (found?.hotel) throw new Error(`That login already belongs to ${found.hotel}. Use a different email for this hotel.`);
+    if (found && !nw.name.trim()) throw new Error("Enter the owner's name.");
+    const uid = found ? found.id : await api.adminCreateOwnerLogin(nw);
     let note = "";
     if (Object.values(nwTeam).some((v) => v.trim())) {
       try { if (!uid) throw new Error("no id"); await api.adminSetPendingTeam(uid, nwTeam); }
@@ -93,7 +97,7 @@ export function PlatformPage({ api }: { api: DataApi }) {
     }
     try { if (!uid) throw new Error("no id"); await api.adminCreateHotel(uid, nwHotel, nw.name); }
     catch (e) { note += ` The hotel itself could not be added (${(e as Error).message}). The owner will see the full setup on first sign-in.`; }
-    toast(`${nwHotel.name.trim()} added, with a login for ${nw.name.trim()}.${note}`); setInvite({ ...nw }); setNw({ name: "", email: "", password: "", phone: "" }); setNwTeam(noTeam); setNwHotel(noHotel); setAdding(false);
+    toast(found ? `${nwHotel.name.trim()} added. ${nw.email.trim()} already had a login, so it keeps its own password.${note}` : `${nwHotel.name.trim()} added, with a login for ${nw.name.trim()}.${note}`); setInvite(found ? null : { ...nw }); setNw({ name: "", email: "", password: "", phone: "" }); setNwTeam(noTeam); setNwHotel(noHotel); setAdding(false);
     await load();
   });
 

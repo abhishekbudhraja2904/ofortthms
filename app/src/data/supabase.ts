@@ -337,6 +337,10 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     async completeHotelSetup(payload) {
       return run<string>(sb.rpc("complete_hotel_setup", { p: payload }));
     },
+    async adminFindLogin(email) {
+      const r = await run<any>(sb.rpc("admin_find_login", { p_email: email.trim() }));
+      return r ? { id: String(r.id), hotel: r.hotel ?? null } : null;
+    },
     async adminCreateOwnerLogin(input) {
       const email = input.email.trim().toLowerCase();
       if (!/^\S+@\S+\.\S+$/.test(email)) throw new DataError("INVALID", "Enter a proper email address.");
