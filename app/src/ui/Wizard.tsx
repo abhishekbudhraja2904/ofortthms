@@ -10,11 +10,11 @@ import { useAction } from "./kit.tsx";
 
 type Set = (f: (s: SetupState) => void) => void;
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+export function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="field"><label className="f">{label}</label>{children}</div>;
 }
 
-function Stepper({ value, min, max, onChange, label }: { value: number; min: number; max: number; onChange: (n: number) => void; label: string }) {
+export function Stepper({ value, min, max, onChange, label }: { value: number; min: number; max: number; onChange: (n: number) => void; label: string }) {
   return (
     <div className="stepper">
       <button type="button" aria-label={label + " less"} onClick={() => onChange(Math.max(min, value - 1))}>−</button>

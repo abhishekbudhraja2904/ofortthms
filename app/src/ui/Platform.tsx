@@ -79,15 +79,22 @@ export function PlatformPage({ api }: { api: DataApi }) {
   const noTeam: ServiceTeamForm = { sales_name: "", sales_phone: "", service_name: "", service_phone: "" };
   const [nwTeam, setNwTeam] = useState<ServiceTeamForm>(noTeam);
   const [invite, setInvite] = useState<{ name: string; email: string; password: string; phone: string } | null>(null);
+  const noHotel = { name: "", city: "", phone: "", gstin: "" };
+  const [nwHotel, setNwHotel] = useState(noHotel);
   const [adding, setAdding] = useState(false);
   const addOwner = () => addAct.run(async () => {
+    if (!nwHotel.name.trim()) throw new Error("Enter the hotel name.");
+    if (nwHotel.gstin.trim() && !/^[0-9A-Za-z]{15}$/.test(nwHotel.gstin.trim())) throw new Error("A GSTIN has 15 letters and digits. Leave it blank if unsure.");
     const uid = await api.adminCreateOwnerLogin(nw);
     let note = "";
     if (Object.values(nwTeam).some((v) => v.trim())) {
       try { if (!uid) throw new Error("no id"); await api.adminSetPendingTeam(uid, nwTeam); }
       catch (e) { note = ` The sales and service executives could not be saved (${(e as Error).message}). Add them on the hotel's row once it appears.`; }
     }
-    toast(`Login created for ${nw.name.trim()}.${note}`); setInvite({ ...nw }); setNw({ name: "", email: "", password: "", phone: "" }); setNwTeam(noTeam); setAdding(false);
+    try { if (!uid) throw new Error("no id"); await api.adminCreateHotel(uid, nwHotel, nw.name); }
+    catch (e) { note += ` The hotel itself could not be added (${(e as Error).message}). The owner will see the full setup on first sign-in.`; }
+    toast(`${nwHotel.name.trim()} added, with a login for ${nw.name.trim()}.${note}`); setInvite({ ...nw }); setNw({ name: "", email: "", password: "", phone: "" }); setNwTeam(noTeam); setNwHotel(noHotel); setAdding(false);
+    await load();
   });
 
   const [sum, setSum] = useState<SubPaymentSummary | null>(null);
@@ -266,10 +273,16 @@ export function PlatformPage({ api }: { api: DataApi }) {
         </div>
       </div>
       <div className="card" style={{ marginBottom: 16 }}>
-        {!adding && <div className="arr"><div><b>New hotel</b><div className="sm mute">Create the owner's login. They sign in, choose their own password, and set up their hotel. It appears in the list below once they finish.</div></div><button className="btn" onClick={() => setAdding(true)}>Add hotel</button></div>}
+        {!adding && <div className="arr"><div><b>New hotel</b><div className="sm mute">Enter the hotel's name and details and the owner's login. The hotel shows in the list below straight away. The owner signs in, chooses their own password and only says how many rooms there are.</div></div><button className="btn" onClick={() => setAdding(true)}>Add hotel</button></div>}
         {adding && (
           <div style={{ maxWidth: 640 }}>
             <h3 style={{ marginTop: 0 }}>Add a hotel</h3>
+            <div className="field"><label className="f" htmlFor="nh-hname">Hotel name</label><input id="nh-hname" value={nwHotel.name} onChange={(e) => setNwHotel({ ...nwHotel, name: e.target.value })} /></div>
+            <div className="row">
+              <div className="field"><label className="f" htmlFor="nh-hcity">City</label><input id="nh-hcity" value={nwHotel.city} onChange={(e) => setNwHotel({ ...nwHotel, city: e.target.value })} /></div>
+              <div className="field"><label className="f" htmlFor="nh-hphone">Hotel phone</label><input id="nh-hphone" inputMode="tel" value={nwHotel.phone} onChange={(e) => setNwHotel({ ...nwHotel, phone: e.target.value })} /></div>
+            </div>
+            <div className="field"><label className="f" htmlFor="nh-hgst">GSTIN (optional)</label><input id="nh-hgst" maxLength={15} value={nwHotel.gstin} onChange={(e) => setNwHotel({ ...nwHotel, gstin: e.target.value.toUpperCase() })} placeholder="15 characters" /></div>
             <div className="field"><label className="f" htmlFor="nh-name">Owner's name</label><input id="nh-name" value={nw.name} onChange={(e) => setNw({ ...nw, name: e.target.value })} /></div>
             <div className="row">
               <div className="field"><label className="f" htmlFor="nh-email">Owner's email</label><input id="nh-email" type="email" autoComplete="off" value={nw.email} onChange={(e) => setNw({ ...nw, email: e.target.value })} /></div>
@@ -286,7 +299,7 @@ export function PlatformPage({ api }: { api: DataApi }) {
             </div>
             <p className="sm mute" style={{ marginBottom: 14 }}>Problem reports from this hotel go to its service executive, and card reorders and referrals go to its sales executive. You can change them later. After the login is made you can send the link, email and this password by WhatsApp or email. They will be asked to choose their own password at first sign-in.</p>
             {addAct.error && <div className="banner" role="alert">{addAct.error}</div>}
-            <button className="btn" disabled={addAct.busy} onClick={addOwner}>{addAct.busy ? "Creating…" : "Create login"}</button>
+            <button className="btn" disabled={addAct.busy} onClick={addOwner}>{addAct.busy ? "Adding…" : "Add hotel"}</button>
             <button className="btn sec" style={{ marginLeft: 8 }} onClick={() => { setAdding(false); addAct.setError(""); }}>Cancel</button>
           </div>
         )}

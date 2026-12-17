@@ -26,6 +26,7 @@ import { PlatformPage } from "./Platform.tsx";
 import { OfflineBar, useOfflineStatus } from "./OfflineBar.tsx";
 import type { OfflineControl } from "../data/offline.ts";
 import { Wizard } from "./Wizard.tsx";
+import { QuickSetup } from "./QuickSetup.tsx";
 import { CardDeskPage } from "./CardDesk.tsx";
 import { RatesPage } from "./Rates.tsx";
 import { MaintenancePage, LostFoundPage } from "./Maintenance.tsx";
@@ -239,6 +240,15 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
       </ToastProvider>
     );
   if (hotel === null) return <ToastProvider><Wizard api={api} onDone={loadHotel} /></ToastProvider>;
+  if (hotel.setup_done === false) {
+    return (
+      <ToastProvider>
+        {role === null || role === "owner"
+          ? <QuickSetup api={api} hotelName={hotel.name} ownerName="" onDone={loadHotel} onSignOut={auth ? signOut : undefined} />
+          : <main className="main" style={{ maxWidth: 560, margin: "40px auto" }}><div className="card"><h2 style={{ marginTop: 0 }}>{hotel.name} is not set up yet</h2><p>The hotel owner needs to sign in once and finish the short setup. Then you can use the HMS.</p>{auth && <button className="btn sec" onClick={signOut}>Sign out</button>}</div></main>}
+      </ToastProvider>
+    );
+  }
 
   return (
     <ToastProvider>

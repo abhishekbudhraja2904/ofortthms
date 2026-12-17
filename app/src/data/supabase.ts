@@ -118,8 +118,8 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     async getHotel(): Promise<Hotel | null> {
       const m = await mine();
       if (!m) return null;
-      const h = await run<any>(sb.from("hotels").select("id,name,city,address,phone,gstin,managers_set_locks,approvals_required,pricing,checkin_time,checkout_time,overdue_grace_min").eq("id", m.hotel_id).single());
-      return { id: h.id, name: h.name, city: h.city, address: h.address ?? null, phone: h.phone ?? null, gstin: h.gstin ?? null, managers_set_locks: !!h.managers_set_locks, approvals_required: h.approvals_required !== false, pricing: readPricing(h.pricing),
+      const h = await run<any>(sb.from("hotels").select("id,name,setup_done,city,address,phone,gstin,managers_set_locks,approvals_required,pricing,checkin_time,checkout_time,overdue_grace_min").eq("id", m.hotel_id).single());
+      return { id: h.id, name: h.name, setup_done: h.setup_done !== false, city: h.city, address: h.address ?? null, phone: h.phone ?? null, gstin: h.gstin ?? null, managers_set_locks: !!h.managers_set_locks, approvals_required: h.approvals_required !== false, pricing: readPricing(h.pricing),
         checkin_time: String(h.checkin_time).slice(0, 5), checkout_time: String(h.checkout_time).slice(0, 5), overdue_grace_min: typeof h.overdue_grace_min === "number" ? h.overdue_grace_min : 30 };
     },
     async getMyRole() { return (await mine())?.role ?? null; },
@@ -318,6 +318,16 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     async adminListHotels() {
       const rows = await run<any[]>(sb.rpc("admin_list_hotels"));
       return rows.map((r) => ({ ...r, rooms: Number(r.rooms), monthly: r.monthly === null ? null : Number(r.monthly), features: r.features ?? [] }));
+    },
+    async adminCreateHotel(ownerUserId, hotel, ownerName) {
+      const name = hotel.name.trim();
+      if (!name) throw new DataError("INVALID", "Enter the hotel name.");
+      const gstin = hotel.gstin.trim().toUpperCase();
+      if (gstin && !/^[0-9A-Z]{15}$/.test(gstin)) throw new DataError("INVALID", "A GSTIN has 15 letters and digits. Leave it blank if unsure.");
+      return run<string>(sb.rpc("admin_create_hotel", { p_owner: ownerUserId, p: { name, city: hotel.city.trim(), phone: hotel.phone.trim(), gstin: gstin || null, owner_name: ownerName.trim() } }));
+    },
+    async completeHotelSetup(payload) {
+      return run<string>(sb.rpc("complete_hotel_setup", { p: payload }));
     },
     async adminCreateOwnerLogin(input) {
       const email = input.email.trim().toLowerCase();

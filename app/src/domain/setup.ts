@@ -154,3 +154,20 @@ export function buildSetupPayload(s: SetupState): Record<string, unknown> {
     tax: s.tax,
   };
 }
+
+/** The first-login quick setup: only floors, rooms and one usual price. The platform owner already entered the hotel details. */
+export function quickSetupState(a: { hotelName: string; ownerName: string; floors: number; perFloor: number; ground: boolean; rate: number }): SetupState {
+  const s = defaultSetup();
+  s.hotel.name = a.hotelName; s.ownerName = a.ownerName;
+  // "Floors" are the floors above the ground; a ground floor with rooms is one more.
+  s.floors = a.ground ? a.floors + 1 : a.floors; s.perFloor = a.perFloor; s.ground = a.ground;
+  s.types = [{ id: "t1", name: "Standard", rate: a.rate > 0 ? a.rate : 2500 }];
+  return s;
+}
+
+export function buildQuickPayload(a: Parameters<typeof quickSetupState>[0]): Record<string, unknown> {
+  const p = buildSetupPayload(quickSetupState(a));
+  // An empty owner name keeps the name the platform owner typed.
+  if (!a.ownerName.trim()) p.owner_name = "";
+  return p;
+}

@@ -313,6 +313,10 @@ export interface DataApi {
   /** Platform owner only. Makes a login for a new hotel's owner. The hotel itself appears once they finish setup. */
   /** Returns the new login's id (null if the server did not say). */
   adminCreateOwnerLogin(input: NewOwnerLogin): Promise<string | null>;
+  /** Platform owner: make the hotel for an owner login, so it is in the list before the owner signs in. */
+  adminCreateHotel(ownerUserId: string, hotel: { name: string; city: string; phone: string; gstin: string }, ownerName: string): Promise<string>;
+  /** The owner's first login: rooms for the hotel the platform owner made. Same payload as createHotelFromSetup. */
+  completeHotelSetup(payload: Record<string, unknown>): Promise<string>;
   /** Platform owner only. Records a payment, moves the paid-until date forward and clears the reminder. Returns the new date. */
   adminRecordPayment(hotelId: string, input: NewSubPayment): Promise<Day>;
   adminPaymentSummary(): Promise<SubPaymentSummary>;

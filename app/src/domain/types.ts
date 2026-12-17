@@ -7,6 +7,8 @@ export type BoardStatus = "ready" | "in_house" | "arriving" | "cleaning" | "out_
 export interface Hotel {
   id: string;
   name: string;
+  /** false until the owner has done the short first-login setup (rooms). Missing means already set up. */
+  setup_done?: boolean;
   city: string | null;
   address?: string | null;
   phone?: string | null;
