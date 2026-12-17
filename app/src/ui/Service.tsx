@@ -97,7 +97,7 @@ export function ServiceRequestsPage({ api }: { api: DataApi }) {
     // Open the WhatsApp tab straight away, while the tap still counts (browsers block tabs opened later), then point it at the message once the problem is saved.
     let wa: Window | null = null;
     try { wa = window.open("", "_blank"); } catch { /* blocked: the buttons below still work */ }
-    if (await change((s) => { s.requests.unshift({ ...rec, video_sent: !!wa }); }, "Problem reported")) {
+    if (await change((s) => { s.requests.unshift(rec); }, "Problem reported")) {
       setJustSent(rec); setF({ product: f.product, rooms: "", title: "", detail: "" });
       if (wa) { try { wa.location.href = whatsappLink(requestMessage(hotelName, rec)); } catch { wa.close(); } }
     } else if (wa) wa.close();
