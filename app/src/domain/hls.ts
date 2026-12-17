@@ -4,7 +4,7 @@
 import type { Feature } from "./types.ts";
 
 /** The pages an HLS hotel can use. Everything else is the HMS. */
-export const HLS_PAGES = ["keys", "carddesk", "staffcards", "rooms", "hotelstaff", "service", "lockcare", "svcguides", "svcrooms", "svcyearly", "svcrefer", "phonekeys", "help", "platform"] as const;
+export const HLS_PAGES = ["keys", "carddesk", "staffcards", "rooms", "hotelstaff", "service", "lockcare", "svcguides", "svcrooms", "svcyearly", "svcrefer", "phonekeys", "guide", "help", "platform"] as const;
 
 export const isHls = (features: readonly Feature[] | null | undefined): boolean => !!features?.includes("hls");
 export const hlsLocked = (page: string): boolean => !(HLS_PAGES as readonly string[]).includes(page);

@@ -15,6 +15,7 @@ import { BookingRequestsPage, FormCPage } from "./GuestLinks.tsx";
 import { RoomsPage } from "./RoomsPage.tsx";
 import { PhoneKeysPage } from "./PhoneKeys.tsx";
 import { HmsLocked } from "./HmsLocked.tsx";
+import { GuidePage } from "./Guide.tsx";
 import { hlsLocked, isHls } from "../domain/hls.ts";
 import { KeysPage } from "./Keys.tsx";
 import { Reservations } from "./Reservations.tsx";
@@ -41,7 +42,7 @@ import { CheckOutSheet } from "./CheckOut.tsx";
 import { BillModal } from "./Billing.tsx";
 import type { BoardRoom, ReservationRow } from "../domain/types.ts";
 
-type Page = "home" | "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "rates" | "maintenance" | "lostfound" | "platform" | "restaurant" | "banquet" | "service" | "lockcare" | "svcguides" | "svcrooms" | "svcyearly" | "svcrefer" | "formc" | "bookreq" | "phonekeys";
+type Page = "home" | "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "rates" | "maintenance" | "lostfound" | "platform" | "restaurant" | "banquet" | "service" | "lockcare" | "svcguides" | "svcrooms" | "svcyearly" | "svcrefer" | "formc" | "bookreq" | "phonekeys" | "guide";
 
 /** Menu entries that hold several pages show them as tabs at the top, so the menu stays short. The first page is where the entry opens. */
 const TABS: Partial<Record<Page, { page: Page; label: string }[]>> = {
@@ -73,6 +74,7 @@ const NAV: { group: string; items: { page: Page; label: string; icon: string }[]
     { page: "reports", label: "Reports", icon: "M4 20V10 M10 20V4 M16 20v-8 M22 20H2" },
   ] },
   { group: "Setup", items: [
+    { page: "guide", label: "Setup guide", icon: "M9 11l3 3L22 4 M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" },
     { page: "rooms", label: "Hotel setup", icon: "M3 21h18 M5 21V7l7-4 7 4v14 M9 21v-6h6v6" },
     { page: "phonekeys", label: "Phone keys", icon: "M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z M11 18h2" },
     { page: "service", label: "Service", icon: "M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.2-.6-.6-2.2z" },
@@ -89,7 +91,7 @@ const ROLE_PAGES: Record<StaffRole, Page[] | "all"> = {
   housekeeping: ["housekeeping", "maintenance", "lostfound"],
   accountant: ["billing", "invoices", "dayclose", "reports"],
 };
-const canSee = (role: StaffRole | null, page: Page) => { if (page === "platform" || page === "help") return true; if (page === "rates") return !role || role === "owner"; if (page === "today") return !role || role === "owner"; if (page === "cashhand") return !role || role !== "housekeeping"; if (page === "approvals") return !role || role !== "housekeeping"; if (!role) return true; const p = ROLE_PAGES[role]; return p === "all" || p.includes(page); };
+const canSee = (role: StaffRole | null, page: Page) => { if (page === "platform" || page === "help") return true; if (page === "guide") return !role || role === "owner" || role === "manager"; if (page === "rates") return !role || role === "owner"; if (page === "today") return !role || role === "owner"; if (page === "cashhand") return !role || role !== "housekeeping"; if (page === "approvals") return !role || role !== "housekeeping"; if (!role) return true; const p = ROLE_PAGES[role]; return p === "all" || p.includes(page); };
 
 /** The page each job opens on. */
 const homeOf = (role: StaffRole | null): Page =>
@@ -290,6 +292,7 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
           {page === "housekeeping" && <HousekeepingPage api={api} role={role} />}
           {page === "restaurant" && <RestaurantPage api={api} role={role} />}
           {page === "banquet" && <BanquetPage api={api} role={role} />}
+          {page === "guide" && <GuidePage api={api} go={(p) => setPage(p as Page)} isOwner={role === null || role === "owner"} />}
           {page === "phonekeys" && <PhoneKeysPage api={api} isOwner={role === null || role === "owner"} />}
           {page === "rooms" && <RoomsPage api={api} canSetLocks={canSetLocks} />}
           {page === "reports" && <ReportsPage api={api} />}
