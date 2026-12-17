@@ -1,7 +1,7 @@
 // Phone keys (Bluetooth locks via TTLock). A separate module from the RFID card system; a hotel sees it only when the platform owner switches it on.
 import React, { useCallback, useContext, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
-import type { BoardRoom, HotelTtlock, PhoneKeyRow, PhoneLockRow, PlatformHotel, StaffKeyBatch, StaffKeyKind, StaffKeyStep, TtlockAccountStatus, TtlockTestResult } from "../domain/types.ts";
+import type { BoardRoom, HotelTtAccount, HotelTtlock, PhoneKeyRow, PhoneLockRow, PlatformHotel, StaffKeyBatch, StaffKeyKind, StaffKeyStep, TtlockAccountStatus, TtlockTestResult } from "../domain/types.ts";
 import { floorLabel } from "../domain/setup.ts";
 import { buildKeyMessage, mailtoLink, whatsappLink, type KeyMessageInput } from "../domain/keymessage.ts";
 import { HotelCtx, useAction, useToast } from "./kit.tsx";
@@ -74,10 +74,17 @@ export function PhoneLocksAdmin({ api, hotels, accountLocks }: { api: DataApi; h
   const [list, setList] = useState<HotelTtlock[]>([]);
   const [hotel, setHotel] = useState("");
   const [lock, setLock] = useState("");
-  const load = useCallback(async () => { try { setList(await api.adminListTtlocks()); } catch { /* the buttons show errors when used */ } }, [api]);
+  const [own, setOwn] = useState<HotelTtAccount[]>([]);
+  const [sureOwn, setSureOwn] = useState("");
+  const load = useCallback(async () => {
+    try { setList(await api.adminListTtlocks()); } catch { /* the buttons show errors when used */ }
+    try { setOwn(await api.adminTtAccounts()); } catch { /* same */ }
+  }, [api]);
   useEffect(() => { load(); }, [load]);
 
-  const eligible = hotels.filter((h) => h.features?.includes("phone_keys"));
+  const ownIds = new Set(own.map((o) => o.hotel_id));
+  const eligible = hotels.filter((h) => h.features?.includes("phone_keys") && !ownIds.has(h.hotel_id));
+  const switchBack = (id: string) => run(async () => { await api.adminRemoveTtAccount(id); toast("This hotel now uses OFORT's TTLock account"); setSureOwn(""); await load(); });
   const free = (accountLocks?.locks ?? []).filter((l) => !list.some((x) => x.ttlock_lock_id === l.id));
   const nameOf = (id: number) => accountLocks?.locks?.find((l) => l.id === id)?.name;
   const assign = () => run(async () => { await api.adminAssignTtlock(hotel, Number(lock), nameOf(Number(lock)) ?? null); toast("Lock given to the hotel"); setLock(""); await load(); });
@@ -99,6 +106,24 @@ export function PhoneLocksAdmin({ api, hotels, accountLocks }: { api: DataApi; h
         <button className="btn" disabled={busy || !hotel || !lock} onClick={assign}>Give lock</button>
       </div>
       {error && <div className="sm" style={bad}>{error}</div>}
+      {own.length > 0 && (
+        <div style={{ marginTop: 12 }}>
+          <b>Hotels with their own TTLock account</b>
+          <div className="sm mute">These hotels are not in the list above, because their locks come from their own account. To give such a hotel OFORT's locks instead, switch it back.</div>
+          <div style={{ marginTop: 6, display: "grid", gap: 6 }}>
+            {own.map((o) => (
+              <div key={o.hotel_id} className="arr">
+                <div><b>{o.hotel}</b> <span className="sm mute">· {o.username} · {o.locks} {o.locks === 1 ? "lock" : "locks"} in that account</span>
+                  {sureOwn === o.hotel_id && <div className="sm">This deletes the saved login and the room-to-lock links made from it. Keys already sent keep working until they end.</div>}
+                </div>
+                {sureOwn === o.hotel_id
+                  ? <span><button className="btn sm" disabled={busy} onClick={() => switchBack(o.hotel_id)}>Yes, switch back</button>{" "}<button className="btn sm sec" disabled={busy} onClick={() => setSureOwn("")}>Keep</button></span>
+                  : <button className="btn sm sec" disabled={busy} onClick={() => setSureOwn(o.hotel_id)}>Use OFORT's account instead</button>}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       {list.length > 0 && (
         <div style={{ marginTop: 10, display: "grid", gap: 6 }}>
           {list.map((x) => (
@@ -287,7 +312,7 @@ export function ConnectTtlockCard({ api, isOwner, onChanged }: { api: DataApi; i
       {st?.connected ? (
         <>
           <p style={{ marginTop: 0 }}>Connected as <b>{st.username}</b>. The locks in that TTLock account are your hotel's locks.</p>
-          <p className="sm mute">Added a new lock in the TTLock app? Press <b>Refresh locks</b> so it shows up below.</p>
+          <p className="sm mute">Added a new lock in the TTLock app? Press <b>Refresh locks</b> so it shows up below. Your locks not showing? They may be in OFORT's account and not in this one. Disconnect, then ask OFORT to give them to your hotel.</p>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button className="btn sm" disabled={busy} onClick={refresh}>Refresh locks</button>
             {isOwner && !sure && <button className="btn sm sec" disabled={busy} onClick={() => setSure(true)}>Disconnect</button>}

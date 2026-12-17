@@ -566,6 +566,8 @@ export interface ChannexTestResult { ok: boolean; message: string; properties?: 
 
 /** Phone keys: a TTLock lock given to a hotel, and the room it is on. */
 export interface PhoneLockRow { room_id: string; ttlock_lock_id: number }
+/** A hotel that runs its own TTLock account (platform owner view). */
+export interface HotelTtAccount { hotel_id: string; hotel: string; username: string; locks: number }
 export interface HotelTtlock { hotel_id: string; hotel: string; ttlock_lock_id: number; label: string | null; room: string | null }
 
 /** A phone key sent for a stay, and what came of asking the server to send or remove keys. */

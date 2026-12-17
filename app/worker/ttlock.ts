@@ -55,7 +55,7 @@ export async function ttToken(env: TtEnv, deps: TtDeps = real): Promise<{ ok: tr
   if (typeof j.access_token === "string" && j.access_token) return { ok: true, token: j.access_token };
   const code = Number(j.errcode ?? 0);
   if (code === 10003 || code === 10004 || code === 10011) return { ok: false, message: "TTLock did not accept the client ID or secret. Check that both were copied in full from the approved application." };
-  if (code === 10007 || code === 10010 || code === 10002 || String(j.error ?? "").includes("invalid")) return { ok: false, message: "TTLock did not accept the phone-app username or password. Use the login of the TTLock phone app, not the developer login. If the app login is an email, try the email exactly as typed in the app." };
+  if (code === 10007 || code === 10010 || code === 10002 || String(j.error ?? "").includes("invalid")) return { ok: false, message: "TTLock did not accept the phone-app username or password. Use the login of the TTLock phone app, not the developer login. If the app login is an email, try the email exactly as typed in the app, or the phone number instead." + (code ? ` (TTLock code ${code})` : "") };
   return { ok: false, message: `TTLock refused the sign-in${code ? ` (code ${code})` : ""}${j.errmsg ? `: ${String(j.errmsg).slice(0, 120)}` : ""}.` };
 }
 

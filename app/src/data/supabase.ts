@@ -2,7 +2,7 @@ import { emptyServiceState, type ServiceState } from "../domain/service.ts";
 // The real back end: a thin layer over the views and functions in supabase/migrations.
 // Takes a supabase-js client (v2) so this file does not need the package itself.
 // NOT TESTED AGAINST A LIVE SUPABASE PROJECT. The database side (0001 to 0004) is tested; see docs/stage-1-2.md.
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
 import type { AuthApi, DataApi } from "./api.ts";
 import { DataError, isNetworkError, checkHotelPatch } from "./api.ts";
 import { roomNumber } from "../domain/setup.ts";
@@ -301,6 +301,11 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
       return rows.map((r) => ({ hotel_id: r.hotel_id, hotel: r.hotel, ttlock_lock_id: Number(r.ttlock_lock_id), label: r.label ?? null, room: r.room ?? null }));
     },
     async adminAssignTtlock(hotelId, lockId, label) { await run(sb.rpc("admin_assign_ttlock", { p_hotel: hotelId, p_lock: lockId, p_label: label })); },
+    async adminTtAccounts() {
+      const rows = await run<any[]>(sb.rpc("admin_ttlock_accounts"));
+      return rows.map((r) => ({ hotel_id: r.hotel_id, hotel: r.hotel, username: r.username, locks: Number(r.locks) }));
+    },
+    async adminRemoveTtAccount(hotelId) { await run(sb.rpc("admin_remove_ttlock_account", { p_hotel: hotelId })); },
     async adminUnassignTtlock(lockId) { await run(sb.rpc("admin_unassign_ttlock", { p_lock: lockId })); },
     async ttlockTest(): Promise<TtlockTestResult> {
       let token = "";

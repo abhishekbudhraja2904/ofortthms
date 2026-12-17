@@ -10,7 +10,7 @@
 //    example, another PC booked the same room) is put on a "needs attention" list and is never lost.
 //  * A bill printed offline is a PROVISIONAL bill. The real GST invoice is numbered by the server when
 //    the PC reconnects, so invoice numbers stay in sequence. The list of provisional-to-real numbers is kept.
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
 import type { ServiceState } from "../domain/service.ts";
 import type { ReportData } from "../domain/report.ts";
@@ -679,6 +679,8 @@ export class OfflineApi implements DataApi, OfflineControl {
   removeStaffPhoneKeys(batch: string): Promise<StaffKeyStep> { return this.needsInternet("removeStaffPhoneKeys", "Removing staff keys", [batch]); }
   adminListTtlocks(): Promise<HotelTtlock[]> { return this.needsInternet("adminListTtlocks", "Phone keys", []); }
   adminAssignTtlock(hotelId: string, lockId: number, label: string | null): Promise<void> { return this.needsInternet("adminAssignTtlock", "Phone keys", [hotelId, lockId, label]); }
+  adminTtAccounts(): Promise<HotelTtAccount[]> { return this.needsInternet("adminTtAccounts", "Phone keys", []); }
+  adminRemoveTtAccount(hotelId: string): Promise<void> { return this.needsInternet("adminRemoveTtAccount", "Phone keys", [hotelId]); }
   adminUnassignTtlock(lockId: number): Promise<void> { return this.needsInternet("adminUnassignTtlock", "Phone keys", [lockId]); }
   ttlockTest(): Promise<TtlockTestResult> { return this.slowServerCall("ttlockTest", "The TTLock test", []); }
   adminListHotels(): Promise<PlatformHotel[]> { return this.needsInternet("adminListHotels", "The list of hotels", []); }

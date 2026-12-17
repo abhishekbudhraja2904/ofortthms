@@ -1,0 +1,35 @@
+-- 0049 tests: the platform owner sees hotels with their own TTLock account and switches one back to the shared account.
+\set QUIET 1
+\set VERBOSITY terse
+select t.as_admin();
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-000000000471', 'own47@x', '{"display_name":"Ravi"}'),
+  ('00000000-0000-0000-0000-000000000472', 'pa47@x', '{}');
+\set own 00000000-0000-0000-0000-000000000471
+\set pa 00000000-0000-0000-0000-000000000472
+insert into platform_admins values (:'pa') on conflict do nothing;
+select t.as_user(:'pa');
+select admin_create_hotel(:'own', '{"name":"Acct Inn"}'::jsonb) as h \gset
+select t.as_admin();
+update licences set features = features || '{phone_keys}' where hotel_id = :'h';
+insert into hotel_ttlock_accounts (hotel_id, username, secret_enc) values (:'h', 'me@x', 'enc');
+insert into hotel_ttlocks (hotel_id, ttlock_lock_id, label, own_account) values (:'h', 4701, 'Door', true);
+
+select t.as_user(:'pa');
+select t.ok((select count(*) from admin_ttlock_accounts() where hotel_id = :'h' and username = 'me@x' and locks = 1) = 1, 'the platform owner sees the hotel, its login and its lock count');
+select t.fails(format('select admin_assign_ttlock(%L, 4702, ''x'')', :'h'), 'own TTLock account', 'shared locks cannot be given while the hotel has its own account');
+select admin_remove_ttlock_account(:'h');
+select t.as_admin();
+select t.ok(not exists (select 1 from hotel_ttlock_accounts where hotel_id = :'h') and not exists (select 1 from hotel_ttlocks where hotel_id = :'h'), 'the login and its locks are gone');
+select t.as_user(:'pa');
+select admin_assign_ttlock(:'h', 4702, 'Shared door');
+select t.as_admin();
+select t.ok(exists (select 1 from hotel_ttlocks where hotel_id = :'h' and ttlock_lock_id = 4702 and not own_account), 'now a shared lock can be given');
+select t.ok(exists (select 1 from audit_log where hotel_id = :'h' and action = 'ttlock_account_removed_by_admin'), 'it is in the audit log');
+
+-- only the platform owner
+select t.as_user(:'own');
+select t.fails(format('select admin_remove_ttlock_account(%L)', :'h'), 'not allowed', 'a hotel owner cannot use it');
+select t.fails('select * from admin_ttlock_accounts()', 'not allowed', 'nor list');
+select t.as_admin();
+\echo 47 ok
