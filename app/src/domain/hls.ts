@@ -4,7 +4,7 @@
 import type { Feature } from "./types.ts";
 
 /** The pages an HLS hotel can use. Everything else is the HMS. */
-export const HLS_PAGES = ["keys", "carddesk", "staffcards", "rooms", "hotelstaff", "service", "lockcare", "svcguides", "svcrooms", "svcyearly", "svcrefer", "phonekeys", "guide", "help", "platform"] as const;
+export const HLS_PAGES = ["desk", "keys", "carddesk", "staffcards", "rooms", "hotelstaff", "service", "lockcare", "svcguides", "svcrooms", "svcyearly", "svcrefer", "phonekeys", "guide", "help", "platform"] as const;
 
 export const isHls = (features: readonly Feature[] | null | undefined): boolean => !!features?.includes("hls");
 export const hlsLocked = (page: string): boolean => !(HLS_PAGES as readonly string[]).includes(page);
@@ -33,3 +33,18 @@ export const HMS_BLURB: Record<string, string> = {
   reports: "Sales, occupancy and tax reports.",
   rates: "Room rates, seasons and the items you sell.",
 };
+
+/** The room board in a lock-software hotel: only what the cards need. Cleaning is part of the HMS, so a room being cleaned counts as free. */
+export type HlsRoomState = "free" | "booked" | "in_house" | "out_of_order";
+export const hlsRoomState = (status: "ready" | "in_house" | "arriving" | "cleaning" | "out_of_order"): HlsRoomState =>
+  status === "in_house" ? "in_house" : status === "arriving" ? "booked" : status === "out_of_order" ? "out_of_order" : "free";
+export const HLS_ROOM_WORD: Record<HlsRoomState, string> = { free: "Free", booked: "Booked today", in_house: "In house", out_of_order: "Out of order" };
+
+/** A short booking made from the rooms tab: who, and from which day to which day. A message, or "" when it is fine. */
+export function checkHlsBooking(a: { name: string; arrive: string; leave: string; today: string }): string {
+  if (!a.name.trim()) return "Enter the guest's name.";
+  if (a.name.trim().length > 80) return "That name is too long.";
+  if (!a.arrive || a.arrive < a.today) return "The guest cannot arrive before today.";
+  if (!a.leave || a.leave <= a.arrive) return "Leaving day must be after the arrival day.";
+  return "";
+}

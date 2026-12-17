@@ -204,7 +204,7 @@ export function KeysModal({ api, lock, room, staff, onClose, onChanged }: { api:
 }
 
 /** Check-out for a lock-software-only hotel: no bill. It ends the stay and the key cards. */
-function SimpleCheckOut({ api, room, onClose }: { api: DataApi; room: BoardRoom; onClose: () => void }) {
+export function SimpleCheckOut({ api, room, onClose }: { api: DataApi; room: BoardRoom; onClose: () => void }) {
   const toast = useToast();
   const feats = useContext(FeaturesCtx);
   const [busy, setBusy] = useState(false);
@@ -253,11 +253,11 @@ export function KeysPage({ api, lock, staff }: { api: DataApi; lock?: LockProvid
   if (!loaded) return <p className="mute">Loading…</p>;
   return (
     <>
-      <div className="top"><div><h1>Check-in and keys</h1><p className="mute">Check guests in and make their key cards.</p></div><div style={{ display: "flex", gap: 10, alignItems: "center" }}>{!lock && <HelperSetup />}<LockBadge lock={lock} /><button className="btn" onClick={() => setCheckIn("walkin")}>+ Walk-in</button></div></div>
+      <div className="top"><div><h1>Check-in and keys</h1><p className="mute">Check guests in and make their key cards.</p></div><div style={{ display: "flex", gap: 10, alignItems: "center" }}>{!lock && <HelperSetup />}<LockBadge lock={lock} />{!hls && <button className="btn" onClick={() => setCheckIn("walkin")}>+ Walk-in</button>}</div></div>
       <div className="two">
         <div className="card">
           <h2>Arriving today</h2>
-          {arrivals.length === 0 && <p className="mute" style={{ marginTop: 10 }}>No arrivals waiting.</p>}
+          {arrivals.length === 0 && <p className="mute" style={{ marginTop: 10 }}>{hls ? "No bookings arriving today. To book a room, open Front desk and tap a free room." : "No arrivals waiting."}</p>}
           {arrivals.map((a) => (
             <div className="arr" key={a.id}>
               <div><b>{a.guest_name}</b><div className="sm mute">{a.type_name} · {a.nights} night{a.nights > 1 ? "s" : ""} · {a.room_number ? "Room " + a.room_number : "no room yet"}</div></div>

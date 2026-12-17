@@ -3,6 +3,7 @@ import type { AuthApi, DataApi } from "../data/api.ts";
 import type { Hotel, StaffRole, SubscriptionInfo, HotelFeatures } from "../domain/types.ts";
 import { LockError, type LockProvider } from "../../../lock/types.ts";
 import { FrontDesk } from "./FrontDesk.tsx";
+import { HlsRooms } from "./HlsRooms.tsx";
 import { BillingPage, InvoicesPage } from "./Billing.tsx";
 import { HousekeepingPage } from "./Housekeeping.tsx";
 import { RestaurantPage } from "./Restaurant.tsx";
@@ -299,7 +300,8 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
           {hls && hlsLocked(page) && <HmsLocked api={api} page={page} label={labelOf(page)} />}
           {!(hls && hlsLocked(page)) && <>
           {page === "home" && <HomePage api={api} lock={lock} staff={staff} role={role} go={{ reservations: goRes, maintenance: () => setPage("maintenance"), guestIds: () => setPage("guestids"), approvals: () => setPage("approvals"), rooms: () => setPage("desk") }} />}
-          {page === "desk" && <FrontDesk api={api} lock={lock} staff={staff} goReservations={goRes} canSetLocks={canSetLocks} />}
+          {page === "desk" && hls && <HlsRooms api={api} lock={lock} staff={staff} goStaffCards={() => setPage("staffcards")} />}
+          {page === "desk" && !hls && <FrontDesk api={api} lock={lock} staff={staff} goReservations={goRes} canSetLocks={canSetLocks} />}
           {page === "billing" && <BillingPage api={api} />}
           {page === "invoices" && <InvoicesPage api={api} />}
           {page === "housekeeping" && <HousekeepingPage api={api} role={role} />}

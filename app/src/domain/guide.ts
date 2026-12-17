@@ -15,6 +15,8 @@ export interface GuideStep {
   hmsOnly?: boolean;
   /** Only the owner can do it. */
   ownerOnly?: boolean;
+  /** What a lock-software-only hotel sees instead. */
+  hlsVersion?: { lines: string[]; go?: { page: string; label: string } };
 }
 
 export const TTLOCK_ANDROID = "https://play.google.com/store/apps/details?id=com.tongtongsuo.app";
@@ -34,7 +36,8 @@ export const START_STEPS: GuideStep[] = [
   { id: "helper", title: "Set up the key card helper on the front desk PC", download: { href: "/downloads/ofortt-key-helper.zip", label: "Download key card helper" }, go: { page: "keys", label: "Open Check-in and keys" },
     lines: ["On the front desk PC, press Download key card helper below. Right-click the zip and choose Extract All.", "Plug in the card encoder. In the new folder, double-click Install.bat.", "Put a card that opens one of your doors on the encoder when it asks.", "It shows a pairing code. In Check-in and keys, press Set up the key-card helper and paste the code.", "After this the helper starts by itself every time you sign in to Windows."] },
   { id: "testkey", title: "Make one test key card", go: { page: "keys", label: "Open Check-in and keys" },
-    lines: ["Press + Walk-in. Enter a name, choose a free room and make the key card.", "Try the card on that room's door. When it opens, you are set.", "Then check the test guest out, so the room is free again."] },
+    lines: ["Press + Walk-in. Enter a name, choose a free room and make the key card.", "Try the card on that room's door. When it opens, you are set.", "Then check the test guest out, so the room is free again."],
+    hlsVersion: { go: { page: "desk", label: "Open Front desk" }, lines: ["Open Front desk, then the Rooms tab. Tap a free room, press Book, enter a name and the days, then press Make guest card.", "Try the card on that room's door. When it opens, you are set.", "Then check the test guest out, so the room is free again."] } },
   { id: "booking", title: "Try one booking and one bill", go: { page: "reservations", label: "Open Reservations" }, hmsOnly: true,
     lines: ["Make a test booking, check the guest in, and add a charge like a meal.", "Take a payment and make the GST invoice. This shows you the full path from booking to bill.", "Then check the guest out."] },
   { id: "daily", title: "Learn the daily routine", go: { page: "dayclose", label: "Open Day close and cash" }, hmsOnly: true,
@@ -68,7 +71,7 @@ export const PHONE_STEPS: GuideStep[] = [
 ];
 
 export const guideSteps = (id: GuideId, opts: { hls: boolean; owner: boolean }): GuideStep[] =>
-  (id === "start" ? START_STEPS : PHONE_STEPS).filter((s) => !(opts.hls && s.hmsOnly));
+  (id === "start" ? START_STEPS : PHONE_STEPS).filter((s) => !(opts.hls && s.hmsOnly)).map((s) => (opts.hls && s.hlsVersion ? { ...s, ...s.hlsVersion } : s));
 
 /** Steps the person's job can do. Others stay in the list, marked "ask the owner". */
 export const canDoStep = (s: GuideStep, owner: boolean): boolean => !s.ownerOnly || owner;

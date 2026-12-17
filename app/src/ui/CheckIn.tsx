@@ -79,7 +79,8 @@ export function CheckInSheet({ api, lock, arrival, staff, onClose, onDone }: {
     api.availableRooms(typeId, checkInDay, checkOut).then((f) => live && setFree(f)).catch(() => live && setFree([]));
     return () => { live = false; };
   }, [api, typeId, checkInDay, checkOut, nights]);
-  const dirty = !!roomId && state[roomId] !== undefined && state[roomId] !== "ready" && state[roomId] !== "arriving";
+  // A lock-software hotel has no cleaning board, so a room never counts as dirty there.
+  const dirty = !hls && !!roomId && state[roomId] !== undefined && state[roomId] !== "ready" && state[roomId] !== "arriving";
   const [dirtyOk, setDirtyOk] = useState(false);
   useEffect(() => setDirtyOk(false), [roomId]);
 
@@ -109,10 +110,11 @@ export function CheckInSheet({ api, lock, arrival, staff, onClose, onDone }: {
   const [idDraft, setIdDraft] = useState<IdDraft>(emptyId());
   const [idLater, setIdLater] = useState(false);
   useEffect(() => {
-    if (offline || !arrival) return;
+    if (hls || offline || !arrival) return;
     api.getGuestId(arrival.guest_id).then((g) => setIdOnFile(g.id_number ? idLabel(g.id_type) : null)).catch(() => {});
-  }, [api, arrival, offline]);
-  const idNeeded = !offline && idOnFile === null;
+  }, [api, arrival, offline, hls]);
+  // A lock-software hotel only makes key cards, so it never asks for an ID.
+  const idNeeded = !hls && !offline && idOnFile === null;
 
   // Rate and advance
   const base = (walkIn ? types.find((t) => t.id === typeId)?.base_rate : arrival?.nightly_rate) ?? 0;
@@ -167,7 +169,7 @@ export function CheckInSheet({ api, lock, arrival, staff, onClose, onDone }: {
         if (guestId) await api.saveGuestId(guestId, toInput(idDraft));
       }
       // 3. Check in.
-      const id = await api.checkIn({ reservation_id: resId.current, room_id: roomId || undefined, allow_dirty: dirty && dirtyOk, client_ref: "checkin-" + ref });
+      const id = await api.checkIn({ reservation_id: resId.current, room_id: roomId || undefined, allow_dirty: hls || (dirty && dirtyOk), client_ref: "checkin-" + ref });
       // 4. The advance goes on the new bill. If it fails, the guest is still checked in; staff add it on the bill.
       if (advance > 0) {
         try {
@@ -250,7 +252,7 @@ export function CheckInSheet({ api, lock, arrival, staff, onClose, onDone }: {
         )}
       </Sec>
 
-      <Sec title="Guest and ID">
+      {(!hls || walkIn || arrival!.guest_phone) && <Sec title={hls ? "Guest" : "Guest and ID"}>
         {walkIn ? (
           <div className="row">
             <div className="field"><label className="f" htmlFor="ci-ph">Phone</label><input id="ci-ph" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit mobile" /></div>
@@ -267,7 +269,7 @@ export function CheckInSheet({ api, lock, arrival, staff, onClose, onDone }: {
             <label className="sm shtick"><input type="checkbox" checked={idLater} onChange={(e) => setIdLater(e.target.checked)} /> The guest has no ID with them now. I will take it later.</label>
           </>
         )}
-      </Sec>
+      </Sec>}
 
       {!hls && (
       <Sec title="Rate and advance">
