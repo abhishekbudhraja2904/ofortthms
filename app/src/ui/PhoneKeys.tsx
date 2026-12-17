@@ -264,7 +264,7 @@ export function PhoneKeysPage({ api }: { api: DataApi }) {
       <p className="sm mute">Guests get their key from the stay's <b>Keys</b> sheet, under <b>Phone key</b>. Set up the locks and staff keys here.</p>
       {err && <div className="banner bad" role="alert">{err}</div>}
       {!rooms && !err && <p className="mute">Loading…</p>}
-      {rooms && <><PhoneLocksCard api={api} rooms={rooms} /><StaffPhoneKeys api={api} rooms={rooms} /></>}
+      {rooms && <><StaffPhoneKeys api={api} rooms={rooms} /><PhoneLocksCard api={api} rooms={rooms} /></>}
     </div>
   );
 }
