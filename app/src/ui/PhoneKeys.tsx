@@ -1,9 +1,26 @@
 // Phone keys (Bluetooth locks via TTLock). A separate module from the RFID card system; a hotel sees it only when the platform owner switches it on.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { BoardRoom, HotelTtlock, PhoneKeyRow, PhoneLockRow, PlatformHotel, StaffKeyBatch, StaffKeyKind, StaffKeyStep, TtlockTestResult } from "../domain/types.ts";
 import { floorLabel } from "../domain/setup.ts";
-import { useAction, useToast } from "./kit.tsx";
+import { buildKeyMessage, mailtoLink, whatsappLink, type KeyMessageInput } from "../domain/keymessage.ts";
+import { HotelCtx, useAction, useToast } from "./kit.tsx";
+
+/** Tell the person their key is ready: WhatsApp or email opens with the message already written, ready to send from the front desk's own phone or mail app. */
+export function NotifyRow({ msg }: { msg: Omit<KeyMessageInput, "hotel"> }) {
+  const hotel = useContext(HotelCtx);
+  const toast = useToast();
+  const m = buildKeyMessage({ ...msg, hotel: hotel?.name ?? "the hotel" });
+  const copy = async () => { try { await navigator.clipboard.writeText(m.text); toast("Message copied"); } catch { toast("Could not copy. Select the message and copy it."); } };
+  return (
+    <span style={{ display: "inline-flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+      <span className="sm mute">Tell them:</span>
+      <a className="btn sm sec" href={whatsappLink(msg.receiver, m.text)} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+      <a className="btn sm sec" href={mailtoLink(msg.receiver, m.subject, m.text)}>Email</a>
+      <button type="button" className="btn sm sec" onClick={copy}>Copy message</button>
+    </span>
+  );
+}
 
 const bad = { marginTop: 8, color: "var(--bad, #b3261e)" } as const;
 
@@ -99,7 +116,7 @@ export function PhoneLocksAdmin({ api, hotels, accountLocks }: { api: DataApi; h
 const whenIst = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 
 /** In the keys sheet of a stay: send the guest a phone key, see the keys sent, take them back. */
-export function PhoneKeyBox({ api, stayId }: { api: DataApi; stayId: string }) {
+export function PhoneKeyBox({ api, stayId, guestName, room }: { api: DataApi; stayId: string; guestName: string; room: string }) {
   const toast = useToast();
   const { busy, error, run } = useAction();
   const [keys, setKeys] = useState<PhoneKeyRow[]>([]);
@@ -117,7 +134,12 @@ export function PhoneKeyBox({ api, stayId }: { api: DataApi; stayId: string }) {
     <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--line)" }}>
       <b>Phone key</b>
       <div className="sm mute">Sends a key to the guest's phone through the TTLock app. They need the TTLock app and an account; type the email or phone number they used for it. The key works until check-out.</div>
-      {keys.map((k) => <div key={k.id} className="sm" style={{ marginTop: 6 }}>{k.receiver} · {k.status === "active" ? `works until ${whenIst(k.ends_at)}` : "removed"}</div>)}
+      {keys.map((k) => (
+        <div key={k.id} className="sm" style={{ marginTop: 6 }}>
+          {k.receiver} · {k.status === "active" ? `works until ${whenIst(k.ends_at)}` : "removed"}
+          {k.status === "active" && <div style={{ marginTop: 4 }}><NotifyRow msg={{ kind: "guest", name: guestName, receiver: k.receiver, room, endsAt: k.ends_at }} /></div>}
+        </div>
+      ))}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
         <input aria-label="Guest's TTLock email or phone" style={{ flex: "1 1 200px" }} placeholder="Guest's TTLock email or phone" value={to} onChange={(e) => setTo(e.target.value)} />
         <button className="btn" disabled={busy || to.trim().length < 3} onClick={send}>{busy ? "Working…" : "Send phone key"}</button>
@@ -221,7 +243,10 @@ export function StaffPhoneKeys({ api, rooms }: { api: DataApi; rooms: BoardRoom[
           {list.map((b) => (
             <div key={b.batch_id} className="arr">
               <div><b>{b.holder}</b> <span className="sm mute">· {b.kind === "master" ? (b.deadbolt ? "Master key, deadbolt" : "Master key") : `Housekeeping, ${(b.floors ?? []).map(floorLabel).join(", ")}`} · {b.locks} {b.locks === 1 ? "lock" : "locks"} · ends {whenIst(b.ends_at)}</span></div>
-              <button className="btn sm sec" disabled={busy} onClick={() => remove(b)}>Remove</button>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <NotifyRow msg={{ kind: b.kind, name: b.holder, receiver: b.receiver, floors: b.floors?.map(floorLabel) ?? null, endsAt: b.ends_at }} />
+                <button className="btn sm sec" disabled={busy} onClick={() => remove(b)}>Remove</button>
+              </div>
             </div>
           ))}
         </div>

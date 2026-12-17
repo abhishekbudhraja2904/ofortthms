@@ -165,7 +165,7 @@ export function KeysPanel({ api, lock, stayId, staff, onChanged }: { api: DataAp
         <button className="btn" disabled={busy || !canWrite} onClick={issueOne}>{busy ? "Writing…" : stay.cards.length ? "Make another key" : "Make key card"}</button>
       </div>
       {active.length > 0 && !lostPick && <p className="sm mute" style={{ marginTop: 10 }}>Tap a key above if the guest lost it.</p>}
-      {!!feats?.features.includes("phone_keys") && <PhoneKeyBox api={api} stayId={stayId} />}
+      {!!feats?.features.includes("phone_keys") && <PhoneKeyBox api={api} stayId={stayId} guestName={stay.guest_name} room={stay.room_number} />}
     </div>
   );
 }
