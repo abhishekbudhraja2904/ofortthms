@@ -34,7 +34,7 @@ export function lockMessage(e: unknown): string {
 }
 
 /** Pairs this browser with the key-card helper running on this PC. The code is kept on this computer only. */
-export function HelperSetup() {
+export function HelperSetup({ label = "Set up the key-card helper" }: { label?: string } = {}) {
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState("");
   const save = () => {
@@ -43,7 +43,7 @@ export function HelperSetup() {
   };
   return (
     <>
-      <button className="btn sm sec" onClick={() => setOpen(true)}>Set up the key-card helper</button>
+      <button className="btn sm sec" onClick={() => setOpen(true)}>{label}</button>
       {open && (
         <Modal title="Set up the key-card helper" onClose={() => setOpen(false)}>
           <ol className="sm" style={{ paddingLeft: 20, margin: "0 0 10px" }}>
@@ -78,7 +78,7 @@ export function LockBadge({ lock }: { lock?: LockProvider }) {
     : s === "down" ? ["st-ooo", "Key helper not running"]
     : !s.encoderConnected ? ["st-ooo", "Encoder not connected"]
     : ["st-ready", "Encoder connected"];
-  return <span className={"chip " + cls}>{text}</span>;
+  return <><span className={"chip " + cls}>{text}</span>{s === "down" && <HelperSetup label="Set up again" />}</>;
 }
 
 /** Writes one key with the stay's current dai, checks it read back, then records it. */
