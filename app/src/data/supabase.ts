@@ -2,7 +2,7 @@ import { emptyServiceState, type ServiceState } from "../domain/service.ts";
 // The real back end: a thin layer over the views and functions in supabase/migrations.
 // Takes a supabase-js client (v2) so this file does not need the package itself.
 // NOT TESTED AGAINST A LIVE SUPABASE PROJECT. The database side (0001 to 0004) is tested; see docs/stage-1-2.md.
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockTestResult, PhoneLockRow, HotelTtlock, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
 import type { AuthApi, DataApi } from "./api.ts";
 import { DataError, isNetworkError, checkHotelPatch } from "./api.ts";
 import { roomNumber } from "../domain/setup.ts";
@@ -256,6 +256,12 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
         throw e;
       }
     },
+    async ttlockAccountStatus(): Promise<TtlockAccountStatus> {
+      const r = await run<any>(sb.rpc("ttlock_account_status"));
+      return { connected: !!r?.connected, username: r?.username ?? null };
+    },
+    async ttlockAccountConnect(username, password) { return workerPost("/api/ttlock/account-connect", { username, password }); },
+    async ttlockAccountDisconnect() { return workerPost("/api/ttlock/account-remove", {}); },
     async phoneAccountLocks(): Promise<TtlockTestResult> {
       let token = "";
       try { token = (await sb.auth.getSession())?.data?.session?.access_token ?? ""; } catch { /* handled below */ }

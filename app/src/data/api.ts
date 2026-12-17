@@ -1,7 +1,7 @@
 // What the screens need from the back end. Two implementations:
 //   MemoryDataApi   (memory.ts)   in-browser, for development and demos, same rules as the database
 //   SupabaseDataApi (supabase.ts) the real thing, a thin layer over the functions in supabase/migrations
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockTestResult, PhoneLockRow, HotelTtlock, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
 import type { ServiceState } from "../domain/service.ts";
 import type { ReportData } from "../domain/report.ts";
@@ -281,6 +281,11 @@ export interface DataApi {
   setPhoneLock(roomId: string, lockId: number | null): Promise<void>;
   /** Owner or manager: the locks the platform owner gave to this hotel (names and battery from TTLock). */
   phoneAccountLocks(): Promise<TtlockTestResult>;
+  /** Whether the hotel has connected its own TTLock account (owner or manager). */
+  ttlockAccountStatus(): Promise<TtlockAccountStatus>;
+  /** Owner only. Tests the login with TTLock, then saves it encrypted. The password is never sent back. */
+  ttlockAccountConnect(username: string, password: string): Promise<PhoneKeyResult>;
+  ttlockAccountDisconnect(): Promise<PhoneKeyResult>;
   /** Phone keys for a stay (needs the feature and a lock on the room). The server piece sends and removes the keys through TTLock. */
   listPhoneKeys(stayId: string): Promise<PhoneKeyRow[]>;
   issuePhoneKey(stayId: string, receiver: string): Promise<PhoneKeyResult>;

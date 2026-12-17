@@ -49,7 +49,7 @@ export function buildKeyMessage(k: KeyMessageInput): { subject: string; text: st
     k.kind === "guest" ? `Welcome to ${k.hotel}. ${what[0].toUpperCase() + what.slice(1)} is ready.` : `${k.hotel} has sent you ${what}.`,
     "",
     "To use it:",
-    "1. Install the free TTLock app (App Store or Google Play).",
+    "1. Install the free TTLock app. Android: https://play.google.com/store/apps/details?id=com.tongtongsuo.app  iPhone: https://apps.apple.com/app/id1033046018",
     `2. Sign up or log in with ${k.receiver.trim()}. Use exactly this email or phone number.`,
     "3. Your key appears in the app under eKeys.",
     "4. At the door, switch on Bluetooth, touch the lock to wake it, hold your phone close and tap the key.",

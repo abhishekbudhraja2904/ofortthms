@@ -4,6 +4,7 @@
 
 import { changes, chunk, desired, type JobHotel } from "./ari.ts";
 import { slimRevision } from "./bookings.ts";
+import { seal, unseal } from "./secretbox.ts";
 import { STAFF_CHUNK, STAFF_CHUNK_ADMIN, ttDeleteChunk, ttDeleteEkey, ttLockList, ttSendEkey, ttSendKey, ttSendStaffChunk, type TtEnv } from "./ttlock.ts";
 
 export interface Env extends TtEnv {
@@ -49,6 +50,17 @@ export async function callerTtlockIds(request: Request, env: Env): Promise<numbe
     const j = await r.json();
     return Array.isArray(j) ? j.map(Number) : null;
   } catch { return null; }
+}
+
+/** The TTLock sign-in to use for this caller's hotel: the hotel's own account when it has connected one, otherwise our shared account. */
+export async function hotelTtEnv(request: Request, env: Env): Promise<{ ok: true; env: Env; own: boolean } | { ok: false; message: string }> {
+  const got = await callerRpc(request, env, "ttlock_account_get", {});
+  if (!got.ok) return { ok: false, message: got.message };
+  if (!got.data) return { ok: true, env, own: false };
+  if (!env.TTLOCK_CRYPT_KEY) return { ok: false, message: "Not set up yet. Add the secret TTLOCK_CRYPT_KEY in Cloudflare, then deploy." };
+  const pass = await unseal(env.TTLOCK_CRYPT_KEY, String(got.data.secret_enc ?? ""));
+  if (pass === null) return { ok: false, message: "The saved TTLock login could not be read. Connect the TTLock account again." };
+  return { ok: true, env: { ...env, TTLOCK_USERNAME: String(got.data.username), TTLOCK_PASSWORD: pass }, own: true };
 }
 
 export async function callerIsPlatformAdmin(request: Request, env: Env): Promise<boolean> {
@@ -309,35 +321,71 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     if (!(await callerIsPlatformAdmin(request, env))) return json(403, { ok: false, message: "Only the platform owner can do this." });
     return json(200, await ttLockList(env));
   }
+  if (path === "/api/ttlock/account-connect") {
+    if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });
+    let b: any = {}; try { b = await request.json(); } catch { /* checked below */ }
+    const username = String(b?.username ?? "").trim(), password = String(b?.password ?? "");
+    if (username.length < 3 || username.length > 100) return json(200, { ok: false, message: "Type the email or phone number you use to log in to the TTLock app." });
+    if (password.length < 1 || password.length > 100) return json(200, { ok: false, message: "Type the password of that TTLock account." });
+    if (!env.TTLOCK_CRYPT_KEY) return json(200, { ok: false, message: "Not set up yet. OFORT needs to add the secret TTLOCK_CRYPT_KEY in Cloudflare, then deploy." });
+    const who = await callerRpc(request, env, "ttlock_account_status", {});
+    if (!who.ok) return json(200, { ok: false, message: who.message });
+    const probe = await ttLockList({ ...env, TTLOCK_USERNAME: username, TTLOCK_PASSWORD: password });
+    if (!probe.ok) return json(200, { ok: false, message: probe.message });
+    const saved = await callerRpc(request, env, "ttlock_account_save", { p_username: username, p_secret_enc: await seal(env.TTLOCK_CRYPT_KEY, password) });
+    if (!saved.ok) return json(200, { ok: false, message: saved.message });
+    const sync = await callerRpc(request, env, "ttlock_account_sync_locks", { p_locks: (probe.locks ?? []).map((l) => ({ id: l.id, name: l.name })) });
+    if (!sync.ok) return json(200, { ok: false, message: "Connected, but the lock list could not be saved. " + sync.message });
+    const n = (probe.locks ?? []).length;
+    return json(200, { ok: true, message: n === 0 ? "Connected. This account has no locks yet. Add your locks in the TTLock app, then press Refresh locks." : `Connected. ${n} ${n === 1 ? "lock" : "locks"} found in this account.` });
+  }
+  if (path === "/api/ttlock/account-remove") {
+    if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });
+    const r = await callerRpc(request, env, "ttlock_account_remove", {});
+    return json(200, r.ok ? { ok: true, message: "Disconnected. The saved TTLock login was deleted." } : { ok: false, message: r.message });
+  }
   if (path === "/api/ttlock/locks") {
     if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });
     const mine = await callerTtlockIds(request, env);
     if (mine === null) return json(403, { ok: false, message: "Phone keys are not switched on for your hotel, or you are not an owner or manager." });
-    if (mine.length === 0) return json(200, { ok: true, message: "No locks have been given to your hotel yet. Ask OFORT to add them.", locks: [] });
-    const all = await ttLockList(env);
+    const te = await hotelTtEnv(request, env);
+    if (!te.ok) return json(200, { ok: false, message: te.message });
+    if (!te.own && mine.length === 0) return json(200, { ok: true, message: "No locks have been given to your hotel yet. Ask OFORT to add them, or connect your own TTLock account.", locks: [] });
+    const all = await ttLockList(te.env);
     if (!all.ok) return json(200, { ok: false, message: all.message });
+    if (te.own) {
+      // The hotel's own account: every lock in it is the hotel's. Keep our list of them the same.
+      const sync = await callerRpc(request, env, "ttlock_account_sync_locks", { p_locks: (all.locks ?? []).map((l) => ({ id: l.id, name: l.name })) });
+      if (!sync.ok) return json(200, { ok: false, message: sync.message });
+      const own = all.locks ?? [];
+      return json(200, { ok: true, message: `${own.length} ${own.length === 1 ? "lock" : "locks"} in your TTLock account.`, locks: own });
+    }
     const own = (all.locks ?? []).filter((l) => mine.includes(l.id));
     return json(200, { ok: true, message: `${own.length} ${own.length === 1 ? "lock" : "locks"} for your hotel.`, locks: own });
   }
   if (path === "/api/ttlock/issue") {
     if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });
+    const te = await hotelTtEnv(request, env);
+    if (!te.ok) return json(200, { ok: false, message: te.message });
     let b: any = {}; try { b = await request.json(); } catch { /* checked below */ }
     const stay = String(b?.stay_id ?? ""), receiver = String(b?.receiver ?? "").trim();
     if (!stay || receiver.length < 3 || receiver.length > 100) return json(200, { ok: false, message: "Type the email or phone number the guest used for their TTLock account." });
     const prep = await callerRpc(request, env, "phone_key_prepare", { p_stay: stay });
     if (!prep.ok) return json(200, { ok: false, message: prep.message });
     const { lock_id, room, start_ms, end_ms } = prep.data;
-    const sent = await ttSendEkey(env, { lockId: Number(lock_id), receiver, startMs: Number(start_ms), endMs: Number(end_ms), keyName: "Room " + room });
+    const sent = await ttSendEkey(te.env, { lockId: Number(lock_id), receiver, startMs: Number(start_ms), endMs: Number(end_ms), keyName: "Room " + room });
     if (!sent.ok) return json(200, { ok: false, message: sent.message });
     const rec = await callerRpc(request, env, "phone_key_record", { p_stay: stay, p_lock: Number(lock_id), p_key: sent.keyId, p_receiver: receiver, p_end_ms: Number(end_ms) });
     if (!rec.ok) {
-      await ttDeleteEkey(env, sent.keyId);       // never leave a key out there that we have no record of
+      await ttDeleteEkey(te.env, sent.keyId);       // never leave a key out there that we have no record of
       return json(200, { ok: false, message: "The key could not be recorded, so it was taken back. " + rec.message });
     }
     return json(200, { ok: true, message: `Phone key sent to ${receiver} for room ${room}. It works until check-out.` });
   }
   if (path === "/api/ttlock/remove") {
     if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });
+    const te = await hotelTtEnv(request, env);
+    if (!te.ok) return json(200, { ok: false, message: te.message });
     let b: any = {}; try { b = await request.json(); } catch { /* checked below */ }
     const stay = String(b?.stay_id ?? "");
     if (!stay) return json(200, { ok: false, message: "No stay given." });
@@ -347,7 +395,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     if (keys.length === 0) return json(200, { ok: true, message: "No phone keys to remove.", removed: 0, failed: 0 });
     let removed = 0, failed = 0, why = "";
     for (const k of keys) {
-      const d = await ttDeleteEkey(env, Number(k.key_id));
+      const d = await ttDeleteEkey(te.env, Number(k.key_id));
       if (d.ok) { const m = await callerRpc(request, env, "phone_key_mark_removed", { p_id: k.id }); if (m.ok) removed++; else { failed++; why = m.message; } }
       else { failed++; why = d.message; }
     }
@@ -355,6 +403,8 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
   }
   if (path === "/api/ttlock/staff-issue") {
     if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });
+    const te = await hotelTtEnv(request, env);
+    if (!te.ok) return json(200, { ok: false, message: te.message });
     let b: any = {}; try { b = await request.json(); } catch { /* checked below */ }
     const batch = String(b?.batch ?? ""), kind = String(b?.kind ?? ""), holder = String(b?.holder ?? "").trim(), receiver = String(b?.receiver ?? "").trim();
     const deadbolt = kind === "master" && b?.deadbolt === true;
@@ -370,11 +420,11 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     const all: number[] = (prep.data.locks as unknown[]).map(Number);
     const slice = all.slice(offset, offset + chunk);
     if (slice.length === 0) return json(200, { ok: true, message: "Done.", sent: 0, total: all.length, next_offset: null });
-    const r = await ttSendStaffChunk(env, slice, { receiver, keyName: kind === "master" ? "Master" : "Housekeeping", startMs: Number(prep.data.start_ms), endMs: Number(prep.data.end_ms), deadbolt });
+    const r = await ttSendStaffChunk(te.env, slice, { receiver, keyName: kind === "master" ? "Master" : "Housekeeping", startMs: Number(prep.data.start_ms), endMs: Number(prep.data.end_ms), deadbolt });
     if (r.sent.length > 0) {
       const rec = await callerRpc(request, env, "staff_key_record_many", { p_batch: batch, p_kind: kind, p_holder: holder, p_receiver: receiver, p_floors: kind === "housekeeping" ? floors : null, p_end_ms: Number(prep.data.end_ms), p_items: r.sent, p_deadbolt: deadbolt });
       if (!rec.ok) {
-        for (const s of r.sent) await ttDeleteEkey(env, s.key);   // never leave keys out there that we have no record of
+        for (const s of r.sent) await ttDeleteEkey(te.env, s.key);   // never leave keys out there that we have no record of
         return json(200, { ok: false, message: "The keys could not be recorded, so they were taken back. " + rec.message });
       }
     }
@@ -384,6 +434,8 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
   }
   if (path === "/api/ttlock/staff-remove") {
     if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });
+    const te = await hotelTtEnv(request, env);
+    if (!te.ok) return json(200, { ok: false, message: te.message });
     let b: any = {}; try { b = await request.json(); } catch { /* checked below */ }
     const batch = String(b?.batch ?? "");
     if (!/^[0-9a-f-]{36}$/i.test(batch)) return json(200, { ok: false, message: "Something went wrong with the request. Reload and try again." });
@@ -392,7 +444,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     const items: { id: string; key_id: number }[] = Array.isArray(list.data?.items) ? list.data.items : [];
     const before = Number(list.data?.remaining ?? 0);
     if (items.length === 0) return json(200, { ok: true, message: "Nothing left to remove.", removed: 0, remaining: 0 });
-    const r = await ttDeleteChunk(env, items);
+    const r = await ttDeleteChunk(te.env, items);
     if (r.doneIds.length > 0) { const m = await callerRpc(request, env, "staff_key_mark_removed_many", { p_ids: r.doneIds }); if (!m.ok) return json(200, { ok: false, message: m.message, removed: 0, remaining: before }); }
     const remaining = before - r.doneIds.length;
     if (r.failed > 0) return json(200, { ok: false, message: `${r.failed} ${r.failed === 1 ? "key" : "keys"} could not be removed. ${r.message}`, removed: r.doneIds.length, remaining });

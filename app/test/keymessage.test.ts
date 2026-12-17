@@ -17,6 +17,7 @@ assert.match(g.text, /^Hello Abhishek,/);
 assert.match(g.text, /Welcome to Hotel Sunrise\. Your phone key for room 101 is ready\./);
 assert.match(g.text, /Sign up or log in with guest@example\.com\./);
 assert.match(g.text, /works until 18 Dec, 12:00 pm/i);
+assert.ok(g.text.includes("https://play.google.com/store/apps/details?id=com.tongtongsuo.app") && g.text.includes("https://apps.apple.com/app/id1033046018"), "both app links are in the message");
 assert.equal(g.subject, "Your phone key for Hotel Sunrise");
 assert.ok(!g.text.includes("  ,") && !g.text.includes("\n\n\n"));
 

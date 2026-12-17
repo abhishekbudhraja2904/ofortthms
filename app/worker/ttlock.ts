@@ -11,6 +11,8 @@ export interface TtEnv {
   /** Secret. The password of that same phone-app account. */
   TTLOCK_PASSWORD?: string;
   TTLOCK_BASE_URL?: string;
+  /** Secret. A long random text you make yourself. It locks the TTLock passwords hotels save in the HMS. Never paste it anywhere. */
+  TTLOCK_CRYPT_KEY?: string;
 }
 
 export interface TtDeps { fetch: typeof fetch; md5: (text: string) => Promise<string> }

@@ -1,7 +1,7 @@
 // Phone keys (Bluetooth locks via TTLock). A separate module from the RFID card system; a hotel sees it only when the platform owner switches it on.
-import { useCallback, useContext, useEffect, useState } from "react";
+import React, { useCallback, useContext, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
-import type { BoardRoom, HotelTtlock, PhoneKeyRow, PhoneLockRow, PlatformHotel, StaffKeyBatch, StaffKeyKind, StaffKeyStep, TtlockTestResult } from "../domain/types.ts";
+import type { BoardRoom, HotelTtlock, PhoneKeyRow, PhoneLockRow, PlatformHotel, StaffKeyBatch, StaffKeyKind, StaffKeyStep, TtlockAccountStatus, TtlockTestResult } from "../domain/types.ts";
 import { floorLabel } from "../domain/setup.ts";
 import { buildKeyMessage, mailtoLink, whatsappLink, type KeyMessageInput } from "../domain/keymessage.ts";
 import { HotelCtx, useAction, useToast } from "./kit.tsx";
@@ -253,8 +253,76 @@ export function StaffPhoneKeys({ api, rooms }: { api: DataApi; rooms: BoardRoom[
   );
 }
 
+export const TTLOCK_ANDROID = "https://play.google.com/store/apps/details?id=com.tongtongsuo.app";
+export const TTLOCK_IOS = "https://apps.apple.com/app/id1033046018";
+
+/** Owner: connect the hotel's own TTLock account, so the hotel's locks belong to the hotel. Manager: sees whether it is connected. */
+export function ConnectTtlockCard({ api, isOwner, onChanged }: { api: DataApi; isOwner: boolean; onChanged: () => void }) {
+  const toast = useToast();
+  const { busy, error, setError, run } = useAction();
+  const [st, setSt] = useState<TtlockAccountStatus | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [user, setUser] = useState("");
+  const [pass, setPass] = useState("");
+  const [sure, setSure] = useState(false);
+  const load = useCallback(async () => { try { setSt(await api.ttlockAccountStatus()); setLoadError(""); } catch (e) { setLoadError((e as Error).message); } }, [api]);
+  useEffect(() => { load(); }, [load]);
+
+  const connect = () => run(async () => {
+    const r = await api.ttlockAccountConnect(user.trim(), pass);
+    if (!r.ok) { setError(r.message); return; }
+    setPass(""); setUser(""); toast(r.message); await load(); onChanged();
+  });
+  const refresh = () => run(async () => { const r = await api.phoneAccountLocks(); if (!r.ok) { setError(r.message); return; } toast(r.message); onChanged(); });
+  const disconnect = () => run(async () => {
+    const r = await api.ttlockAccountDisconnect();
+    if (!r.ok) { setError(r.message); return; }
+    setSure(false); toast(r.message); await load(); onChanged();
+  });
+
+  return (
+    <div className="card" style={{ marginBottom: 18 }}>
+      <h3 style={{ marginTop: 0 }}>Your TTLock account</h3>
+      {loadError && <div className="banner bad" role="alert">{loadError}</div>}
+      {st?.connected ? (
+        <>
+          <p style={{ marginTop: 0 }}>Connected as <b>{st.username}</b>. The locks in that TTLock account are your hotel's locks.</p>
+          <p className="sm mute">Added a new lock in the TTLock app? Press <b>Refresh locks</b> so it shows up below.</p>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button className="btn sm" disabled={busy} onClick={refresh}>Refresh locks</button>
+            {isOwner && !sure && <button className="btn sm sec" disabled={busy} onClick={() => setSure(true)}>Disconnect</button>}
+          </div>
+          {isOwner && sure && (
+            <div style={{ marginTop: 10 }}>
+              <p className="sm" style={{ marginTop: 0 }}>This deletes the saved login and clears which lock is on which room. Phone keys already sent keep working until they end. Disconnect?</p>
+              <button className="btn sm" disabled={busy} onClick={disconnect}>Yes, disconnect</button>{" "}
+              <button className="btn sm sec" disabled={busy} onClick={() => setSure(false)}>Keep it</button>
+            </div>
+          )}
+        </>
+      ) : st && isOwner ? (
+        <>
+          <p className="sm mute" style={{ marginTop: 0 }}>
+            Connect the TTLock account that your hotel's locks are added to, so the locks belong to your hotel. Use the same email or phone number and password you log in with in the free <b>TTLock</b> app
+            ({" "}<a href={TTLOCK_ANDROID} target="_blank" rel="noopener noreferrer">Android</a>{" · "}<a href={TTLOCK_IOS} target="_blank" rel="noopener noreferrer">iPhone</a>). The password is stored encrypted and is never shown again.
+          </p>
+          <div className="row">
+            <div className="field"><label htmlFor="tt-user">TTLock email or phone number</label><input id="tt-user" autoComplete="off" value={user} onChange={(e) => setUser(e.target.value)} /></div>
+            <div className="field"><label htmlFor="tt-pass">TTLock password</label><input id="tt-pass" type="password" autoComplete="new-password" value={pass} onChange={(e) => setPass(e.target.value)} /></div>
+          </div>
+          <button className="btn" disabled={busy || user.trim().length < 3 || !pass} onClick={connect}>{busy ? "Checking with TTLock…" : "Connect"}</button>
+        </>
+      ) : st ? (
+        <p className="sm mute" style={{ margin: 0 }}>No TTLock account of your own is connected. The hotel's owner can connect one here. Until then, OFORT gives you locks from its shared account.</p>
+      ) : !loadError ? <p className="mute" style={{ margin: 0 }}>Loading…</p> : null}
+      {error && <div className="banner bad" role="alert" style={bad}>{error}</div>}
+    </div>
+  );
+}
+
 /** The Phone keys page: which lock is on which room, and master and housekeeping keys. Guest keys are sent from the stay's Keys sheet. */
-export function PhoneKeysPage({ api }: { api: DataApi }) {
+export function PhoneKeysPage({ api, isOwner }: { api: DataApi; isOwner: boolean }) {
+  const [v, setV] = useState(0);
   const [rooms, setRooms] = useState<BoardRoom[] | null>(null);
   const [err, setErr] = useState("");
   useEffect(() => { api.listRoomBoard().then(setRooms).catch((e) => setErr((e as Error).message)); }, [api]);
@@ -264,7 +332,8 @@ export function PhoneKeysPage({ api }: { api: DataApi }) {
       <p className="sm mute">Guests get their key from the stay's <b>Keys</b> sheet, under <b>Phone key</b>. Set up the locks and staff keys here.</p>
       {err && <div className="banner bad" role="alert">{err}</div>}
       {!rooms && !err && <p className="mute">Loading…</p>}
-      {rooms && <><StaffPhoneKeys api={api} rooms={rooms} /><PhoneLocksCard api={api} rooms={rooms} /></>}
+      <ConnectTtlockCard api={api} isOwner={isOwner} onChanged={() => setV((n) => n + 1)} />
+      {rooms && <React.Fragment key={v}><StaffPhoneKeys api={api} rooms={rooms} /><PhoneLocksCard api={api} rooms={rooms} /></React.Fragment>}
     </div>
   );
 }

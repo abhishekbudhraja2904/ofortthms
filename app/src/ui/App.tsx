@@ -281,7 +281,7 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
           {page === "housekeeping" && <HousekeepingPage api={api} role={role} />}
           {page === "restaurant" && <RestaurantPage api={api} role={role} />}
           {page === "banquet" && <BanquetPage api={api} role={role} />}
-          {page === "phonekeys" && <PhoneKeysPage api={api} />}
+          {page === "phonekeys" && <PhoneKeysPage api={api} isOwner={role === null || role === "owner"} />}
           {page === "rooms" && <RoomsPage api={api} canSetLocks={canSetLocks} />}
           {page === "reports" && <ReportsPage api={api} />}
           {page === "dayclose" && <DayClosePage api={api} />}
