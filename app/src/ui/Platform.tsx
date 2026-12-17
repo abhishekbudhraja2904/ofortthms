@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import { PhoneLocksAdmin } from "./PhoneKeys.tsx";
 import { FEATURES, type ChannexBookingsStatus, type ChannexRunResult, type ChannexSyncRow, type ChannexTestResult, type TtlockTestResult, type ServiceTeamForm, type TtlockSendResult, type Feature, type PlatformHotel, type SubPaymentSummary, type SubscriptionState } from "../domain/types.ts";
-import { todayIn } from "../domain/availability.ts";
+import { addDays, nightsBetween, todayIn } from "../domain/availability.ts";
 import { PasswordInput, useAction, useToast, fmtDay } from "./kit.tsx";
 import { money } from "./Billing.tsx";
 
@@ -46,6 +46,7 @@ export function PlatformPage({ api }: { api: DataApi }) {
   const [loadError, setLoadError] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [d, setD] = useState<Draft | null>(null);
+  const [daysTxt, setDaysTxt] = useState<string | null>(null);
   const [plan, setPlan] = useState("");
   const [feats, setFeats] = useState<Feature[]>([]);
   const [pw, setPw] = useState("");
@@ -100,7 +101,7 @@ export function PlatformPage({ api }: { api: DataApi }) {
   }, [api]);
   useEffect(() => { load(); }, [load]);
 
-  const edit = (h: PlatformHotel) => { if (open === h.hotel_id) { setOpen(null); return; } setPayFor(null); setOpen(h.hotel_id); loadAmc(h.hotel_id); setD(toDraft(h)); setPlan(h.plan_code ?? ""); setFeats(h.features ?? []); setPw(""); act.setError(""); };
+  const edit = (h: PlatformHotel) => { if (open === h.hotel_id) { setOpen(null); return; } setPayFor(null); setOpen(h.hotel_id); loadAmc(h.hotel_id); setDaysTxt(null); setD(toDraft(h)); setPlan(h.plan_code ?? ""); setFeats(h.features ?? []); setPw(""); act.setError(""); };
   const resetOwner = (h: PlatformHotel) => act.run(async () => {
     await api.resetPassword(h.owner_user_id!, pw); toast(`${h.owner_name ?? "The owner"}'s password is changed`); setPw("");
   });
@@ -343,7 +344,8 @@ export function PlatformPage({ api }: { api: DataApi }) {
               {open === h.hotel_id && d && (
                 <div style={{ maxWidth: 640, marginTop: 12 }}>
                   <div className="row">
-                    <div className="field"><label className="f" htmlFor={"pl-until-" + h.hotel_id}>Paid until (last covered day)</label><input id={"pl-until-" + h.hotel_id} type="date" value={d.valid_until} onChange={(e) => setD({ ...d, valid_until: e.target.value })} /></div>
+                    <div className="field"><label className="f" htmlFor={"pl-until-" + h.hotel_id}>Paid until (last covered day)</label><input id={"pl-until-" + h.hotel_id} type="date" value={d.valid_until} onChange={(e) => { setDaysTxt(null); setD({ ...d, valid_until: e.target.value }); }} /></div>
+                    <div className="field"><label className="f" htmlFor={"pl-days-" + h.hotel_id}>Or days from today</label><input id={"pl-days-" + h.hotel_id} inputMode="numeric" value={daysTxt ?? (d.valid_until ? String(Math.max(0, nightsBetween(todayIn(), d.valid_until))) : "")} onChange={(e) => { const t = e.target.value.replace(/\D/g, "").slice(0, 4); setDaysTxt(t); if (t) setD({ ...d, valid_until: addDays(todayIn(), Number(t)) }); }} /></div>
                     <div className="field"><label className="f" htmlFor={"pl-grace-" + h.hotel_id}>Extra days before it stops</label><input id={"pl-grace-" + h.hotel_id} inputMode="numeric" value={d.grace_days} onChange={(e) => setD({ ...d, grace_days: e.target.value })} /></div>
                   </div>
                   <div className="field"><label className="f" htmlFor={"pl-msg-" + h.hotel_id}>Message on their screen (optional)</label><input id={"pl-msg-" + h.hotel_id} value={d.message} onChange={(e) => setD({ ...d, message: e.target.value })} placeholder="For example: Your account is on hold. Please call ..." /></div>
