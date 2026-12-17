@@ -74,11 +74,11 @@ const NAV: { group: string; items: { page: Page; label: string; icon: string }[]
     { page: "reports", label: "Reports", icon: "M4 20V10 M10 20V4 M16 20v-8 M22 20H2" },
   ] },
   { group: "Setup", items: [
-    { page: "guide", label: "Setup guide", icon: "M9 11l3 3L22 4 M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" },
     { page: "rooms", label: "Hotel setup", icon: "M3 21h18 M5 21V7l7-4 7 4v14 M9 21v-6h6v6" },
     { page: "phonekeys", label: "Phone keys", icon: "M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z M11 18h2" },
     { page: "service", label: "Service", icon: "M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.2-.6-.6-2.2z" },
     { page: "help", label: "Help and support", icon: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3 M12 17h.01" },
+    { page: "guide", label: "Setup guide", icon: "M9 11l3 3L22 4 M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" },
   ] },
 ];
 const PLATFORM_NAV = { group: "Platform", items: [{ page: "platform" as Page, label: "All hotels", icon: "M3 21h18 M5 21V7l7-4 7 4v14 M9 9h2 M13 9h2 M9 13h2 M13 13h2" }] };
