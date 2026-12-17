@@ -86,8 +86,8 @@ export async function ttSendKey(env: TtEnv, input: TtSendInput, deps: TtDeps = r
 export interface TtEkey { lockId: number; receiver: string; startMs: number; endMs: number; keyName: string }
 
 /** Sends one time-limited phone key. Returns TTLock's key id so it can be removed later. */
-export async function ttSendEkey(env: TtEnv, k: TtEkey, deps: TtDeps = real, now: number = Date.now()): Promise<{ ok: true; keyId: number } | { ok: false; message: string }> {
-  const t = await ttToken(env, deps);
+export async function ttSendEkey(env: TtEnv, k: TtEkey, deps: TtDeps = real, now: number = Date.now(), token?: string): Promise<{ ok: true; keyId: number } | { ok: false; message: string }> {
+  const t = token ? { ok: true as const, token } : await ttToken(env, deps);
   if (!t.ok) return { ok: false, message: t.message };
   const j = await post(deps, base(env) + "/v3/key/send", {
     clientId: env.TTLOCK_CLIENT_ID!, accessToken: t.token, lockId: k.lockId, receiverUsername: k.receiver,
@@ -101,13 +101,40 @@ export async function ttSendEkey(env: TtEnv, k: TtEkey, deps: TtDeps = real, now
 }
 
 /** Takes a phone key back. */
-export async function ttDeleteEkey(env: TtEnv, keyId: number, deps: TtDeps = real, now: number = Date.now()): Promise<{ ok: boolean; message: string }> {
-  const t = await ttToken(env, deps);
+export async function ttDeleteEkey(env: TtEnv, keyId: number, deps: TtDeps = real, now: number = Date.now(), token?: string): Promise<{ ok: boolean; message: string }> {
+  const t = token ? { ok: true as const, token } : await ttToken(env, deps);
   if (!t.ok) return { ok: false, message: t.message };
   const j = await post(deps, base(env) + "/v3/key/delete", { clientId: env.TTLOCK_CLIENT_ID!, accessToken: t.token, keyId, date: now });
   if (!j) return { ok: false, message: "Could not reach TTLock." };
   if (j.errcode) return { ok: false, message: `TTLock did not remove the key (code ${Number(j.errcode)})${j.errmsg ? `: ${String(j.errmsg).slice(0, 120)}` : ""}.` };
   return { ok: true, message: "Removed." };
+}
+
+/** One chunk of a staff key: sends a key for each lock in the slice, signing in to TTLock once. Stops at the first failure so nothing is half-hidden. */
+export const STAFF_CHUNK = 25;
+export interface StaffChunk { sent: { lock: number; key: number }[]; failed: number; message: string }
+export async function ttSendStaffChunk(env: TtEnv, locks: number[], who: { receiver: string; keyName: string; startMs: number; endMs: number }, deps: TtDeps = real, now: number = Date.now()): Promise<StaffChunk> {
+  const t = await ttToken(env, deps);
+  if (!t.ok) return { sent: [], failed: locks.length, message: t.message };
+  const sent: { lock: number; key: number }[] = [];
+  for (const lock of locks) {
+    const r = await ttSendEkey(env, { lockId: lock, receiver: who.receiver, startMs: who.startMs, endMs: who.endMs, keyName: who.keyName }, deps, now, t.token);
+    if (!r.ok) return { sent, failed: locks.length - sent.length, message: r.message };
+    sent.push({ lock, key: r.keyId });
+  }
+  return { sent, failed: 0, message: "ok" };
+}
+
+/** One chunk of removals. Returns which database rows were taken back and the first problem, if any. */
+export async function ttDeleteChunk(env: TtEnv, items: { id: string; key_id: number }[], deps: TtDeps = real, now: number = Date.now()): Promise<{ doneIds: string[]; failed: number; message: string }> {
+  const t = await ttToken(env, deps);
+  if (!t.ok) return { doneIds: [], failed: items.length, message: t.message };
+  const doneIds: string[] = []; let failed = 0; let message = "";
+  for (const it of items) {
+    const r = await ttDeleteEkey(env, Number(it.key_id), deps, now, t.token);
+    if (r.ok) doneIds.push(it.id); else { failed++; message = message || r.message; }
+  }
+  return { doneIds, failed, message };
 }
 
 /** Lists the locks in the account. Read only. */

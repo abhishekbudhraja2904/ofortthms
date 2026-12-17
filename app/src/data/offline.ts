@@ -10,7 +10,7 @@
 //    example, another PC booked the same room) is put on a "needs attention" list and is never lost.
 //  * A bill printed offline is a PROVISIONAL bill. The real GST invoice is numbered by the server when
 //    the PC reconnects, so invoice numbers stay in sequence. The list of provisional-to-real numbers is kept.
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockTestResult, PhoneLockRow, HotelTtlock, PhoneKeyRow, PhoneKeyResult, TtlockSendResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockTestResult, PhoneLockRow, HotelTtlock, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
 import type { ServiceState } from "../domain/service.ts";
 import type { ReportData } from "../domain/report.ts";
@@ -668,6 +668,9 @@ export class OfflineApi implements DataApi, OfflineControl {
   listPhoneKeys(stayId: string): Promise<PhoneKeyRow[]> { return this.needsInternet("listPhoneKeys", "Phone keys", [stayId]); }
   issuePhoneKey(stayId: string, receiver: string): Promise<PhoneKeyResult> { return this.needsInternet("issuePhoneKey", "Sending a phone key", [stayId, receiver]); }
   removePhoneKeys(stayId: string): Promise<PhoneKeyResult> { return this.needsInternet("removePhoneKeys", "Removing phone keys", [stayId]); }
+  listStaffPhoneKeys(): Promise<StaffKeyBatch[]> { return this.needsInternet("listStaffPhoneKeys", "Phone keys", []); }
+  issueStaffPhoneKeys(input: StaffKeyInput): Promise<StaffKeyStep> { return this.needsInternet("issueStaffPhoneKeys", "Sending staff keys", [input]); }
+  removeStaffPhoneKeys(batch: string): Promise<StaffKeyStep> { return this.needsInternet("removeStaffPhoneKeys", "Removing staff keys", [batch]); }
   adminListTtlocks(): Promise<HotelTtlock[]> { return this.needsInternet("adminListTtlocks", "Phone keys", []); }
   adminAssignTtlock(hotelId: string, lockId: number, label: string | null): Promise<void> { return this.needsInternet("adminAssignTtlock", "Phone keys", [hotelId, lockId, label]); }
   adminUnassignTtlock(lockId: number): Promise<void> { return this.needsInternet("adminUnassignTtlock", "Phone keys", [lockId]); }

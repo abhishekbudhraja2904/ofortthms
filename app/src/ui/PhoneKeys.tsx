@@ -1,7 +1,8 @@
 // Phone keys (Bluetooth locks via TTLock). A separate module from the RFID card system; a hotel sees it only when the platform owner switches it on.
 import { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
-import type { BoardRoom, HotelTtlock, PhoneKeyRow, PhoneLockRow, PlatformHotel, TtlockTestResult } from "../domain/types.ts";
+import type { BoardRoom, HotelTtlock, PhoneKeyRow, PhoneLockRow, PlatformHotel, StaffKeyBatch, StaffKeyKind, StaffKeyStep, TtlockTestResult } from "../domain/types.ts";
+import { floorLabel } from "../domain/setup.ts";
 import { useAction, useToast } from "./kit.tsx";
 
 const bad = { marginTop: 8, color: "var(--bad, #b3261e)" } as const;
@@ -136,4 +137,88 @@ export async function removeKeysAtCheckout(api: DataApi, enabled: boolean, stayI
     if (r.ok) return r.removed ? " Phone keys were removed." : "";
     return " Phone keys could not be removed automatically (" + r.message + ") They still end at the planned check-out time. You can retry from the room's Keys.";
   } catch { return " Phone keys could not be removed because TTLock could not be reached. They still end at the planned check-out time."; }
+}
+
+/** Rooms page, owner and manager: master and housekeeping phone keys for staff. */
+export function StaffPhoneKeys({ api, rooms }: { api: DataApi; rooms: BoardRoom[] }) {
+  const toast = useToast();
+  const { busy, error, run } = useAction();
+  const [list, setList] = useState<StaffKeyBatch[]>([]);
+  const [kind, setKind] = useState<StaffKeyKind>("housekeeping");
+  const [holder, setHolder] = useState("");
+  const [to, setTo] = useState("");
+  const [days, setDays] = useState("30");
+  const [floors, setFloors] = useState<number[]>([]);
+  const [progress, setProgress] = useState("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const allFloors = [...new Set(rooms.map((r) => r.floor))].sort((a, b) => a - b);
+  const load = useCallback(async () => { try { setList(await api.listStaffPhoneKeys()); } catch { /* shown when an action is used */ } }, [api]);
+  useEffect(() => { load(); }, [load]);
+
+  const ready = holder.trim().length > 0 && to.trim().length >= 3 && (kind === "master" || floors.length > 0);
+  const send = () => run(async () => {
+    setMsg(null);
+    const batch = crypto.randomUUID();
+    let offset: number | null = 0, last: StaffKeyStep | null = null;
+    while (offset !== null) {
+      last = await api.issueStaffPhoneKeys({ batch, kind, holder: holder.trim(), receiver: to.trim(), floors, days: Number(days), offset });
+      if (!last.ok) break;
+      if (last.total) setProgress(`Sending keys… ${Math.min((offset ?? 0) + (last.sent ?? 0), last.total)} of ${last.total}`);
+      offset = last.next_offset ?? null;
+    }
+    setProgress("");
+    setMsg({ ok: !!last?.ok, text: last?.message ?? "" });
+    if (last?.ok) { toast("Staff key sent"); setHolder(""); setTo(""); }
+    await load();
+  });
+  const remove = (b: StaffKeyBatch) => run(async () => {
+    setMsg(null);
+    let last: StaffKeyStep | null = null;
+    do {
+      last = await api.removeStaffPhoneKeys(b.batch_id);
+      if (!last.ok) break;
+      setProgress(last.remaining ? `Removing keys… ${last.remaining} left` : "");
+    } while ((last.remaining ?? 0) > 0);
+    setProgress("");
+    setMsg({ ok: !!last?.ok, text: last?.ok ? `${b.holder}'s keys were removed.` : (last?.message ?? "") });
+    await load();
+  });
+  const toggle = (f: number) => setFloors((cur) => (cur.includes(f) ? cur.filter((x) => x !== f) : [...cur, f].sort((a, b) => a - b)));
+
+  return (
+    <div className="card" style={{ marginBottom: 18 }}>
+      <h3 style={{ marginTop: 0 }}>Staff phone keys</h3>
+      <p className="sm mute" style={{ marginTop: 0 }}>A <b>master key</b> opens every lock the hotel has. A <b>housekeeping key</b> opens only the guest rooms on the floors you choose. Staff need the free TTLock app and an account; type the email or phone they used. Keys end by themselves after the days you choose.</p>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <select aria-label="Kind of key" value={kind} onChange={(e) => setKind(e.target.value as StaffKeyKind)}><option value="housekeeping">Housekeeping key</option><option value="master">Master key</option></select>
+        <input aria-label="Staff member's name" style={{ flex: "1 1 140px" }} placeholder="Staff member's name" value={holder} onChange={(e) => setHolder(e.target.value)} />
+        <input aria-label="Staff member's TTLock email or phone" style={{ flex: "1 1 200px" }} placeholder="Their TTLock email or phone" value={to} onChange={(e) => setTo(e.target.value)} />
+        <select aria-label="Days the key lasts" value={days} onChange={(e) => setDays(e.target.value)}>{[1, 7, 15, 30, 60, 90].map((d) => <option key={d} value={d}>{d} {d === 1 ? "day" : "days"}</option>)}</select>
+      </div>
+      {kind === "housekeeping" && (
+        <div style={{ marginTop: 10 }}>
+          <div className="sm mute">Floors this person can open:</div>
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 4 }}>
+            {allFloors.map((f) => <label key={f} className="sm" style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={floors.includes(f)} onChange={() => toggle(f)} />{floorLabel(f)}</label>)}
+          </div>
+        </div>
+      )}
+      <div style={{ marginTop: 10, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+        <button className="btn" disabled={busy || !ready} onClick={send}>{busy ? "Working…" : "Send staff key"}</button>
+        {progress && <span className="sm mute">{progress}</span>}
+      </div>
+      {error && <div className="sm" style={bad}>{error}</div>}
+      {msg && <div className="sm" style={{ marginTop: 8, fontWeight: 600, color: msg.ok ? "var(--ok, #1b7a3a)" : "var(--bad, #b3261e)" }}>{msg.text}</div>}
+      {list.length > 0 && (
+        <div style={{ marginTop: 12, display: "grid", gap: 6 }}>
+          {list.map((b) => (
+            <div key={b.batch_id} className="arr">
+              <div><b>{b.holder}</b> <span className="sm mute">· {b.kind === "master" ? "Master key" : `Housekeeping, ${(b.floors ?? []).map(floorLabel).join(", ")}`} · {b.locks} {b.locks === 1 ? "lock" : "locks"} · ends {whenIst(b.ends_at)}</span></div>
+              <button className="btn sm sec" disabled={busy} onClick={() => remove(b)}>Remove</button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }

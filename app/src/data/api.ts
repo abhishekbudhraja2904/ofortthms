@@ -1,7 +1,7 @@
 // What the screens need from the back end. Two implementations:
 //   MemoryDataApi   (memory.ts)   in-browser, for development and demos, same rules as the database
 //   SupabaseDataApi (supabase.ts) the real thing, a thin layer over the functions in supabase/migrations
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockTestResult, PhoneLockRow, HotelTtlock, PhoneKeyRow, PhoneKeyResult, TtlockSendResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockTestResult, PhoneLockRow, HotelTtlock, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
 import type { ServiceState } from "../domain/service.ts";
 import type { ReportData } from "../domain/report.ts";
@@ -285,6 +285,11 @@ export interface DataApi {
   listPhoneKeys(stayId: string): Promise<PhoneKeyRow[]>;
   issuePhoneKey(stayId: string, receiver: string): Promise<PhoneKeyResult>;
   removePhoneKeys(stayId: string): Promise<PhoneKeyResult>;
+  /** Staff phone keys (owner and manager). A key is sent in chunks: call again with the returned next_offset until it is null. */
+  listStaffPhoneKeys(): Promise<StaffKeyBatch[]>;
+  issueStaffPhoneKeys(input: StaffKeyInput): Promise<StaffKeyStep>;
+  /** Takes back one chunk of a person's keys: call again while remaining is above 0. */
+  removeStaffPhoneKeys(batch: string): Promise<StaffKeyStep>;
   /** Platform owner only: give locks to hotels, take them back, see who has what. */
   adminListTtlocks(): Promise<HotelTtlock[]>;
   adminAssignTtlock(hotelId: string, lockId: number, label: string | null): Promise<void>;

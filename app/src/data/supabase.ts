@@ -2,7 +2,7 @@ import { emptyServiceState, type ServiceState } from "../domain/service.ts";
 // The real back end: a thin layer over the views and functions in supabase/migrations.
 // Takes a supabase-js client (v2) so this file does not need the package itself.
 // NOT TESTED AGAINST A LIVE SUPABASE PROJECT. The database side (0001 to 0004) is tested; see docs/stage-1-2.md.
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockTestResult, PhoneLockRow, HotelTtlock, PhoneKeyRow, PhoneKeyResult, TtlockSendResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockTestResult, PhoneLockRow, HotelTtlock, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
 import type { AuthApi, DataApi } from "./api.ts";
 import { DataError, isNetworkError, checkHotelPatch } from "./api.ts";
 import { roomNumber } from "../domain/setup.ts";
@@ -82,7 +82,15 @@ const rbill = (r: any) => ({ id: r.id, order_type: r.order_type, label: r.label 
 export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi {
   /** This person's own row at their hotel (never someone else's). */
   /** Asks our server piece to do something at TTLock, as the signed-in person. */
+  async function workerStep(path: string, payload: unknown): Promise<StaffKeyStep> {
+    const b = await workerRaw(path, payload);
+    return { ok: b.ok, message: String(b.message ?? ""), sent: typeof b.sent === "number" ? b.sent : undefined, total: typeof b.total === "number" ? b.total : undefined, next_offset: typeof b.next_offset === "number" ? b.next_offset : null, removed: typeof b.removed === "number" ? b.removed : undefined, remaining: typeof b.remaining === "number" ? b.remaining : undefined };
+  }
   async function workerPost(path: string, payload: unknown): Promise<PhoneKeyResult> {
+    const body = await workerRaw(path, payload);
+    return { ok: body.ok, message: String(body.message ?? ""), removed: typeof body.removed === "number" ? body.removed : undefined, failed: typeof body.failed === "number" ? body.failed : undefined };
+  }
+  async function workerRaw(path: string, payload: unknown): Promise<any> {
     let token = "";
     try { token = (await sb.auth.getSession())?.data?.session?.access_token ?? ""; } catch { /* handled below */ }
     if (!token) throw new DataError("NOT_ALLOWED", "Please sign in again.");
@@ -92,7 +100,7 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     let body: any = null;
     try { body = await r.json(); } catch { /* handled below */ }
     if (!body || typeof body.ok !== "boolean") throw new DataError("UNKNOWN", "The server piece did not answer. It may not be deployed yet.");
-    return { ok: body.ok, message: String(body.message ?? ""), removed: typeof body.removed === "number" ? body.removed : undefined, failed: typeof body.failed === "number" ? body.failed : undefined };
+    return body;
   }
   async function mine(): Promise<{ hotel_id: string; role: StaffRole } | null> {
     let uid: string | undefined;
@@ -267,6 +275,18 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     },
     async issuePhoneKey(stayId, receiver) { return workerPost("/api/ttlock/issue", { stay_id: stayId, receiver }); },
     async removePhoneKeys(stayId) { return workerPost("/api/ttlock/remove", { stay_id: stayId }); },
+    async listStaffPhoneKeys() {
+      const rows = await run<any[]>(sb.from("staff_phone_keys").select("batch_id,kind,holder,receiver,floors,ends_at,created_at").eq("status", "active").order("created_at", { ascending: false }));
+      const by = new Map<string, StaffKeyBatch>();
+      for (const r of rows) {
+        const b = by.get(r.batch_id);
+        if (b) b.locks++;
+        else by.set(r.batch_id, { batch_id: r.batch_id, kind: r.kind === "master" ? "master" : "housekeeping", holder: r.holder, receiver: r.receiver, floors: Array.isArray(r.floors) ? r.floors.map(Number) : null, locks: 1, ends_at: r.ends_at });
+      }
+      return [...by.values()];
+    },
+    async issueStaffPhoneKeys(input) { return workerStep("/api/ttlock/staff-issue", input); },
+    async removeStaffPhoneKeys(batch) { return workerStep("/api/ttlock/staff-remove", { batch }); },
     async adminListTtlocks() {
       const rows = await run<any[]>(sb.rpc("admin_list_ttlocks"));
       return rows.map((r) => ({ hotel_id: r.hotel_id, hotel: r.hotel, ttlock_lock_id: Number(r.ttlock_lock_id), label: r.label ?? null, room: r.room ?? null }));

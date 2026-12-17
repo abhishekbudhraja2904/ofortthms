@@ -3,7 +3,7 @@
 // built and demonstrated without a server. The real rules live in supabase/migrations.
 import { addDays, isActive, nightsBetween, roomIsFree, todayIn } from "../domain/availability.ts";
 type OrderTypeM = import("../domain/types.ts").OrderType;
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockTestResult, PhoneLockRow, HotelTtlock, PhoneKeyRow, PhoneKeyResult, TtlockSendResult, AdvanceInfo, AdvanceRow, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockTestResult, PhoneLockRow, HotelTtlock, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, AdvanceInfo, AdvanceRow, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief } from "../domain/types.ts";
 import type { RestaurantTable, RestaurantTableInput, RestaurantOffer, RestaurantOfferInput, DiscountInput, KitchenLine, KotResult, StockItem, StockItemInput, DishStock, StockReason, RestaurantReport } from "../domain/types.ts";
 import type { Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetSlot, BanquetStatus } from "../domain/types.ts";
 import type {
@@ -1439,6 +1439,9 @@ export class MemoryDataApi implements DataApi, PublicApi {
   async listPhoneKeys(_stayId: string): Promise<PhoneKeyRow[]> { return []; }
   async issuePhoneKey(_stayId: string, _receiver: string): Promise<PhoneKeyResult> { throw new DataError("NOT_ALLOWED", "Phone keys are not part of the demo."); }
   async removePhoneKeys(_stayId: string): Promise<PhoneKeyResult> { return { ok: true, message: "No phone keys to remove.", removed: 0, failed: 0 }; }
+  async listStaffPhoneKeys(): Promise<StaffKeyBatch[]> { return []; }
+  async issueStaffPhoneKeys(_input: StaffKeyInput): Promise<StaffKeyStep> { throw new DataError("NOT_ALLOWED", "Phone keys are not part of the demo."); }
+  async removeStaffPhoneKeys(_batch: string): Promise<StaffKeyStep> { throw new DataError("NOT_ALLOWED", "Phone keys are not part of the demo."); }
   async adminListTtlocks(): Promise<HotelTtlock[]> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async adminAssignTtlock(_h: string, _l: number, _label: string | null): Promise<void> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async adminUnassignTtlock(_l: number): Promise<void> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }

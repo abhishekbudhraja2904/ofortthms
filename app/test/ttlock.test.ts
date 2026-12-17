@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { missingSecrets, ttDeleteEkey, ttLockList, ttSendEkey, ttSendKey, ttToken, type TtDeps } from "../worker/ttlock.ts";
+import { missingSecrets, ttDeleteChunk, ttSendStaffChunk, ttDeleteEkey, ttLockList, ttSendEkey, ttSendKey, ttToken, type TtDeps } from "../worker/ttlock.ts";
 
 const md5 = async (s: string) => createHash("md5").update(s).digest("hex");
 const env = { TTLOCK_CLIENT_ID: "cid", TTLOCK_CLIENT_SECRET: "csecret", TTLOCK_USERNAME: "me@example.com", TTLOCK_PASSWORD: "Pass1234" };
@@ -99,5 +99,25 @@ function fake(answers: Record<string, unknown>, seen: { url: string; body: strin
   assert.equal(del.ok, true); assert.ok(s2[1].body.includes("keyId=777"));
   const delBad = await ttDeleteEkey(env, 777, fake({ "/oauth2/token": { access_token: "t" }, "/v3/key/delete": { errcode: -2018 } }));
   assert.equal(delBad.ok, false);
+}
+// 7. staff keys in chunks: one sign-in for the whole chunk, one key per lock, stop at the first refusal; removal reports what it took back
+{
+  const seen: { url: string; body: string }[] = [];
+  let n = 100;
+  const counting: TtDeps = { md5, fetch: (async (url: string, init: any) => { seen.push({ url, body: String(init.body) }); return { json: async () => url.endsWith("/oauth2/token") ? { access_token: "tok" } : { keyId: n++ } } as Response; }) as unknown as typeof fetch };
+  const r = await ttSendStaffChunk(env, [601, 602, 603], { receiver: "s@x.co", keyName: "Housekeeping", startMs: 1, endMs: 2 }, counting, 5);
+  assert.deepEqual(r.sent, [{ lock: 601, key: 100 }, { lock: 602, key: 101 }, { lock: 603, key: 102 }]); assert.equal(r.failed, 0);
+  assert.equal(seen.filter((x) => x.url.endsWith("/oauth2/token")).length, 1);
+  assert.ok(seen.every((x) => !x.url.endsWith("/v3/key/send") || x.body.includes("accessToken=tok")));
+  // stops at the first refusal
+  let calls = 0;
+  const flaky: TtDeps = { md5, fetch: (async (url: string) => { if (url.endsWith("/oauth2/token")) return { json: async () => ({ access_token: "t" }) } as Response; calls++; return { json: async () => (calls === 2 ? { errcode: -3002, errmsg: "no user" } : { keyId: calls }) } as Response; }) as unknown as typeof fetch };
+  const f = await ttSendStaffChunk(env, [1, 2, 3], { receiver: "s@x.co", keyName: "Master", startMs: 1, endMs: 2 }, flaky);
+  assert.equal(f.sent.length, 1); assert.equal(f.failed, 2); assert.match(f.message, /-3002/); assert.equal(calls, 2);
+  // removal: some succeed, some fail
+  let d = 0;
+  const del: TtDeps = { md5, fetch: (async (url: string) => { if (url.endsWith("/oauth2/token")) return { json: async () => ({ access_token: "t" }) } as Response; d++; return { json: async () => (d === 2 ? { errcode: -2018 } : { errcode: 0 }) } as Response; }) as unknown as typeof fetch };
+  const x = await ttDeleteChunk(env, [{ id: "a", key_id: 1 }, { id: "b", key_id: 2 }, { id: "c", key_id: 3 }], del);
+  assert.deepEqual(x.doneIds, ["a", "c"]); assert.equal(x.failed, 1); assert.match(x.message, /-2018/);
 }
 console.log("ttlock: ok");
