@@ -81,12 +81,16 @@ export function PlatformPage({ api }: { api: DataApi }) {
   const [invite, setInvite] = useState<{ name: string; email: string; password: string; phone: string } | null>(null);
   const noHotel = { name: "", city: "", phone: "", gstin: "" };
   const [nwHotel, setNwHotel] = useState(noHotel);
+  // A login the platform owner tried to use that already sits on another hotel's staff.
+  const [taken, setTaken] = useState<{ id: string; hotel: string; email: string } | null>(null);
   const [adding, setAdding] = useState(false);
   const addOwner = () => addAct.run(async () => {
     if (!nwHotel.name.trim()) throw new Error("Enter the hotel name.");
     if (nwHotel.gstin.trim() && !/^[0-9A-Za-z]{15}$/.test(nwHotel.gstin.trim())) throw new Error("A GSTIN has 15 letters and digits. Leave it blank if unsure.");
     // An email that already has a login is reused, as long as that login is not already a hotel's. It keeps its own password.
     const found = /^\S+@\S+\.\S+$/.test(nw.email.trim()) ? await api.adminFindLogin(nw.email) : null;
+    setTaken(null);
+    if (found?.hotel) setTaken({ id: found.id, hotel: found.hotel, email: nw.email.trim() });
     if (found?.hotel) throw new Error(`That login already belongs to ${found.hotel}. Use a different email for this hotel.`);
     if (found && !nw.name.trim()) throw new Error("Enter the owner's name.");
     const uid = found ? found.id : await api.adminCreateOwnerLogin(nw);
@@ -302,6 +306,16 @@ export function PlatformPage({ api }: { api: DataApi }) {
             </div>
             <p className="sm mute" style={{ marginBottom: 14 }}>Problem reports from this hotel go to its service executive, and card reorders and referrals go to its sales executive. You can change them later. After the login is made you can send the link, email and this password by WhatsApp or email. They will be asked to choose their own password at first sign-in.</p>
             {addAct.error && <div className="banner" role="alert">{addAct.error}</div>}
+            {taken && taken.email === nw.email.trim() && (
+              <div className="card" style={{ margin: "10px 0" }}>
+                <p style={{ marginTop: 0 }}><b>{taken.email}</b> is on the staff of <b>{taken.hotel}</b>.</p>
+                <p className="sm mute">You can take this login off that hotel's staff entirely. The login keeps working and keeps its password, and it can then be the owner of this new hotel. If it was {taken.hotel}'s only owner, that hotel is left without one until you add another.</p>
+                <button className="btn sm" disabled={addAct.busy} onClick={() => addAct.run(async () => {
+                  const was = await api.adminReleaseLogin(taken.id);
+                  setTaken(null); addAct.setError(""); toast(`Taken off ${was}. Press Add hotel to go on.`); await load();
+                })}>Remove it from {taken.hotel}'s staff</button>
+              </div>
+            )}
             <button className="btn" disabled={addAct.busy} onClick={addOwner}>{addAct.busy ? "Adding…" : "Add hotel"}</button>
             <button className="btn sec" style={{ marginLeft: 8 }} onClick={() => { setAdding(false); addAct.setError(""); }}>Cancel</button>
           </div>

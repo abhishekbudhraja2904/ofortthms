@@ -1458,6 +1458,7 @@ export class MemoryDataApi implements DataApi, PublicApi {
   async adminCreateHotel(_o: string, _h: { name: string; city: string; phone: string; gstin: string }, _n: string): Promise<string> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async saveHmsStep(_s: "rates" | "tax" | "invoice", _p: Record<string, unknown>): Promise<string[]> { throw new DataError("NOT_ALLOWED", "Not available in the demo."); }
   async completeHotelSetup(_p: Record<string, unknown>): Promise<string> { throw new DataError("NOT_ALLOWED", "Not available in the demo."); }
+  async adminReleaseLogin(_u: string): Promise<string> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async adminFindLogin(_e: string): Promise<{ id: string; hotel: string | null } | null> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async adminCreateOwnerLogin(_input: NewOwnerLogin): Promise<string | null> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async adminRecordPayment(_h: string, _i: NewSubPayment): Promise<Day> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }

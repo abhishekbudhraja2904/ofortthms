@@ -687,6 +687,7 @@ export class OfflineApi implements DataApi, OfflineControl {
   adminCreateHotel(ownerUserId: string, hotel: { name: string; city: string; phone: string; gstin: string }, ownerName: string): Promise<string> { return this.needsInternet("adminCreateHotel", "Adding a hotel", [ownerUserId, hotel, ownerName]) as Promise<string>; }
   saveHmsStep(step: "rates" | "tax" | "invoice", payload: Record<string, unknown>): Promise<string[]> { return this.needsInternet("saveHmsStep", "Saving the hotel details", [step, payload]) as Promise<string[]>; }
   completeHotelSetup(payload: Record<string, unknown>): Promise<string> { return this.needsInternet("completeHotelSetup", "Setting up the hotel", [payload]) as Promise<string>; }
+  adminReleaseLogin(userId: string): Promise<string> { return this.needsInternet("adminReleaseLogin", "Removing staff", [userId]); }
   adminFindLogin(email: string): Promise<{ id: string; hotel: string | null } | null> { return this.needsInternet("adminFindLogin", "Adding a hotel", [email]); }
   adminCreateOwnerLogin(input: NewOwnerLogin): Promise<string | null> { return this.needsInternet("adminCreateOwnerLogin", "Adding a hotel", [input]) as Promise<string | null>; }
   adminRecordPayment(hotelId: string, input: NewSubPayment): Promise<Day> { return this.needsInternet("adminRecordPayment", "Recording a payment", [hotelId, input]); }

@@ -337,6 +337,7 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     async completeHotelSetup(payload) {
       return run<string>(sb.rpc("complete_hotel_setup", { p: payload }));
     },
+    async adminReleaseLogin(userId) { return String(await run<string>(sb.rpc("admin_release_login", { p_user: userId }))); },
     async adminFindLogin(email) {
       const r = await run<any>(sb.rpc("admin_find_login", { p_email: email.trim() }));
       return r ? { id: String(r.id), hotel: r.hotel ?? null } : null;

@@ -48,4 +48,18 @@ select t.ok((select admin_find_login('free47@x') ->> 'hotel') = 'Found Inn', 'on
 select t.as_user(:'own');
 select t.fails($$select admin_find_login('own47@x')$$, 'not allowed', 'a hotel owner cannot look up logins');
 select t.as_admin();
+
+-- 0051: taking a login off a hotel's staff
+select t.as_user(:'own');
+select t.fails(format('select admin_release_login(%L)', :'own'), 'not allowed', 'a hotel owner cannot use it');
+select t.as_user(:'pa');
+select t.ok(admin_release_login(:'fr') = 'Found Inn', 'it names the hotel the login was taken from');
+select t.as_admin();
+select t.ok(not exists (select 1 from hotel_members where user_id = :'fr') and exists (select 1 from auth.users where id = :'fr'), 'the login is off the staff but still exists');
+select t.ok(exists (select 1 from audit_log where action = 'staff_removed_by_admin'), 'it is in the audit log');
+select t.as_user(:'pa');
+select t.fails(format('select admin_release_login(%L)', :'fr'), 'not on any', 'a login with no hotel is refused');
+select admin_create_hotel(:'fr', '{"name":"Second Inn"}'::jsonb);
+select t.as_admin();
+select t.ok(exists (select 1 from hotel_members m join hotels h on h.id = m.hotel_id where m.user_id = :'fr' and h.name = 'Second Inn' and m.role = 'owner'), 'the freed login can own another hotel');
 \echo 47b ok
