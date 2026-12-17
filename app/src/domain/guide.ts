@@ -9,6 +9,8 @@ export interface GuideStep {
   /** Short lines. Each line is one paragraph. */
   lines: string[];
   go?: { page: string; label: string };
+  /** A file the step needs, shown as a download button. */
+  download?: { href: string; label: string };
   /** Only for full HMS hotels (not lock-software-only hotels). */
   hmsOnly?: boolean;
   /** Only the owner can do it. */
@@ -29,8 +31,8 @@ export const START_STEPS: GuideStep[] = [
     lines: ["Check the price of each room type. Add the things you sell on the bill, like food, laundry and minibar.", "Check the GST rates too. They decide the tax on every bill."] },
   { id: "staff", title: "Add your team", go: { page: "hotelstaff", label: "Open Hotel and staff" }, ownerOnly: true,
     lines: ["Press Add staff for each person. Choose their job: manager, front desk, housekeeping or accountant.", "Each person signs in with their own email, and sees only what their job needs."] },
-  { id: "helper", title: "Set up the key card helper on the front desk PC", go: { page: "keys", label: "Open Check-in and keys" },
-    lines: ["Plug in the card encoder. Download the key card helper kit and extract it. Double-click Install.bat.", "Put a card that opens one of your doors on the encoder when it asks.", "It shows a pairing code. In Check-in and keys, press Set up the key-card helper and paste the code.", "After this the helper starts by itself every time you sign in to Windows."] },
+  { id: "helper", title: "Set up the key card helper on the front desk PC", download: { href: "/downloads/ofortt-key-helper.zip", label: "Download key card helper" }, go: { page: "keys", label: "Open Check-in and keys" },
+    lines: ["On the front desk PC, press Download key card helper below. Right-click the zip and choose Extract All.", "Plug in the card encoder. In the new folder, double-click Install.bat.", "Put a card that opens one of your doors on the encoder when it asks.", "It shows a pairing code. In Check-in and keys, press Set up the key-card helper and paste the code.", "After this the helper starts by itself every time you sign in to Windows."] },
   { id: "testkey", title: "Make one test key card", go: { page: "keys", label: "Open Check-in and keys" },
     lines: ["Press + Walk-in. Enter a name, choose a free room and make the key card.", "Try the card on that room's door. When it opens, you are set.", "Then check the test guest out, so the room is free again."] },
   { id: "booking", title: "Try one booking and one bill", go: { page: "reservations", label: "Open Reservations" }, hmsOnly: true,

@@ -73,6 +73,7 @@ function StepCard({ n, s, done, mine, canTick, onToggle, go, showApps }: { n: nu
           {showApps && <p className="sm" style={{ margin: "0 0 6px" }}>Get the TTLock app: <a href={TTLOCK_ANDROID} target="_blank" rel="noopener noreferrer">Android</a> · <a href={TTLOCK_IOS} target="_blank" rel="noopener noreferrer">iPhone</a></p>}
           {!mine && <p className="sm mute" style={{ margin: "0 0 6px" }}>Only the hotel owner can do this one. Ask them.</p>}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+            {s.download && mine && <a className="btn sm green" href={s.download.href} download>{s.download.label}</a>}
             {s.go && mine && <button className="btn sm" onClick={() => go(s.go!.page)}>{s.go.label}</button>}
             {canTick && <button className="btn sm sec" aria-pressed={done} onClick={onToggle}>{done ? "Done. Undo" : "Mark as done"}</button>}
           </div>

@@ -12,6 +12,8 @@ for (const s of START_STEPS) if (s.go && !s.hmsOnly) assert.equal(hlsLocked(s.go
 assert.ok(guideSteps("start", { hls: false, owner: true }).some((s) => s.id === "booking"));
 assert.ok(!guideSteps("start", { hls: true, owner: true }).some((s) => s.id === "booking" || s.id === "rates" || s.id === "daily"));
 assert.equal(guideSteps("phone", { hls: true, owner: true }).length, PHONE_STEPS.length, "phone key steps are the same in HLS");
+// the helper step offers the download that the build ships
+assert.equal(START_STEPS.find((s) => s.id === "helper")!.download!.href, "/downloads/ofortt-key-helper.zip");
 // jobs
 const rates = START_STEPS.find((s) => s.id === "rates")!;
 assert.equal(canDoStep(rates, false), false); assert.equal(canDoStep(rates, true), true);
