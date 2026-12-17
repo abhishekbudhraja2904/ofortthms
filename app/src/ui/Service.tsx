@@ -94,7 +94,13 @@ export function ServiceRequestsPage({ api }: { api: DataApi }) {
     const problem = checkRequest(f);
     if (problem) return setError(problem);
     const rec: ServiceRequest = { id: "svc-" + Date.now().toString(36), product: f.product, rooms: f.rooms.trim(), title: f.title.trim(), detail: f.detail.trim(), status: "received", created_at: new Date().toISOString(), solved_at: null, video_sent: false };
-    if (await change((s) => { s.requests.unshift(rec); }, "Problem reported")) { setJustSent(rec); setF({ product: f.product, rooms: "", title: "", detail: "" }); }
+    // Open the WhatsApp tab straight away, while the tap still counts (browsers block tabs opened later), then point it at the message once the problem is saved.
+    let wa: Window | null = null;
+    try { wa = window.open("", "_blank"); } catch { /* blocked: the buttons below still work */ }
+    if (await change((s) => { s.requests.unshift({ ...rec, video_sent: !!wa }); }, "Problem reported")) {
+      setJustSent(rec); setF({ product: f.product, rooms: "", title: "", detail: "" });
+      if (wa) { try { wa.location.href = whatsappLink(requestMessage(hotelName, rec)); } catch { wa.close(); } }
+    } else if (wa) wa.close();
   };
   const markVideo = (id: string) => change((s) => { const r = s.requests.find((x) => x.id === id); if (r) r.video_sent = true; });
   const solve = (id: string) => change((s) => { const r = s.requests.find((x) => x.id === id); if (r) { r.status = "solved"; r.solved_at = new Date().toISOString(); } }, "Marked as solved");
@@ -128,7 +134,7 @@ export function ServiceRequestsPage({ api }: { api: DataApi }) {
         <button className="btn" disabled={busy || offline || !state} onClick={send}>{busy ? "Saving…" : "Report this problem"}</button>
         {justSent && (
           <div className="banner" role="status" style={{ marginTop: 12 }}>
-            <b>Reported.</b> Now send OFORTT a short video of the problem on WhatsApp, or ask for a video call.
+            <b>Reported.</b> WhatsApp should have opened with your message to OFORTT. Press Send there, and add a short video of the problem. If it did not open, use the buttons below.
             <div style={{ marginTop: 8 }}><Buttons r={justSent} /></div>
           </div>
         )}
