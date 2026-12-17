@@ -27,6 +27,7 @@ import { OfflineBar, useOfflineStatus } from "./OfflineBar.tsx";
 import type { OfflineControl } from "../data/offline.ts";
 import { Wizard } from "./Wizard.tsx";
 import { QuickSetup } from "./QuickSetup.tsx";
+import { HmsDetailsPrompt } from "./HmsDetails.tsx";
 import { CardDeskPage } from "./CardDesk.tsx";
 import { RatesPage } from "./Rates.tsx";
 import { MaintenancePage, LostFoundPage } from "./Maintenance.tsx";
@@ -184,9 +185,10 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
 
   const loadHotel = useCallback(() => {
     api.getHotel().then(setHotel).catch((e) => setError((e as Error).message));
-    api.myFeatures().then((f) => { setFeats(f); try { localStorage.setItem("ofortt.features", JSON.stringify(f)); } catch { /* storage blocked */ } }).catch(() => { /* offline: keep the last known */ });
+    api.myFeatures().then((f) => { setFeats(f); setFeatsFresh(true); try { localStorage.setItem("ofortt.features", JSON.stringify(f)); } catch { /* storage blocked */ } }).catch(() => { /* offline: keep the last known */ });
   }, [api]);
   useEffect(loadHotel, [loadHotel]);
+  const [featsFresh, setFeatsFresh] = useState(false);
   const [feats, setFeats] = useState<HotelFeatures | null>(() => { try { return JSON.parse(localStorage.getItem("ofortt.features") || "null"); } catch { return null; } });
   const hls = isHls(feats?.features);
   // A lock-software-only hotel lands on its own pages, not on a locked HMS page.
@@ -255,6 +257,7 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
       <OfflineCtx.Provider value={net.state !== "online"}>
       <HotelCtx.Provider value={hotel}><FeaturesCtx.Provider value={feats}>
       <div className="app">
+        {featsFresh && !hls && (role === null || role === "owner") && <HmsDetailsPrompt api={api} hotel={hotel} onChanged={loadHotel} />}
         <aside className="side">
           <div className="brand"><img src="logo-dark.svg" alt="OFORTT" /><small>HMS</small></div>
           <div className="hotelbox"><span>Hotel</span>{hotel.name}</div>

@@ -9,6 +9,10 @@ export interface Hotel {
   name: string;
   /** false until the owner has done the short first-login setup (rooms). Missing means already set up. */
   setup_done?: boolean;
+  /** HMS details already filled in: "rates", "tax", "invoice". Missing means nothing is asked (the demo). */
+  hms_steps?: string[];
+  tax?: { thr: number; low: number; high: number; other: number };
+  invoice_prefix?: string;
   city: string | null;
   address?: string | null;
   phone?: string | null;

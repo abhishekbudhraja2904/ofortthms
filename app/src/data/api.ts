@@ -317,6 +317,8 @@ export interface DataApi {
   adminCreateHotel(ownerUserId: string, hotel: { name: string; city: string; phone: string; gstin: string }, ownerName: string): Promise<string>;
   /** The owner's first login: rooms for the hotel the platform owner made. Same payload as createHotelFromSetup. */
   completeHotelSetup(payload: Record<string, unknown>): Promise<string>;
+  /** Owner: save one HMS step (rates, tax or invoice). Returns the steps done so far. */
+  saveHmsStep(step: "rates" | "tax" | "invoice", payload: Record<string, unknown>): Promise<string[]>;
   /** Platform owner only. Records a payment, moves the paid-until date forward and clears the reminder. Returns the new date. */
   adminRecordPayment(hotelId: string, input: NewSubPayment): Promise<Day>;
   adminPaymentSummary(): Promise<SubPaymentSummary>;
