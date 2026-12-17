@@ -9,6 +9,7 @@ import { CheckOutSheet } from "./CheckOut.tsx";
 import type { BoardRoom, ReservationRow } from "../domain/types.ts";
 import { todayIn, inr } from "../domain/availability.ts";
 import { Chip, Modal, STATUS, fmtDay, useAction, useToast } from "./kit.tsx";
+import { Loading } from "./fx.tsx";
 
 export function FrontDesk({ api, lock, staff, goReservations, canSetLocks = true }: { api: DataApi; lock?: LockProvider; staff: string; goReservations: (q?: string) => void; canSetLocks?: boolean }) {
   const [rooms, setRooms] = useState<BoardRoom[] | null>(null);
@@ -29,7 +30,7 @@ export function FrontDesk({ api, lock, staff, goReservations, canSetLocks = true
   useEffect(() => { load(); }, [load]);
 
   if (loadError) return <div className="banner" role="alert">{loadError} <button className="btn sm sec" onClick={load}>Try again</button></div>;
-  if (!rooms) return <p className="mute">Loading rooms…</p>;
+  if (!rooms) return <Loading label="Loading rooms…" />;
 
   const count = (s: BoardRoom["status"]) => rooms.filter((r) => r.status === s).length;
   const floors = [...new Set(rooms.map((r) => r.floor))].sort((a, b) => a - b);

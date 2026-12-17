@@ -5,6 +5,7 @@ import type { BoardRoom, RoomType } from "../domain/types.ts";
 import { floorLabel } from "../domain/setup.ts";
 import { parseBulkLockNumbers, bulkSaveOrder } from "../domain/lockbulk.ts";
 import { FeaturesCtx, useAction, useToast } from "./kit.tsx";
+import { HoldButton, Loading } from "./fx.tsx";
 
 export function RoomsPage({ api, onChanged, canSetLocks = true }: { api: DataApi; onChanged?: () => void; canSetLocks?: boolean }) {
   const toast = useToast();
@@ -29,7 +30,7 @@ export function RoomsPage({ api, onChanged, canSetLocks = true }: { api: DataApi
   useEffect(() => { load(); }, [load]);
 
   if (loadError) return <div className="banner" role="alert">{loadError} <button className="btn sm sec" onClick={load}>Try again</button></div>;
-  if (!rooms) return <p className="mute">Loading…</p>;
+  if (!rooms) return <Loading />;
 
   const floors = [...new Set(rooms.map((r) => r.floor))].sort((a, b) => a - b);
   const after = async () => { await load(); onChanged?.(); };
@@ -99,9 +100,7 @@ export function RoomsPage({ api, onChanged, canSetLocks = true }: { api: DataApi
                 <select aria-label={`Type of room ${r.number}`} style={{ width: 170 }} value={r.room_type_id} disabled={busy} onChange={(e) => retype(r, e.target.value)}>
                   {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                 </select>
-                {confirm === r.room_id
-                  ? <><button className="btn sm red" disabled={busy} onClick={() => remove(r)}>Yes, remove</button><button className="btn sm sec" onClick={() => setConfirm(null)}>No</button></>
-                  : <button className="btn sm red" disabled={busy || r.status === "in_house"} onClick={() => setConfirm(r.room_id)}>Remove</button>}
+                <HoldButton className="btn sm red" disabled={busy || r.status === "in_house"} onConfirm={() => remove(r)}>Remove</HoldButton>
               </div>
             </div>
           ))}

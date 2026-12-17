@@ -5,6 +5,7 @@ import type { DataApi } from "../data/api.ts";
 import type { BoardRoom, GuestSummary, ReservationRow, StaffRole } from "../domain/types.ts";
 import { todayIn } from "../domain/availability.ts";
 import { STATUS, fmtDay } from "./kit.tsx";
+import { useFx } from "./fx.tsx";
 
 export interface SearchActions {
   checkIn: (r: ReservationRow) => void;
@@ -34,6 +35,8 @@ export function SearchBar({ api, role, act }: { api: DataApi; role: StaffRole | 
   const [board, setBoard] = useState<BoardRoom[] | null>(null);
   const [pick, setPick] = useState(0);
   const box = useRef<HTMLDivElement>(null);
+  const { on: fx } = useFx();
+  const [focused, setFocused] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
   // "/" anywhere jumps to the search bar (unless you are already typing in a box).
@@ -134,7 +137,7 @@ export function SearchBar({ api, role, act }: { api: DataApi; role: StaffRole | 
   const hint = desk ? "Search guest, phone, room or booking" : money ? "Search guest or room" : "Search room number";
   const showList = open && text.length > 0;
   return (
-    <div className="srch" ref={box}>
+    <div className={"srch" + (fx.search_expand && !focused && !q && !open ? " srch-c" : "")} ref={box} onFocus={() => setFocused(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false); }}>
       <div className="srchbox">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M21 21l-5-5" /></svg>
         <input ref={input} value={q} placeholder={hint} aria-label="Search" role="combobox" aria-expanded={showList} aria-controls="srch-list" autoComplete="off"

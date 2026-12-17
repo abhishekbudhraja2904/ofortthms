@@ -13,6 +13,7 @@ import { CheckInSheet } from "./CheckIn.tsx";
 import { PhoneKeyBox, removeKeysAtCheckout } from "./PhoneKeys.tsx";
 import { isHls } from "../domain/hls.ts";
 import type { IdDraft } from "./GuestIds.tsx";
+import { Loading } from "./fx.tsx";
 
 export const OLD_KEY_NOTE =
   "The old key is marked replaced in our records. The lock itself still accepts it until the new key has been used at that door.";
@@ -250,7 +251,7 @@ export function KeysPage({ api, lock, staff }: { api: DataApi; lock?: LockProvid
   useEffect(() => { load(); }, [load]);
 
   if (loadError) return <div className="banner" role="alert">{loadError} <button className="btn sm sec" onClick={load}>Try again</button></div>;
-  if (!loaded) return <p className="mute">Loading…</p>;
+  if (!loaded) return <Loading />;
   return (
     <>
       <div className="top"><div><h1>Check-in and keys</h1><p className="mute">Check guests in and make their key cards.</p></div><div style={{ display: "flex", gap: 10, alignItems: "center" }}>{!lock && <HelperSetup />}<LockBadge lock={lock} />{!hls && <button className="btn" onClick={() => setCheckIn("walkin")}>+ Walk-in</button>}</div></div>

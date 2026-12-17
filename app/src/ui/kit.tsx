@@ -1,6 +1,7 @@
 import type { Pricing } from "../domain/pricing.ts";
 import { createPortal } from "react-dom";
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lastPointer, useFx } from "./fx.tsx";
 import type { BoardStatus } from "../domain/types.ts";
 
 export const STATUS: Record<BoardStatus, { label: string; chip: string; cls: string }> = {
@@ -17,6 +18,17 @@ export function Chip({ status }: { status: BoardStatus }) {
 }
 
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  const mdRef = useRef<HTMLDivElement>(null);
+  const { on: fx } = useFx();
+  // With "Origin-aware pop-ups" the window opens out of the spot that was pressed.
+  useLayoutEffect(() => {
+    const el = mdRef.current, o = lastPointer();
+    if (!fx.origin_menu || !el || !o) return;
+    const r = el.getBoundingClientRect();
+    el.style.transformOrigin = `${Math.max(0, Math.min(r.width, o.x - r.left))}px ${Math.max(0, Math.min(r.height, o.y - r.top))}px`;
+    el.classList.add("origin");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", k);
@@ -24,7 +36,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   }, [onClose]);
   const box = (
     <div className="ov" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="md" role="dialog" aria-label={title}>
+      <div className="md" role="dialog" aria-label={title} ref={mdRef}>
         <h3>{title}</h3>
         {children}
       </div>

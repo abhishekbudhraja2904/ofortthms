@@ -4,6 +4,7 @@ import type { DataApi } from "../data/api.ts";
 import type { Hotel, StaffMember, StaffRole } from "../domain/types.ts";
 import { FeaturesCtx, Modal, PasswordInput, useAction, useIsOffline, useToast } from "./kit.tsx";
 import { FEATURES } from "../domain/types.ts";
+import { HoldButton } from "./fx.tsx";
 
 export const ROLES: Array<{ value: StaffRole; label: string; what: string }> = [
   { value: "owner", label: "Owner", what: "Everything, including hotel details and staff." },
@@ -132,7 +133,7 @@ export function HotelStaffPage({ api, canEdit, onHotelChanged, goHelp }: { api: 
                   <button className="btn sm sec" disabled={offline} onClick={() => (editing === m.user_id ? setEditing(null) : startEdit(m))}>Change</button>
                   <button className="btn sm sec" disabled={offline} onClick={() => { setResetFor(resetFor === m.user_id ? null : m.user_id); setNewPw(""); row.setError(""); }}>Reset password</button>
                   <button className="btn sm sec" disabled={offline || row.busy} onClick={() => toggle(m)}>{m.active ? "Switch off" : "Switch on"}</button>
-                  <button className="btn sm red" disabled={offline || row.busy} onClick={() => remove(m)}>Remove</button>
+                  <HoldButton className="btn sm red" disabled={offline || row.busy} onConfirm={() => remove(m)}>Remove</HoldButton>
                 </div>
               )}
             </div>

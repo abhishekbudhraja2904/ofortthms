@@ -9,6 +9,7 @@ import type { LockProvider } from "../../../lock/types.ts";
 import { HotelCtx, fmtDay } from "./kit.tsx";
 import { CheckInSheet } from "./CheckIn.tsx";
 import { CheckOutSheet } from "./CheckOut.tsx";
+import { Loading } from "./fx.tsx";
 
 export interface HomeGo { reservations: (q?: string) => void; maintenance: () => void; guestIds: () => void; approvals: () => void; rooms: () => void }
 
@@ -59,7 +60,7 @@ export function HomePage({ api, lock, staff, role, go }: { api: DataApi; lock?: 
   useEffect(() => { load(); const t = setInterval(load, 120000); return () => clearInterval(t); }, [load]);
 
   if (err) return <div className="banner" role="alert">{err} <button className="btn sm sec" onClick={load}>Try again</button></div>;
-  if (!d) return <p className="mute">Loading…</p>;
+  if (!d) return <Loading />;
 
   const today = todayIn();
   const inHouse = d.board.filter((r) => r.status === "in_house" && r.stay_id && r.expected_out_at);

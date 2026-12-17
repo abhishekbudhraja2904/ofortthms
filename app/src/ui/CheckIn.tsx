@@ -13,6 +13,7 @@ import { FeaturesCtx, HotelCtx, fmtDay, useIsOffline, useToast } from "./kit.tsx
 import { isHls } from "../domain/hls.ts";
 import { KeysPanel } from "./Keys.tsx";
 import { IdFields, emptyId, idComplete, idLabel, toInput, type IdDraft } from "./GuestIds.tsx";
+import { ActionButton } from "./fx.tsx";
 
 const MODES: { value: PaymentMode; label: string }[] = [{ value: "cash", label: "Cash" }, { value: "upi", label: "UPI" }, { value: "card", label: "Card" }];
 
@@ -217,7 +218,7 @@ export function CheckInSheet({ api, lock, arrival, staff, onClose, onDone }: {
         <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", alignItems: "center" }}>
           <span className="sm mute" style={{ marginRight: "auto" }}>{lock ? "Next: make the key card" : "Keys can be made after check-in"}</span>
           <button className="btn sec" onClick={onClose}>Not now</button>
-          <button className="btn" disabled={busy} onClick={go}>{busy ? "Checking in…" : lock ? "Check in and make key" : "Check in"}</button>
+          <ActionButton busy={busy} onClick={go}>{busy ? "Checking in…" : lock ? "Check in and make key" : "Check in"}</ActionButton>
         </div>
       </>}>
 

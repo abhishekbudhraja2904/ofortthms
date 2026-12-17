@@ -163,6 +163,8 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
       const r = await run<any>(sb.rpc("my_subscription"));
       return r ? { state: r.state, days_left: r.days_left ?? null, valid_until: r.valid_until ?? null, message: r.message ?? null, grace_days: Number(r.grace_days ?? 14), stopped: !!r.stopped } : null;
     },
+    async getUiEffects() { const r = await run<any>(sb.rpc("ui_effects")); return r && typeof r === "object" ? (r as Record<string, boolean>) : {}; },
+    async adminSetUiEffect(key, on) { const r = await run<any>(sb.rpc("admin_set_ui_effect", { p_key: key, p_on: on })); return r && typeof r === "object" ? (r as Record<string, boolean>) : {}; },
     async myFeatures() {
       const r = await run<any>(sb.rpc("my_features"));
       return r ? { plan_code: r.plan_code ?? null, features: Array.isArray(r.features) ? r.features : [] } : null;

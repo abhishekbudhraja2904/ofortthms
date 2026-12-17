@@ -1421,6 +1421,9 @@ export class MemoryDataApi implements DataApi, PublicApi {
   }
 
   // The demo shows everything.
+  private fx: Record<string, boolean> = {};
+  async getUiEffects(): Promise<Record<string, boolean>> { return { ...this.fx }; }
+  async adminSetUiEffect(key: string, on: boolean): Promise<Record<string, boolean>> { this.fx = { ...this.fx, [key]: on }; return { ...this.fx }; }
   async myFeatures(): Promise<HotelFeatures | null> { return this.hotel ? { plan_code: "Advanced", features: ["restaurant", "banquet"] } : null; }
   async adminGetAmc(_h: string): Promise<AmcAdmin> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async adminSetAmcCode(_h: string, _c: string): Promise<void> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }

@@ -8,6 +8,7 @@ import { todayIn } from "../domain/availability.ts";
 import { Modal, useAction, useToast } from "./kit.tsx";
 import { InvoiceView, money } from "./Billing.tsx";
 import { Sheet } from "./CheckIn.tsx";
+import { HoldButton } from "./fx.tsx";
 
 type Draft = { key: string; item: MenuItem; qty: number };
 const TYPE_LABEL: Record<OrderType, string> = { dine_in: "Dine-in", parcel: "Parcel", room: "Room guest" };
@@ -418,7 +419,7 @@ function MenuEditor({ api }: { api: DataApi }) {
               <span style={{ display: "flex", gap: 6 }}>
                 <button className="btn sec sm" disabled={busy} onClick={() => flip(m)}>{m.available ? "Mark not available" : "Mark available"}</button>
                 <button className="btn sec sm" onClick={() => start(m)}>Edit</button>
-                <button className="btn sec sm" disabled={busy} onClick={() => del(m)}>Remove</button>
+                <HoldButton className="btn sec sm" disabled={busy} onConfirm={() => del(m)}>Remove</HoldButton>
               </span>
             </div>
           ))}

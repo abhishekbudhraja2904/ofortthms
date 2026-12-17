@@ -5,6 +5,7 @@ import type { BoardRoom, HotelTtAccount, HotelTtlock, PhoneKeyRow, PhoneLockRow,
 import { floorLabel } from "../domain/setup.ts";
 import { buildKeyMessage, mailtoLink, whatsappLink, type KeyMessageInput } from "../domain/keymessage.ts";
 import { HotelCtx, useAction, useToast } from "./kit.tsx";
+import { HoldButton } from "./fx.tsx";
 
 /** Tell the person their key is ready: WhatsApp or email opens with the message already written, ready to send from the front desk's own phone or mail app. */
 export function NotifyRow({ msg }: { msg: Omit<KeyMessageInput, "hotel"> }) {
@@ -75,7 +76,6 @@ export function PhoneLocksAdmin({ api, hotels, accountLocks }: { api: DataApi; h
   const [hotel, setHotel] = useState("");
   const [lock, setLock] = useState("");
   const [own, setOwn] = useState<HotelTtAccount[]>([]);
-  const [sureOwn, setSureOwn] = useState("");
   const load = useCallback(async () => {
     try { setList(await api.adminListTtlocks()); } catch { /* the buttons show errors when used */ }
     try { setOwn(await api.adminTtAccounts()); } catch { /* same */ }
@@ -84,7 +84,7 @@ export function PhoneLocksAdmin({ api, hotels, accountLocks }: { api: DataApi; h
 
   const ownIds = new Set(own.map((o) => o.hotel_id));
   const eligible = hotels.filter((h) => h.features?.includes("phone_keys") && !ownIds.has(h.hotel_id));
-  const switchBack = (id: string) => run(async () => { await api.adminRemoveTtAccount(id); toast("This hotel now uses OFORT's TTLock account"); setSureOwn(""); await load(); });
+  const switchBack = (id: string) => run(async () => { await api.adminRemoveTtAccount(id); toast("This hotel now uses OFORT's TTLock account"); await load(); });
   const free = (accountLocks?.locks ?? []).filter((l) => !list.some((x) => x.ttlock_lock_id === l.id));
   const nameOf = (id: number) => accountLocks?.locks?.find((l) => l.id === id)?.name;
   const assign = () => run(async () => { await api.adminAssignTtlock(hotel, Number(lock), nameOf(Number(lock)) ?? null); toast("Lock given to the hotel"); setLock(""); await load(); });
@@ -114,11 +114,9 @@ export function PhoneLocksAdmin({ api, hotels, accountLocks }: { api: DataApi; h
             {own.map((o) => (
               <div key={o.hotel_id} className="arr">
                 <div><b>{o.hotel}</b> <span className="sm mute">· {o.username} · {o.locks} {o.locks === 1 ? "lock" : "locks"} in that account</span>
-                  {sureOwn === o.hotel_id && <div className="sm">This deletes the saved login and the room-to-lock links made from it. Keys already sent keep working until they end.</div>}
+                  <div className="sm mute">Switching back deletes the saved login and the room-to-lock links made from it. Keys already sent keep working until they end.</div>
                 </div>
-                {sureOwn === o.hotel_id
-                  ? <span><button className="btn sm" disabled={busy} onClick={() => switchBack(o.hotel_id)}>Yes, switch back</button>{" "}<button className="btn sm sec" disabled={busy} onClick={() => setSureOwn("")}>Keep</button></span>
-                  : <button className="btn sm sec" disabled={busy} onClick={() => setSureOwn(o.hotel_id)}>Use OFORT's account instead</button>}
+                <HoldButton className="btn sm sec" disabled={busy} onConfirm={() => switchBack(o.hotel_id)}>Use OFORT's account instead</HoldButton>
               </div>
             ))}
           </div>
@@ -168,7 +166,7 @@ export function PhoneKeyBox({ api, stayId, guestName, room }: { api: DataApi; st
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
         <input aria-label="Guest's TTLock email or phone" style={{ flex: "1 1 200px" }} placeholder="Guest's TTLock email or phone" value={to} onChange={(e) => setTo(e.target.value)} />
         <button className="btn" disabled={busy || to.trim().length < 3} onClick={send}>{busy ? "Working…" : "Send phone key"}</button>
-        {active.length > 0 && <button className="btn sec" disabled={busy} onClick={remove}>Remove phone keys</button>}
+        {active.length > 0 && <HoldButton className="btn sec" disabled={busy} onConfirm={remove}>Remove phone keys</HoldButton>}
       </div>
       {error && <div className="sm" style={bad}>{error}</div>}
       {msg && <div className="sm" style={{ marginTop: 8, fontWeight: 600, color: msg.ok ? "var(--ok, #1b7a3a)" : "var(--bad, #b3261e)" }}>{msg.text}</div>}
@@ -268,7 +266,7 @@ export function StaffPhoneKeys({ api, rooms }: { api: DataApi; rooms: BoardRoom[
               <div><b>{b.holder}</b> <span className="sm mute">· {b.kind === "master" ? (b.deadbolt ? "Master key, deadbolt" : "Master key") : `Housekeeping, ${(b.floors ?? []).map(floorLabel).join(", ")}`} · {b.locks} {b.locks === 1 ? "lock" : "locks"} · ends {whenIst(b.ends_at)}</span></div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                 <NotifyRow msg={{ kind: b.kind, name: b.holder, receiver: b.receiver, floors: b.floors?.map(floorLabel) ?? null, endsAt: b.ends_at }} />
-                <button className="btn sm sec" disabled={busy} onClick={() => remove(b)}>Remove</button>
+                <HoldButton className="btn sm sec" disabled={busy} onConfirm={() => remove(b)}>Remove</HoldButton>
               </div>
             </div>
           ))}
@@ -315,15 +313,9 @@ export function ConnectTtlockCard({ api, isOwner, onChanged }: { api: DataApi; i
           <p className="sm mute">Added a new lock in the TTLock app? Press <b>Refresh locks</b> so it shows up below. Your locks not showing? They may be in OFORT's account and not in this one. Disconnect, then ask OFORT to give them to your hotel.</p>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button className="btn sm" disabled={busy} onClick={refresh}>Refresh locks</button>
-            {isOwner && !sure && <button className="btn sm sec" disabled={busy} onClick={() => setSure(true)}>Disconnect</button>}
+            {isOwner && <HoldButton className="btn sm sec" disabled={busy} onConfirm={disconnect}>Disconnect</HoldButton>}
           </div>
-          {isOwner && sure && (
-            <div style={{ marginTop: 10 }}>
-              <p className="sm" style={{ marginTop: 0 }}>This deletes the saved login and clears which lock is on which room. Phone keys already sent keep working until they end. Disconnect?</p>
-              <button className="btn sm" disabled={busy} onClick={disconnect}>Yes, disconnect</button>{" "}
-              <button className="btn sm sec" disabled={busy} onClick={() => setSure(false)}>Keep it</button>
-            </div>
-          )}
+          {isOwner && <p className="sm mute" style={{ marginBottom: 0 }}>Disconnect deletes the saved login and clears which lock is on which room. Phone keys already sent keep working until they end.</p>}
         </>
       ) : st && isOwner ? (
         <>

@@ -10,6 +10,7 @@ import { Sheet } from "./CheckIn.tsx";
 import { NewGroupSheet, GroupSheet } from "./Groups.tsx";
 import { AdvancePanel } from "./Advance.tsx";
 import type { GroupBrief, GroupInfo } from "../domain/types.ts";
+import { HoldButton } from "./fx.tsx";
 
 const newKey = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -400,7 +401,7 @@ function HallsEditor({ api }: { api: DataApi }) {
             <span className="mute">{h.capacity ? `Up to ${h.capacity} guests` : ""}{h.active ? "" : " · Not in use"}</span>
             <span style={{ display: "flex", gap: 6 }}>
               <button className="btn sec sm" onClick={() => start(h)}>Edit</button>
-              <button className="btn sec sm" disabled={busy} onClick={() => del(h)}>Remove</button>
+              <HoldButton className="btn sec sm" disabled={busy} onConfirm={() => del(h)}>Remove</HoldButton>
             </span>
           </div>
         ))}

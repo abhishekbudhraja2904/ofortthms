@@ -690,3 +690,68 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 .card.svc-due{border:1.5px solid #e0a030;background:color-mix(in srgb,#e0a030 10%,#fff)}
 [data-theme=dark] .card.svc-amc.live{background:color-mix(in srgb,#86BE5E 16%,#16264A)}
 [data-theme=dark] .card.svc-due{background:color-mix(in srgb,#e0a030 16%,#16264A)}
+
+/* ===== Look and feel effects. The platform owner switches each on or off; the effects that are on are listed in the data-fx attribute on <html>. ===== */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* On/off switch (always looks like a switch; "toggle_squash" adds the stretch) */
+.sw{display:inline-flex;align-items:center;gap:10px;cursor:pointer}
+.sw.off{opacity:.55;cursor:not-allowed}
+.sw input{position:absolute;opacity:0;width:1px;height:1px}
+.swt{position:relative;flex:none;width:44px;height:26px;border-radius:999px;background:#9DB0CE;transition:background .2s}
+.swk{position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:999px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s ease}
+.sw input:checked+.swt{background:var(--blue)}
+.sw input:checked+.swt .swk{transform:translateX(18px)}
+.sw input:focus-visible+.swt{outline:2px solid var(--blue);outline-offset:2px}
+[data-theme=dark] .swt{background:#3A4C74}
+[data-theme=dark] .sw input:checked+.swt{background:#86BE5E}
+[data-fx~=toggle_squash] .swk{transition:transform .24s cubic-bezier(.3,1.5,.5,1),width .16s ease-out}
+[data-fx~=toggle_squash] .sw:not(.off):active .swk{width:28px}
+[data-fx~=toggle_squash] .sw:not(.off):active input:checked+.swt .swk{transform:translateX(10px)}
+
+/* Hold to confirm */
+.btn.hold{position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.btn.hold::before{content:"";position:absolute;inset:0;background:currentColor;opacity:.24;transform-origin:left center;transform:scaleX(var(--p,0));pointer-events:none}
+.btn.hold .holdl{position:relative}
+
+/* Button to progress */
+@keyframes progsweep{from{background-position:200% 0}to{background-position:-200% 0}}
+@keyframes progslide{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}
+.btn.prog{position:relative;overflow:hidden;cursor:progress;background-image:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.4) 50%,transparent 70%);background-size:200% 100%;animation:progsweep 1.2s linear infinite}
+.btn.prog:disabled{opacity:.95!important}
+.progbar{position:absolute;left:0;bottom:0;height:3px;width:40%;background:currentColor;opacity:.75;border-radius:3px;animation:progslide 1s ease-in-out infinite}
+
+/* Skeleton loading, and the page rising in when the real content arrives */
+@keyframes skshimmer{to{background-position:-200% 0}}
+.skel{display:grid;gap:14px}
+.skl{border-radius:12px;background:linear-gradient(100deg,rgba(150,170,205,.16) 30%,rgba(150,170,205,.34) 50%,rgba(150,170,205,.16) 70%);background-size:200% 100%;animation:skshimmer 1.3s linear infinite}
+.skt{height:30px;width:220px}.skp{height:14px;width:360px;max-width:80%}
+.skstats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.sks{height:92px}
+.skc{height:240px}.skr{height:64px}
+[data-fx~=skeleton] .main>:is(.top,.stats,.two,.card){animation:rise .3s cubic-bezier(.2,.8,.2,1) backwards}
+
+/* Tap pill glide: the highlight slides to the active menu item or tab */
+.nav.glide{position:relative}
+.nav.glide::before{content:"";position:absolute;left:0;top:0;width:var(--gw,0px);height:var(--gh,0px);transform:translate(var(--gx,0px),var(--gy,0px));border-radius:10px;pointer-events:none;background:linear-gradient(90deg,#1D5FD1,#2F78EE);box-shadow:0 4px 12px rgba(29,95,209,.4),0 0 14px rgba(47,120,238,.6)}
+.nav.glide.glide-ready::before{transition:transform .3s cubic-bezier(.3,1.15,.4,1),width .3s,height .3s}
+.nav.glide button{position:relative;z-index:1}
+.nav.glide button.on{background:transparent;box-shadow:none}
+[data-theme=dark] .nav.glide::before{background:linear-gradient(90deg,#86BE5E,#9AD173);box-shadow:0 4px 12px rgba(134,190,94,.25),0 0 14px rgba(134,190,94,.5)}
+.pagetabs.glide{position:relative}
+.pagetabs.glide button.on{border-bottom-color:transparent}
+.pagetabs.glide::after{content:"";position:absolute;left:0;top:0;width:var(--gw,0px);height:3px;transform:translate(var(--gx,0px),calc(var(--gy,0px) + var(--gh,0px) - 3px));background:#1f5fd6;border-radius:3px 3px 0 0;pointer-events:none}
+.pagetabs.glide.glide-ready::after{transition:transform .3s cubic-bezier(.3,1.15,.4,1),width .3s}
+[data-theme=dark] .pagetabs.glide::after{background:var(--blue)}
+
+/* Origin-aware pop-ups */
+@keyframes originpop{from{opacity:0;transform:scale(.55)}to{opacity:1;transform:none}}
+[data-fx~=origin_menu] .md.origin{animation:originpop .26s cubic-bezier(.2,.9,.25,1.1) backwards}
+[data-fx~=origin_menu] .srchlist{transform-origin:14% 0;animation:originpop .2s cubic-bezier(.2,.9,.25,1.05) backwards}
+
+/* Search expand */
+[data-fx~=search_expand] .srch{width:100%;transition:width .34s cubic-bezier(.2,.8,.2,1)}
+[data-fx~=search_expand] .srch.srch-c{width:260px}
+
+/* Magnetic buttons and velocity tilt */
+[data-fx~=magnetic] .btn:not(.sm){transition:transform .12s,filter .12s,box-shadow .12s,translate .22s cubic-bezier(.2,.8,.2,1)}
+.card.tilting{transform:perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .08s linear,box-shadow .2s}

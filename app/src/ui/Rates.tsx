@@ -6,6 +6,7 @@ import { readPricing } from "../domain/pricing.ts";
 import { todayIn } from "../domain/availability.ts";
 import { SOURCES } from "../domain/sources.ts";
 import { HotelCtx, fmtDay, useAction, useIsOffline, useToast } from "./kit.tsx";
+import { HoldButton } from "./fx.tsx";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -78,7 +79,7 @@ export function RatesPage({ api, canEdit, onChanged }: { api: DataApi; canEdit: 
           <div key={r.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 0", borderTop: "1px solid var(--line, #e3e6ec)" }}>
             <div style={{ flex: 1 }}><strong>{r.name}</strong> <span className="chip st-ready">{r.kind === "season" ? "Season" : "Weekend"}</span><div className="sm mute">{describe(r, types)}</div></div>
             <button className="btn sm sec" disabled={dis} onClick={() => { setDraft(r); setError(""); }}>Edit</button>
-            <button className="btn sm sec" disabled={dis} onClick={() => del(r)}>Delete</button>
+            <HoldButton className="btn sm sec" disabled={dis} onConfirm={() => del(r)}>Delete</HoldButton>
           </div>
         ))}
         {!draft && <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
@@ -127,7 +128,7 @@ export function RatesPage({ api, canEdit, onChanged }: { api: DataApi; canEdit: 
         {p.meals.map((m) => (
           <div key={m.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 0", borderTop: "1px solid var(--line, #e3e6ec)" }}>
             <div style={{ flex: 1 }}><strong>{m.name}</strong> <span className="mute">· ₹{m.perNight.toLocaleString("en-IN")} per night</span></div>
-            <button className="btn sm sec" disabled={dis} onClick={() => save({ ...p, meals: p.meals.filter((x) => x.id !== m.id) }, "Meal plan deleted")}>Delete</button>
+            <HoldButton className="btn sm sec" disabled={dis} onConfirm={() => save({ ...p, meals: p.meals.filter((x) => x.id !== m.id) }, "Meal plan deleted")}>Delete</HoldButton>
           </div>
         ))}
         <div className="row" style={{ marginTop: 10, alignItems: "flex-end" }}>
@@ -143,7 +144,7 @@ export function RatesPage({ api, canEdit, onChanged }: { api: DataApi; canEdit: 
         {(p.items ?? []).map((it) => (
           <div key={it.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 0", borderTop: "1px solid var(--line, #e3e6ec)" }}>
             <div style={{ flex: 1 }}><strong>{it.name}</strong> <span className="mute">· ₹{it.price.toLocaleString("en-IN")} · {it.category}{it.gst !== undefined ? ` · GST ${it.gst}%` : ""}</span></div>
-            <button className="btn sm sec" disabled={dis} onClick={() => save({ ...p, items: (p.items ?? []).filter((x) => x.id !== it.id) }, "Item deleted")}>Delete</button>
+            <HoldButton className="btn sm sec" disabled={dis} onConfirm={() => save({ ...p, items: (p.items ?? []).filter((x) => x.id !== it.id) }, "Item deleted")}>Delete</HoldButton>
           </div>
         ))}
         <div className="row" style={{ marginTop: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
@@ -174,7 +175,7 @@ export function RatesPage({ api, canEdit, onChanged }: { api: DataApi; canEdit: 
         {(p.companies ?? []).map((c) => (
           <div key={c.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 0", borderTop: "1px solid var(--line, #e3e6ec)" }}>
             <div style={{ flex: 1 }}><strong>{c.name}</strong> <span className="mute">· GSTIN {c.gstin}</span></div>
-            <button className="btn sm sec" disabled={dis} onClick={() => save({ ...p, companies: (p.companies ?? []).filter((x) => x.id !== c.id) }, "Company deleted")}>Delete</button>
+            <HoldButton className="btn sm sec" disabled={dis} onConfirm={() => save({ ...p, companies: (p.companies ?? []).filter((x) => x.id !== c.id) }, "Company deleted")}>Delete</HoldButton>
           </div>
         ))}
         <div className="row" style={{ marginTop: 10, alignItems: "flex-end" }}>

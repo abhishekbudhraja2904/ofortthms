@@ -8,6 +8,7 @@ import type { HlsRoomState } from "../domain/hls.ts";
 import { CheckInSheet } from "./CheckIn.tsx";
 import { KeysModal, SimpleCheckOut } from "./Keys.tsx";
 import { Modal, fmtDay, useAction, useToast } from "./kit.tsx";
+import { HoldButton, Loading, ActionButton } from "./fx.tsx";
 
 // The front desk of a lock-software (HLS) hotel: every room, and a guest card straight from the room.
 // A guest card needs a booking, so a free room is booked first (a name and the days), then the card is made.
@@ -33,7 +34,7 @@ export function HlsRooms({ api, lock, staff, goStaffCards }: { api: DataApi; loc
   useEffect(() => { load(); }, [load]);
 
   if (loadError) return <div className="banner" role="alert">{loadError} <button className="btn sm sec" onClick={load}>Try again</button></div>;
-  if (!rooms) return <p className="mute">Loading rooms…</p>;
+  if (!rooms) return <Loading label="Loading rooms…" />;
 
   const state = (r: BoardRoom) => hlsRoomState(r.status);
   const count = (s: HlsRoomState) => rooms.filter((r) => state(r) === s).length;
@@ -111,7 +112,6 @@ function RoomSheet({ api, room, state, booking, onClose, onChanged, onCard, onKe
   const [leave, setLeave] = useState(addDays(today, 1));
   const [problem, setProblem] = useState("");
   const [ref] = useState(() => Math.random().toString(36).slice(2, 10));
-  const [sure, setSure] = useState(false);
 
   const setArrival = (d: string) => { if (!d) return; setArrive(d); if (leave <= d) setLeave(addDays(d, 1)); };
 
@@ -157,7 +157,7 @@ function RoomSheet({ api, room, state, booking, onClose, onChanged, onCard, onKe
           <div className="err" role="alert">{problem || error}</div>
           <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
             <button className="btn sec" disabled={busy} onClick={onClose}>Not now</button>
-            <button className="btn" disabled={busy} onClick={book}>{busy ? "Booking…" : arrive === today ? "Book and make guest card" : "Book"}</button>
+            <ActionButton busy={busy} onClick={book}>{busy ? "Booking…" : arrive === today ? "Book and make guest card" : "Book"}</ActionButton>
           </div>
         </>
       )}
@@ -167,18 +167,10 @@ function RoomSheet({ api, room, state, booking, onClose, onChanged, onCard, onKe
           <p style={{ margin: "0 0 4px" }}><b>{booking.guest_name}</b> arrives today.</p>
           <p className="sm mute" style={{ margin: "0 0 12px" }}>{fmtDay(booking.check_in)} to {fmtDay(booking.check_out)} · {booking.nights} night{booking.nights > 1 ? "s" : ""}</p>
           <div className="err" role="alert">{error}</div>
-          {sure ? (
-            <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", alignItems: "center" }}>
-              <span style={{ marginRight: "auto" }}>Cancel this booking?</span>
-              <button className="btn sec" disabled={busy} onClick={() => setSure(false)}>Keep it</button>
-              <button className="btn" disabled={busy} onClick={cancel}>Yes, cancel</button>
-            </div>
-          ) : (
-            <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
-              <button className="btn sec" onClick={() => setSure(true)}>Cancel booking</button>
-              <button className="btn" onClick={() => onCard(booking)}>Make guest card</button>
-            </div>
-          )}
+          <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+            <HoldButton className="btn sec" disabled={busy} onConfirm={cancel}>Cancel booking</HoldButton>
+            <button className="btn" onClick={() => onCard(booking)}>Make guest card</button>
+          </div>
         </>
       )}
 

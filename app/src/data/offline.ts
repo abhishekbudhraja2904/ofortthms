@@ -655,6 +655,8 @@ export class OfflineApi implements DataApi, OfflineControl {
   removeBanquetItem(chargeId: string, reason: string): Promise<void> { return this.needsInternet("removeBanquetItem", "Banquet bookings", [chargeId, reason]); }
   payBanquet(eventId: string, pay: { mode: PaymentMode; amount: number; reference?: string; client_ref?: string }): Promise<void> { return this.needsInternet("payBanquet", "Banquet bookings", [eventId, pay]); }
   finalBanquetBill(eventId: string, invoice?: { customerName?: string; customerGstin?: string }): Promise<string> { return this.needsInternet("finalBanquetBill", "Banquet bookings", [eventId, invoice]); }
+  getUiEffects(): Promise<Record<string, boolean>> { return this.needsInternet("getUiEffects", "The look-and-feel setting", []); }
+  adminSetUiEffect(key: string, on: boolean): Promise<Record<string, boolean>> { return this.needsInternet("adminSetUiEffect", "Changing a setting", [key, on]); }
   myFeatures(): Promise<HotelFeatures | null> { return this.needsInternet("myFeatures", "The plan details", []); }
   adminSetFeatures(hotelId: string, plan: string, features: Feature[]): Promise<void> { return this.needsInternet("adminSetFeatures", "Changing features", [hotelId, plan, features]); }
   getSubscription(): Promise<SubscriptionInfo | null> { return this.needsInternet("getSubscription", "The subscription status", []); }

@@ -10,6 +10,7 @@ import { HotelCtx, Modal, fmtDay, useToast } from "./kit.tsx";
 import { Sheet } from "./CheckIn.tsx";
 import { AdvancePanel } from "./Advance.tsx";
 import { CheckInSheet } from "./CheckIn.tsx";
+import { HoldButton } from "./fx.tsx";
 
 const ref = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 const msg = (e: unknown) => (e as Error).message;
@@ -339,7 +340,7 @@ export function GroupSheet({ api, groupId, lock, staff, onClose, onChanged }: {
             <b className="sm">Cancel {sel.filter((r) => r.status === "booked").length} ticked booking{sel.filter((r) => r.status === "booked").length === 1 ? "" : "s"}</b>
             {anyIn && <p className="sm mute">Rooms already checked in are not cancelled.</p>}
             <div className="field" style={{ marginTop: 8 }}><label className="f" htmlFor="gc-why">Reason (optional)</label><input id="gc-why" value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Fewer guests coming" /></div>
-            <div style={{ display: "flex", justifyContent: "flex-end" }}><button className="btn red" disabled={busy} onClick={cancel}>Cancel bookings</button></div>
+            <div style={{ display: "flex", justifyContent: "flex-end" }}><HoldButton className="btn red" disabled={busy} onConfirm={cancel}>Cancel bookings</HoldButton></div>
           </div>
         )}
       </>}

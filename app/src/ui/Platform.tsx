@@ -7,6 +7,9 @@ import { FEATURES, type ChannexBookingsStatus, type ChannexRunResult, type Chann
 import { addDays, nightsBetween, todayIn } from "../domain/availability.ts";
 import { PasswordInput, useAction, useToast, fmtDay } from "./kit.tsx";
 import { money } from "./Billing.tsx";
+import { HoldButton, Switch, useFx } from "./fx.tsx";
+import { FX_INFO, FX_KEYS, parseFx } from "../domain/fx.ts";
+import type { FxKey } from "../domain/fx.ts";
 
 export const STATE_WORD: Record<SubscriptionState, { label: string; cls: string }> = {
   ok: { label: "Paid", cls: "st-ready" },
@@ -177,7 +180,7 @@ export function PlatformPage({ api }: { api: DataApi }) {
         const text = inviteText(invite, url);
         const num = waNumber(invite.phone);
         return (
-          <div className="card" style={{ marginBottom: 16 }}>
+      <div className="card" style={{ marginBottom: 16 }}>
             <h3 style={{ marginTop: 0 }}>Send the invitation to {invite.name.trim()}</h3>
             <p className="sm mute">The login is ready. Nothing has been sent yet. Choose how to send it; the message opens in your own WhatsApp or email, ready for you to send.</p>
             <pre style={{ whiteSpace: "pre-wrap", font: "inherit", background: "var(--soft, rgba(127,127,127,.12))", borderRadius: 12, padding: 12, margin: "0 0 12px" }}>{text}</pre>
@@ -209,7 +212,7 @@ export function PlatformPage({ api }: { api: DataApi }) {
             {(sum?.recent ?? []).map((x) => (
               <div key={x.id} className="arr" style={{ borderTop: "1px solid var(--line)", padding: "8px 0" }}>
                 <div><b>{money(x.amount)}</b> <span className="sm mute">· {x.hotel} · {fmtDay(x.paid_on)} · {x.months === 12 ? "1 year" : x.months === 1 ? "1 month" : `${x.months} months`}{x.note ? ` · ${x.note}` : ""}</span></div>
-                <button className="btn sm sec" disabled={act.busy} onClick={() => removePay(x.id, x.hotel)}>Remove</button>
+                <HoldButton className="btn sm sec" disabled={act.busy} onConfirm={() => removePay(x.id, x.hotel)}>Remove</HoldButton>
               </div>
             ))}
           </div>
@@ -280,6 +283,7 @@ export function PlatformPage({ api }: { api: DataApi }) {
           )}
         </div>
       </div>
+      <LookAndFeel api={api} />
       <div className="card" style={{ marginBottom: 16 }}>
         {!adding && <div className="arr"><div><b>New hotel</b><div className="sm mute">Enter the hotel's name and details and the owner's login. The hotel shows in the list below straight away. The owner signs in, chooses their own password and only says how many rooms there are.</div></div><button className="btn" onClick={() => setAdding(true)}>Add hotel</button></div>}
         {adding && (
@@ -310,13 +314,13 @@ export function PlatformPage({ api }: { api: DataApi }) {
               <div className="card" style={{ margin: "10px 0" }}>
                 <p style={{ marginTop: 0 }}><b>{taken.email}</b> is on the staff of <b>{taken.hotel}</b>.</p>
                 <p className="sm mute">You can take this login off that hotel's staff entirely. The login keeps working and keeps its password, and it can then be the owner of this new hotel. If it was {taken.hotel}'s only owner, that hotel is left without one until you add another.</p>
-                <button className="btn sm" disabled={addAct.busy} onClick={() => addAct.run(async () => {
+                <HoldButton className="btn sm" disabled={addAct.busy} onConfirm={() => addAct.run(async () => {
                   const was = await api.adminReleaseLogin(taken.id);
                   setTaken(null); addAct.setError(""); toast(`Taken off ${was}. Press Add hotel to go on.`); await load();
-                })}>Remove it from {taken.hotel}'s staff</button>
+                })}>Remove it from {taken.hotel}'s staff</HoldButton>
               </div>
             )}
-            <button className="btn" disabled={addAct.busy} onClick={addOwner}>{addAct.busy ? "Adding…" : "Add hotel"}</button>
+            <ActionButton busy={addAct.busy} onClick={addOwner}>{addAct.busy ? "Adding…" : "Add hotel"}</ActionButton>
             <button className="btn sec" style={{ marginLeft: 8 }} onClick={() => { setAdding(false); addAct.setError(""); }}>Cancel</button>
           </div>
         )}
@@ -386,10 +390,10 @@ export function PlatformPage({ api }: { api: DataApi }) {
                     <div className="field" style={{ marginTop: 8 }}><label className="f" htmlFor={"pl-plan-" + h.hotel_id}>Plan name (what you sold them)</label>
                       <input id={"pl-plan-" + h.hotel_id} value={plan} onChange={(e) => setPlan(e.target.value)} placeholder="Basic, Plus, Advanced" /></div>
                     <div className="sm mute" style={{ marginBottom: 6 }}>Features switched on</div>
-                    <label className="pfrow"><input type="checkbox" checked disabled /> Rooms, bills and keys <span className="sm mute">(always on)</span></label>
+                    <div className="pfrow"><Switch checked disabled onChange={() => {}}>Rooms, bills and keys <span className="sm mute">(always on)</span></Switch></div>
                     {FEATURES.map((f) => (
-                      <label key={f.key} className="pfrow"><input type="checkbox" checked={feats.includes(f.key)}
-                        onChange={(e) => setFeats((x) => (e.target.checked ? [...x, f.key] : x.filter((k) => k !== f.key)))} /> {f.label}</label>
+                      <div key={f.key} className="pfrow"><Switch checked={feats.includes(f.key)}
+                        onChange={(on) => setFeats((x) => (on ? [...x, f.key] : x.filter((k) => k !== f.key)))}>{f.label}</Switch></div>
                     ))}
                     <p className="sm mute" style={{ margin: "8px 0" }}>Switching a feature off keeps its old records readable; only new entries stop.</p>
                     <button className="btn sec" disabled={act.busy} onClick={() => saveFeatures(h)}>Save plan and features</button>
@@ -399,7 +403,7 @@ export function PlatformPage({ api }: { api: DataApi }) {
                     <p className="sm mute" style={{ margin: "6px 0 8px" }}>Switch on for hotels under AMC. Their Service tab then shows all the AMC perks: lock care reminders, video-call support, yearly report and free months for referrals.</p>
                     {!amc ? <div className="sm mute">Loading…</div> : (
                       <>
-                        <label className="pfrow"><input type="checkbox" checked={amc.live} disabled={amcAct.busy} onChange={(e) => saveAmc(h, { ...amc, live: e.target.checked })} /> AMC perks switched on</label>
+                        <div className="pfrow"><Switch checked={amc.live} disabled={amcAct.busy} onChange={(on) => saveAmc(h, { ...amc, live: on })}>AMC perks switched on</Switch></div>
                         <div className="field" style={{ marginTop: 8 }}><label className="f" htmlFor={"pl-amc-" + h.hotel_id}>AMC covered till (optional)</label>
                           <input id={"pl-amc-" + h.hotel_id} type="date" value={amc.until} onChange={(e) => setAmc({ ...amc, until: e.target.value })} /></div>
                         <button className="btn sm sec" disabled={amcAct.busy} onClick={() => saveAmc(h, amc)}>Save AMC date</button>
@@ -445,5 +449,43 @@ export function PlatformPage({ api }: { api: DataApi }) {
         })}
       </div>
     </>
+  );
+}
+
+/** Switch each look-and-feel effect on or off for every hotel. Anything not listed here stays on. */
+function LookAndFeel({ api }: { api: DataApi }) {
+  const { saved, setSaved } = useFx();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const reduced = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const set = async (k: FxKey, on: boolean) => {
+    const before = saved;
+    setSaved({ ...saved, [k]: on }); setBusy(true); setErr("");
+    try { setSaved(parseFx(await api.adminSetUiEffect(k, on))); }
+    catch (e) { setSaved(before); setErr((e as Error).message); }
+    finally { setBusy(false); }
+  };
+  const all = async (on: boolean) => { for (const k of FX_KEYS) if (saved[k] !== on) await set(k, on); };
+  const onCount = FX_KEYS.filter((k) => saved[k]).length;
+  return (
+    <div className="card" style={{ marginBottom: 16 }}>
+      <div className="arr" style={{ borderBottom: 0, paddingTop: 0 }}>
+        <div><b>Look and feel</b><div className="sm mute">Small animations that make the HMS feel finished. {onCount} of {FX_KEYS.length} are on, for every hotel. A device set to "reduce motion" never shows them.</div></div>
+        <div style={{ display: "flex", gap: 8 }}>
+          <button className="btn sm sec" disabled={busy || onCount === FX_KEYS.length} onClick={() => all(true)}>All on</button>
+          <button className="btn sm sec" disabled={busy || onCount === 0} onClick={() => all(false)}>All off</button>
+        </div>
+      </div>
+      {reduced && <p className="sm mute" style={{ margin: "0 0 8px" }}>This device is set to reduce motion, so you will not see them here. Hotels on other devices still do.</p>}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(300px,1fr))", gap: "10px 24px" }}>
+        {FX_KEYS.map((k) => (
+          <div key={k}>
+            <Switch checked={saved[k]} disabled={busy} onChange={(on) => set(k, on)}><b>{FX_INFO[k].label}</b></Switch>
+            <div className="sm mute" style={{ margin: "2px 0 0 54px" }}>{FX_INFO[k].blurb}</div>
+          </div>
+        ))}
+      </div>
+      {err && <div className="err" role="alert">{err}</div>}
+    </div>
   );
 }

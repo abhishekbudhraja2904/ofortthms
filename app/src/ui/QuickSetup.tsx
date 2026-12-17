@@ -5,6 +5,7 @@ import type { DataApi } from "../data/api.ts";
 import { isHls } from "../domain/hls.ts";
 import { useAction } from "./kit.tsx";
 import { Field, Stepper } from "./Wizard.tsx";
+import { ActionButton } from "./fx.tsx";
 
 /** The owner's first login when the platform owner has already made the hotel: floors, rooms and their numbers. */
 export function QuickSetup({ api, hotelName, ownerName, onDone, onSignOut }: { api: DataApi; hotelName: string; ownerName: string; onDone: () => void; onSignOut?: () => void }) {
@@ -120,7 +121,7 @@ export function QuickSetup({ api, hotelName, ownerName, onDone, onSignOut }: { a
           <div className="err" role="alert">{problem || error}</div>
           <div className="foot">
             {onSignOut && <button className="btn sec" disabled={busy} onClick={onSignOut}>Sign out</button>}
-            <button className="btn green" disabled={busy || hls === null} onClick={finish}>{busy ? "Setting up…" : "Finish"}</button>
+            <ActionButton className="btn green" busy={busy} disabled={hls === null} onClick={finish}>{busy ? "Setting up…" : "Finish"}</ActionButton>
           </div>
         </div>
       </section>

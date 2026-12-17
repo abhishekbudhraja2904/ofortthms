@@ -6,6 +6,7 @@ import type { BoardRoom, HkStaff, HkTask, StaffRole, TicketPriority } from "../d
 import { todayIn } from "../domain/availability.ts";
 import { useAction, useToast } from "./kit.tsx";
 import { Sheet } from "./CheckIn.tsx";
+import { Loading } from "./fx.tsx";
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 const ME_KEY = "ofort-hk-me";
@@ -67,7 +68,7 @@ export function HousekeepingPage({ api, role, onChanged }: { api: DataApi; role?
   const doneToday = done.filter((t) => t.done_at && todayIn() === new Date(t.done_at).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })).length;
 
   if (loadError) return <div className="banner" role="alert">{loadError} <button className="btn sm sec" onClick={load}>Try again</button></div>;
-  if (!tasks) return <p className="mute">Loading…</p>;
+  if (!tasks) return <Loading />;
 
   const start = async (t: HkTask) => {
     const ok = await run(async () => { await api.hkStart(t.id); return true; });

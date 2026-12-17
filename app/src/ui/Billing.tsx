@@ -8,6 +8,7 @@ import type { Item } from "../domain/pricing.ts";
 import { removeKeysAtCheckout } from "./PhoneKeys.tsx";
 import { FeaturesCtx, HotelCtx, Modal, fmtDay, useAction, useIsOffline, useToast } from "./kit.tsx";
 import { CheckOutSheet } from "./CheckOut.tsx";
+import { Loading,  } from "./fx.tsx";
 
 export const money = (n: number) => "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
@@ -373,7 +374,7 @@ export function BillingPage({ api, onChanged }: { api: DataApi; onChanged?: () =
   }, [api]);
   useEffect(() => { load(); }, [load]);
   if (loadError) return <div className="banner" role="alert">{loadError} <button className="btn sm sec" onClick={load}>Try again</button></div>;
-  if (!rooms) return <p className="mute">Loading…</p>;
+  if (!rooms) return <Loading />;
   const today = todayIn();
   return (
     <>
@@ -407,7 +408,7 @@ export function InvoicesPage({ api, onChanged }: { api: DataApi; onChanged?: () 
   }, [api]);
   useEffect(() => { load(); }, [load]);
   if (loadError) return <div className="banner" role="alert">{loadError} <button className="btn sm sec" onClick={load}>Try again</button></div>;
-  if (!rows) return <p className="mute">Loading…</p>;
+  if (!rows) return <Loading />;
   const shown = rows.filter((r) => !q.trim() || (r.invoice_no + " " + r.customer_name + " " + r.room).toLowerCase().includes(q.trim().toLowerCase()));
   return (
     <>

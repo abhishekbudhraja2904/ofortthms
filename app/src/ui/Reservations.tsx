@@ -11,6 +11,7 @@ import { ChangeDates, GroupSheet, NewGroupSheet } from "./Groups.tsx";
 import type { LockProvider } from "../../../lock/types.ts";
 import { AdvancePanel } from "./Advance.tsx";
 import { HotelCtx, Modal, fmtDay, useAction, useToast } from "./kit.tsx";
+import { HoldButton } from "./fx.tsx";
 
 type Tab = "upcoming" | "today" | "cancelled";
 
@@ -310,7 +311,7 @@ function CancelBooking({ api, res, heldAmt, onClose, onSaved }: { api: DataApi; 
       <div className="err" role="alert">{error}</div>
       <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 8 }}>
         <button className="btn sec" onClick={onClose}>Keep booking</button>
-        <button className="btn red" disabled={busy} onClick={go}>Cancel booking</button>
+        <HoldButton className="btn red" disabled={busy} onConfirm={go}>Cancel booking</HoldButton>
       </div>
     </Modal>
   );

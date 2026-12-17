@@ -268,6 +268,10 @@ export interface DataApi {
   finalBanquetBill(eventId: string, invoice?: { customerName?: string; customerGstin?: string }): Promise<string>;
   /** Plan name and extra features of the signed-in hotel. */
   myFeatures(): Promise<HotelFeatures | null>;
+  /** The look-and-feel effects the platform owner has switched off ({effect: false}). Anything missing is on. */
+  getUiEffects(): Promise<Record<string, boolean>>;
+  /** Platform owner only. Returns the whole saved setting. */
+  adminSetUiEffect(key: string, on: boolean): Promise<Record<string, boolean>>;
   /** Platform owner: set a hotel's plan name and features. */
   adminSetFeatures(hotelId: string, plan: string, features: Feature[]): Promise<void>;
   /** True only for the platform owner's login. */

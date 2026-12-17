@@ -4,6 +4,7 @@ import type { Hotel, StaffRole, SubscriptionInfo, HotelFeatures } from "../domai
 import { LockError, type LockProvider } from "../../../lock/types.ts";
 import { FrontDesk } from "./FrontDesk.tsx";
 import { HlsRooms } from "./HlsRooms.tsx";
+import { FxProvider, useGlide } from "./fx.tsx";
 import { BillingPage, InvoicesPage } from "./Billing.tsx";
 import { HousekeepingPage } from "./Housekeeping.tsx";
 import { RestaurantPage } from "./Restaurant.tsx";
@@ -137,7 +138,13 @@ function ChangePassword({ api, onClose, required, onSignOut }: { api: DataApi; o
   return <Modal title="Change my password" onClose={onClose}>{form}</Modal>;
 }
 
-export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; auth?: AuthApi; lock?: LockProvider; offline?: OfflineControl; demo?: { down: boolean; toggle: () => void } }) {
+type AppProps = { api: DataApi; auth?: AuthApi; lock?: LockProvider; offline?: OfflineControl; demo?: { down: boolean; toggle: () => void } };
+/** The whole app sits inside the look-and-feel switches (Platform page, "Look and feel"). */
+export function App(props: AppProps) {
+  return <FxProvider api={props.api}><AppShell {...props} /></FxProvider>;
+}
+
+function AppShell({ api, auth, lock: lockIn, offline, demo }: AppProps) {
   const [staff, setStaff] = useState("Front desk");
   const [theme, setTheme] = useState<"light" | "dark">(() => (document.documentElement.dataset.theme === "dark" ? "dark" : "light"));
   const flipTheme = () => {
@@ -192,6 +199,8 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
   const [featsFresh, setFeatsFresh] = useState(false);
   const [feats, setFeats] = useState<HotelFeatures | null>(() => { try { return JSON.parse(localStorage.getItem("ofortt.features") || "null"); } catch { return null; } });
   const hls = isHls(feats?.features);
+  const navRef = useGlide<HTMLElement>("button.on");
+  const tabsRef = useGlide<HTMLDivElement>("button.on");
   // A lock-software-only hotel lands on its own pages, not on a locked HMS page.
   const hlsLanded = React.useRef(false);
   useEffect(() => { if (hls && !hlsLanded.current) { hlsLanded.current = true; setPage((p) => (hlsLocked(p) ? "keys" : p)); } }, [hls]);
@@ -262,7 +271,7 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
         <aside className="side">
           <div className="brand"><img src="logo-dark.svg" alt="OFORTT" /><small>HMS</small></div>
           <div className="hotelbox"><span>Hotel</span>{hotel.name}</div>
-          <nav className="nav">
+          <nav className="nav" ref={navRef}>
             {(admin ? [...NAV, PLATFORM_NAV] : NAV).map((g) => ({ ...g, items: g.items.filter((it) => canSee(role, it.page) && (!(it.page === "restaurant" || it.page === "banquet") || !!feats?.features.includes(it.page)) && (it.page !== "phonekeys" || (canSetLocks && !!feats?.features.includes("phone_keys")))) })).filter((g) => g.items.length > 0).map((g) => (
               <React.Fragment key={g.group}>
                 <div className="grp">{g.group}</div>
@@ -289,7 +298,7 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
           <OfflineBar control={offline} demo={demo} />
           <SubscriptionBanner sub={sub} role={role} />
           {(TABS[entryOf(page)] ?? []).filter((t) => canSee(role, t.page)).length > 1 && (
-            <div className="pagetabs" role="tablist">
+            <div className="pagetabs" role="tablist" ref={tabsRef}>
               {TABS[entryOf(page)]!.filter((t) => canSee(role, t.page)).map((t) => (
                 <button key={t.page} role="tab" aria-selected={page === t.page} className={page === t.page ? "on" : ""} onClick={() => (t.page === "reservations" ? goRes() : setPage(t.page))}>
                   {t.label}{hls && hlsLocked(t.page) && <span aria-label="Part of the HMS"> 🔒</span>}{t.page === "approvals" && pendingCount > 0 && <span className="navbadge">{pendingCount}</span>}
