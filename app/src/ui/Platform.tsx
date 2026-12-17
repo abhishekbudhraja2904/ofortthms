@@ -334,17 +334,17 @@ export function PlatformPage({ api }: { api: DataApi }) {
           const w = STATE_WORD[h.state];
           return (
             <div key={h.hotel_id} style={{ borderTop: "1px solid var(--line)", padding: "12px 0" }}>
-              <div className="arr">
-                <div>
+              <div className="arr" style={{ flexWrap: "wrap" }}>
+                <div style={{ flex: "1 1 300px", minWidth: 0 }}>
                   <b>{h.name}</b> <span className="chip st-inhouse" style={{ marginLeft: 6 }}>{h.rooms} rooms</span> <span className={"chip " + w.cls} style={{ marginLeft: 6 }}>{w.label}</span>
-                  {(h.plan_code || (h.features ?? []).length > 0) && <span className="chip st-arriving" style={{ marginLeft: 6 }}>{[h.plan_code, (h.features ?? []).map((f) => FEATURES.find((x) => x.key === f)?.label ?? f).join(", ")].filter(Boolean).join(" · ")}</span>}
+                  {(h.plan_code || (h.features ?? []).length > 0) && <span className="chip st-arriving" style={{ marginLeft: 6, whiteSpace: "normal" }}>{[h.plan_code, (h.features ?? []).map((f) => FEATURES.find((x) => x.key === f)?.label ?? f).join(", ")].filter(Boolean).join(" · ")}</span>}
                   <div className="sm mute">
                     {[h.city, h.owner_name && `Owner ${h.owner_name}`, h.owner_email].filter(Boolean).join(" · ") || "No owner yet"}
                     {" · "}{h.status === "suspended" || h.status === "cancelled" ? "On hold" : h.valid_until ? `Paid until ${fmtDay(h.valid_until)}${h.days_left != null ? (h.days_left >= 0 ? ` (${h.days_left} days left)` : ` (${-h.days_left} days late)`) : ""}` : "No due date set"}
                     {h.monthly != null ? ` · ₹${h.monthly.toLocaleString("en-IN")} a year` : ""}
                   </div>
                 </div>
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6, flex: "none" }}>
                   <button className="btn sm" disabled={act.busy} onClick={() => startPay(h)}>{payFor === h.hotel_id ? "Cancel" : "Record payment"}</button>
                   <button className="btn sm sec" onClick={() => edit(h)}>{open === h.hotel_id ? "Close" : "Details"}</button>
                   {h.status === "suspended" || h.status === "cancelled"
