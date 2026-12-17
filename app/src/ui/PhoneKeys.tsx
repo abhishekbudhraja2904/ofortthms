@@ -252,3 +252,19 @@ export function StaffPhoneKeys({ api, rooms }: { api: DataApi; rooms: BoardRoom[
     </div>
   );
 }
+
+/** The Phone keys page: which lock is on which room, and master and housekeeping keys. Guest keys are sent from the stay's Keys sheet. */
+export function PhoneKeysPage({ api }: { api: DataApi }) {
+  const [rooms, setRooms] = useState<BoardRoom[] | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => { api.listRoomBoard().then(setRooms).catch((e) => setErr((e as Error).message)); }, [api]);
+  return (
+    <div>
+      <h2 style={{ marginTop: 0 }}>Phone keys</h2>
+      <p className="sm mute">Guests get their key from the stay's <b>Keys</b> sheet, under <b>Phone key</b>. Set up the locks and staff keys here.</p>
+      {err && <div className="banner bad" role="alert">{err}</div>}
+      {!rooms && !err && <p className="mute">Loading…</p>}
+      {rooms && <><PhoneLocksCard api={api} rooms={rooms} /><StaffPhoneKeys api={api} rooms={rooms} /></>}
+    </div>
+  );
+}
