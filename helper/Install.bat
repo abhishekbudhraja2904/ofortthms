@@ -9,6 +9,8 @@ if not errorlevel 1 (
   exit /b 1
 )
 echo OFORTT key-card helper: install
+rem Files from a downloaded zip are marked as blocked by Windows. Unblock them so the lock DLLs can load.
+powershell -NoProfile -Command "Get-ChildItem -LiteralPath . | Unblock-File" >nul 2>&1
 echo.
 for %%F in (KeyCardHelper.exe proRFL.dll d12.dll d12c.dll AESDIT.dll InstallAutoStart.bat) do (
   if not exist "%%F" (
