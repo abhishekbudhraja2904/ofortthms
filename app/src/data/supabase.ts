@@ -276,12 +276,12 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     async issuePhoneKey(stayId, receiver) { return workerPost("/api/ttlock/issue", { stay_id: stayId, receiver }); },
     async removePhoneKeys(stayId) { return workerPost("/api/ttlock/remove", { stay_id: stayId }); },
     async listStaffPhoneKeys() {
-      const rows = await run<any[]>(sb.from("staff_phone_keys").select("batch_id,kind,holder,receiver,floors,ends_at,created_at").eq("status", "active").order("created_at", { ascending: false }));
+      const rows = await run<any[]>(sb.from("staff_phone_keys").select("batch_id,kind,holder,receiver,floors,deadbolt,ends_at,created_at").eq("status", "active").order("created_at", { ascending: false }));
       const by = new Map<string, StaffKeyBatch>();
       for (const r of rows) {
         const b = by.get(r.batch_id);
         if (b) b.locks++;
-        else by.set(r.batch_id, { batch_id: r.batch_id, kind: r.kind === "master" ? "master" : "housekeeping", holder: r.holder, receiver: r.receiver, floors: Array.isArray(r.floors) ? r.floors.map(Number) : null, locks: 1, ends_at: r.ends_at });
+        else by.set(r.batch_id, { batch_id: r.batch_id, kind: r.kind === "master" ? "master" : "housekeeping", holder: r.holder, receiver: r.receiver, floors: Array.isArray(r.floors) ? r.floors.map(Number) : null, locks: 1, ends_at: r.ends_at, deadbolt: !!r.deadbolt });
       }
       return [...by.values()];
     },

@@ -4,7 +4,7 @@
 
 import { changes, chunk, desired, type JobHotel } from "./ari.ts";
 import { slimRevision } from "./bookings.ts";
-import { STAFF_CHUNK, ttDeleteChunk, ttDeleteEkey, ttLockList, ttSendEkey, ttSendKey, ttSendStaffChunk, type TtEnv } from "./ttlock.ts";
+import { STAFF_CHUNK, STAFF_CHUNK_ADMIN, ttDeleteChunk, ttDeleteEkey, ttLockList, ttSendEkey, ttSendKey, ttSendStaffChunk, type TtEnv } from "./ttlock.ts";
 
 export interface Env extends TtEnv {
   ASSETS: { fetch(request: Request): Promise<Response> };
@@ -357,6 +357,8 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });
     let b: any = {}; try { b = await request.json(); } catch { /* checked below */ }
     const batch = String(b?.batch ?? ""), kind = String(b?.kind ?? ""), holder = String(b?.holder ?? "").trim(), receiver = String(b?.receiver ?? "").trim();
+    const deadbolt = kind === "master" && b?.deadbolt === true;
+    const chunk = deadbolt ? STAFF_CHUNK_ADMIN : STAFF_CHUNK;
     const days = Number(b?.days), offset = Math.max(0, Math.floor(Number(b?.offset ?? 0)));
     const floors: number[] = Array.isArray(b?.floors) ? b.floors.map(Number).filter((n: number) => Number.isInteger(n)) : [];
     if (!/^[0-9a-f-]{36}$/i.test(batch)) return json(200, { ok: false, message: "Something went wrong with the request. Reload and try again." });
@@ -366,18 +368,18 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     const prep = await callerRpc(request, env, "staff_key_prepare", { p_kind: kind, p_floors: kind === "housekeeping" ? floors : null, p_days: days });
     if (!prep.ok) return json(200, { ok: false, message: prep.message });
     const all: number[] = (prep.data.locks as unknown[]).map(Number);
-    const slice = all.slice(offset, offset + STAFF_CHUNK);
+    const slice = all.slice(offset, offset + chunk);
     if (slice.length === 0) return json(200, { ok: true, message: "Done.", sent: 0, total: all.length, next_offset: null });
-    const r = await ttSendStaffChunk(env, slice, { receiver, keyName: kind === "master" ? "Master" : "Housekeeping", startMs: Number(prep.data.start_ms), endMs: Number(prep.data.end_ms) });
+    const r = await ttSendStaffChunk(env, slice, { receiver, keyName: kind === "master" ? "Master" : "Housekeeping", startMs: Number(prep.data.start_ms), endMs: Number(prep.data.end_ms), deadbolt });
     if (r.sent.length > 0) {
-      const rec = await callerRpc(request, env, "staff_key_record_many", { p_batch: batch, p_kind: kind, p_holder: holder, p_receiver: receiver, p_floors: kind === "housekeeping" ? floors : null, p_end_ms: Number(prep.data.end_ms), p_items: r.sent });
+      const rec = await callerRpc(request, env, "staff_key_record_many", { p_batch: batch, p_kind: kind, p_holder: holder, p_receiver: receiver, p_floors: kind === "housekeeping" ? floors : null, p_end_ms: Number(prep.data.end_ms), p_items: r.sent, p_deadbolt: deadbolt });
       if (!rec.ok) {
         for (const s of r.sent) await ttDeleteEkey(env, s.key);   // never leave keys out there that we have no record of
         return json(200, { ok: false, message: "The keys could not be recorded, so they were taken back. " + rec.message });
       }
     }
     if (r.failed > 0) return json(200, { ok: false, message: `${r.sent.length} of ${slice.length} keys in this batch were sent, then TTLock refused: ${r.message} Use Remove on this person to take back the keys already sent, then try again.`, sent: r.sent.length, total: all.length, next_offset: null });
-    const next = offset + STAFF_CHUNK < all.length ? offset + STAFF_CHUNK : null;
+    const next = offset + chunk < all.length ? offset + chunk : null;
     return json(200, { ok: true, message: next === null ? `All ${all.length} ${all.length === 1 ? "key" : "keys"} sent to ${receiver}.` : "Sending…", sent: r.sent.length, total: all.length, next_offset: next });
   }
   if (path === "/api/ttlock/staff-remove") {

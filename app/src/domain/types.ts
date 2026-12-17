@@ -568,8 +568,8 @@ export interface PhoneKeyResult { ok: boolean; message: string; removed?: number
 
 /** Staff phone keys: a master key (every lock) or a housekeeping key (rooms on chosen floors). One person's keys are one batch. */
 export type StaffKeyKind = "master" | "housekeeping";
-export interface StaffKeyBatch { batch_id: string; kind: StaffKeyKind; holder: string; receiver: string; floors: number[] | null; locks: number; ends_at: string }
-export interface StaffKeyInput { batch: string; kind: StaffKeyKind; holder: string; receiver: string; floors: number[]; days: number; offset: number }
+export interface StaffKeyBatch { batch_id: string; kind: StaffKeyKind; holder: string; receiver: string; floors: number[] | null; locks: number; ends_at: string; deadbolt: boolean }
+export interface StaffKeyInput { batch: string; kind: StaffKeyKind; holder: string; receiver: string; floors: number[]; days: number; offset: number; deadbolt: boolean }
 export interface StaffKeyStep { ok: boolean; message: string; sent?: number; total?: number; next_offset?: number | null; removed?: number; remaining?: number }
 
 /** Result of sending a test phone key. */

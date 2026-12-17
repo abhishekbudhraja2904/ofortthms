@@ -110,17 +110,33 @@ export async function ttDeleteEkey(env: TtEnv, keyId: number, deps: TtDeps = rea
   return { ok: true, message: "Removed." };
 }
 
+/** Gives an existing key administrator rights on its lock (TTLock "authorized admin"). Used to try to open a locked deadbolt. */
+export async function ttAuthorizeEkey(env: TtEnv, lockId: number, keyId: number, deps: TtDeps = real, now: number = Date.now(), token?: string): Promise<{ ok: boolean; message: string }> {
+  const t = token ? { ok: true as const, token } : await ttToken(env, deps);
+  if (!t.ok) return { ok: false, message: t.message };
+  const j = await post(deps, base(env) + "/v3/key/authorize", { clientId: env.TTLOCK_CLIENT_ID!, accessToken: t.token, lockId, keyId, date: now });
+  if (!j) return { ok: false, message: "Could not reach TTLock." };
+  if (j.errcode) return { ok: false, message: `TTLock did not give admin rights (code ${Number(j.errcode)})${j.errmsg ? `: ${String(j.errmsg).slice(0, 120)}` : ""}.` };
+  return { ok: true, message: "Authorized." };
+}
+
 /** One chunk of a staff key: sends a key for each lock in the slice, signing in to TTLock once. Stops at the first failure so nothing is half-hidden. */
 export const STAFF_CHUNK = 25;
+/** With admin rights each lock needs two calls, so a chunk is smaller to stay inside the Worker's call limit. */
+export const STAFF_CHUNK_ADMIN = 12;
 export interface StaffChunk { sent: { lock: number; key: number }[]; failed: number; message: string }
-export async function ttSendStaffChunk(env: TtEnv, locks: number[], who: { receiver: string; keyName: string; startMs: number; endMs: number }, deps: TtDeps = real, now: number = Date.now()): Promise<StaffChunk> {
+export async function ttSendStaffChunk(env: TtEnv, locks: number[], who: { receiver: string; keyName: string; startMs: number; endMs: number; deadbolt?: boolean }, deps: TtDeps = real, now: number = Date.now()): Promise<StaffChunk> {
   const t = await ttToken(env, deps);
   if (!t.ok) return { sent: [], failed: locks.length, message: t.message };
   const sent: { lock: number; key: number }[] = [];
   for (const lock of locks) {
     const r = await ttSendEkey(env, { lockId: lock, receiver: who.receiver, startMs: who.startMs, endMs: who.endMs, keyName: who.keyName }, deps, now, t.token);
     if (!r.ok) return { sent, failed: locks.length - sent.length, message: r.message };
-    sent.push({ lock, key: r.keyId });
+    sent.push({ lock, key: r.keyId });                     // recorded even if the admin step below fails, so it can be removed
+    if (who.deadbolt) {
+      const a = await ttAuthorizeEkey(env, lock, r.keyId, deps, now, t.token);
+      if (!a.ok) return { sent, failed: locks.length - sent.length + 1, message: "The key was sent but could not be made an admin key. " + a.message };
+    }
   }
   return { sent, failed: 0, message: "ok" };
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { missingSecrets, ttDeleteChunk, ttSendStaffChunk, ttDeleteEkey, ttLockList, ttSendEkey, ttSendKey, ttToken, type TtDeps } from "../worker/ttlock.ts";
+import { missingSecrets, ttAuthorizeEkey, ttDeleteChunk, ttSendStaffChunk, ttDeleteEkey, ttLockList, ttSendEkey, ttSendKey, ttToken, type TtDeps } from "../worker/ttlock.ts";
 
 const md5 = async (s: string) => createHash("md5").update(s).digest("hex");
 const env = { TTLOCK_CLIENT_ID: "cid", TTLOCK_CLIENT_SECRET: "csecret", TTLOCK_USERNAME: "me@example.com", TTLOCK_PASSWORD: "Pass1234" };
@@ -119,5 +119,25 @@ function fake(answers: Record<string, unknown>, seen: { url: string; body: strin
   const del: TtDeps = { md5, fetch: (async (url: string) => { if (url.endsWith("/oauth2/token")) return { json: async () => ({ access_token: "t" }) } as Response; d++; return { json: async () => (d === 2 ? { errcode: -2018 } : { errcode: 0 }) } as Response; }) as unknown as typeof fetch };
   const x = await ttDeleteChunk(env, [{ id: "a", key_id: 1 }, { id: "b", key_id: 2 }, { id: "c", key_id: 3 }], del);
   assert.deepEqual(x.doneIds, ["a", "c"]); assert.equal(x.failed, 1); assert.match(x.message, /-2018/);
+}
+// 8. deadbolt: each key is made an admin key; a failure keeps the sent key in the list so it can be removed
+{
+  const seen: { url: string; body: string }[] = [];
+  let k = 500;
+  const ok: TtDeps = { md5, fetch: (async (url: string, init: any) => { seen.push({ url, body: String(init.body) }); return { json: async () => url.endsWith("/oauth2/token") ? { access_token: "tk" } : url.endsWith("/v3/key/send") ? { keyId: k++ } : { errcode: 0 } } as Response; }) as unknown as typeof fetch };
+  const r = await ttSendStaffChunk(env, [1, 2], { receiver: "s@x.co", keyName: "Master", startMs: 1, endMs: 2, deadbolt: true }, ok, 9);
+  assert.equal(r.sent.length, 2); assert.equal(r.failed, 0);
+  const auth = seen.filter((x) => x.url.endsWith("/v3/key/authorize"));
+  assert.equal(auth.length, 2); assert.ok(auth[0].body.includes("keyId=500") && auth[0].body.includes("lockId=1") && auth[0].body.includes("accessToken=tk"));
+  assert.equal(seen.filter((x) => x.url.endsWith("/oauth2/token")).length, 1);
+  // without the flag nothing is authorized
+  const s2: { url: string; body: string }[] = [];
+  await ttSendStaffChunk(env, [1], { receiver: "s@x.co", keyName: "Master", startMs: 1, endMs: 2 }, { md5, fetch: (async (url: string, init: any) => { s2.push({ url, body: String(init.body) }); return { json: async () => url.endsWith("/oauth2/token") ? { access_token: "t" } : { keyId: 1 } } as Response; }) as unknown as typeof fetch });
+  assert.ok(!s2.some((x) => x.url.endsWith("/v3/key/authorize")));
+  // the authorize call refused
+  const bad: TtDeps = { md5, fetch: (async (url: string) => ({ json: async () => url.endsWith("/oauth2/token") ? { access_token: "t" } : url.endsWith("/v3/key/send") ? { keyId: 77 } : { errcode: -2018, errmsg: "no" } }) as Response) as unknown as typeof fetch };
+  const f = await ttSendStaffChunk(env, [1, 2], { receiver: "s@x.co", keyName: "Master", startMs: 1, endMs: 2, deadbolt: true }, bad);
+  assert.deepEqual(f.sent, [{ lock: 1, key: 77 }]); assert.equal(f.failed, 2); assert.match(f.message, /could not be made an admin key/);
+  assert.equal((await ttAuthorizeEkey(env, 1, 2, bad)).ok, false);
 }
 console.log("ttlock: ok");

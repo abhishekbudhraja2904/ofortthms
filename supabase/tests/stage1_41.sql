@@ -57,6 +57,13 @@ select t.ok((staff_keys_to_remove(:'bt', 1) ->> 'remaining')::int = 2 and jsonb_
 select staff_key_mark_removed_many(array(select id from staff_phone_keys where batch_id = :'bt' and ttlock_key_id = 7001)) as gone \gset
 select t.ok(:gone = 1 and (staff_keys_to_remove(:'bt', 25) ->> 'remaining')::int = 1, 'one removed, one left');
 
+-- the deadbolt flag: kept for master keys only
+select gen_random_uuid() as bm \gset
+select staff_key_record_many(:'bm', 'master', 'Boss', 'boss@example.com', null, (:'pm'::jsonb ->> 'end_ms')::bigint, '[{"lock":603,"key":8001}]'::jsonb, true);
+select gen_random_uuid() as bh \gset
+select staff_key_record_many(:'bh', 'housekeeping', 'Maid', 'maid@example.com', array[2], (:'pm'::jsonb ->> 'end_ms')::bigint, '[{"lock":603,"key":8002}]'::jsonb, true);
+select t.ok((select deadbolt from staff_phone_keys where ttlock_key_id = 8001) and not (select deadbolt from staff_phone_keys where ttlock_key_id = 8002) and not (select deadbolt from staff_phone_keys where ttlock_key_id = 7002), 'only a master key can carry the deadbolt flag');
+
 -- who may
 select t.as_user(:'u2');
 select t.fails($q$select staff_key_prepare('master', null, 30)$q$, 'owner or manager only', 'front desk cannot send staff keys');

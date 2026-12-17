@@ -10,6 +10,7 @@ create table if not exists staff_phone_keys (
   holder          text not null check (length(trim(holder)) > 0),
   receiver        text not null check (length(trim(receiver)) > 0),
   floors          int[],
+  deadbolt        boolean not null default false,     -- sent as a TTLock authorized admin key, to try opening a locked deadbolt (master keys only)
   ttlock_lock_id  bigint not null,
   ttlock_key_id   bigint not null,
   ends_at         timestamptz not null,
@@ -57,15 +58,15 @@ begin
     'end_ms', (extract(epoch from now() + make_interval(days => p_days)) * 1000)::bigint);
 end $$;
 
-create or replace function staff_key_record_many(p_batch uuid, p_kind text, p_holder text, p_receiver text, p_floors int[], p_end_ms bigint, p_items jsonb) returns int
+create or replace function staff_key_record_many(p_batch uuid, p_kind text, p_holder text, p_receiver text, p_floors int[], p_end_ms bigint, p_items jsonb, p_deadbolt boolean default false) returns int
 language plpgsql security definer set search_path = public as $$
 declare h uuid := pk_staff_hotel(); it jsonb; n int := 0;
 begin
   if p_kind not in ('master', 'housekeeping') then raise exception 'Choose master or housekeeping'; end if;
   for it in select * from jsonb_array_elements(coalesce(p_items, '[]'::jsonb)) loop
     if not exists (select 1 from hotel_ttlocks where hotel_id = h and ttlock_lock_id = (it ->> 'lock')::bigint) then raise exception 'A lock in the list does not belong to this hotel'; end if;
-    insert into staff_phone_keys (hotel_id, batch_id, kind, holder, receiver, floors, ttlock_lock_id, ttlock_key_id, ends_at)
-    values (h, p_batch, p_kind, trim(p_holder), trim(p_receiver), case when p_kind = 'housekeeping' then p_floors end, (it ->> 'lock')::bigint, (it ->> 'key')::bigint, to_timestamp(p_end_ms / 1000.0));
+    insert into staff_phone_keys (hotel_id, batch_id, kind, holder, receiver, floors, deadbolt, ttlock_lock_id, ttlock_key_id, ends_at)
+    values (h, p_batch, p_kind, trim(p_holder), trim(p_receiver), case when p_kind = 'housekeeping' then p_floors end, coalesce(p_deadbolt, false) and p_kind = 'master', (it ->> 'lock')::bigint, (it ->> 'key')::bigint, to_timestamp(p_end_ms / 1000.0));
     n := n + 1;
   end loop;
   return n;
@@ -90,5 +91,5 @@ begin
   return n;
 end $$;
 
-revoke all on function pk_staff_hotel(), staff_key_prepare(text, int[], int), staff_key_record_many(uuid, text, text, text, int[], bigint, jsonb), staff_keys_to_remove(uuid, int), staff_key_mark_removed_many(uuid[]) from public;
-grant execute on function staff_key_prepare(text, int[], int), staff_key_record_many(uuid, text, text, text, int[], bigint, jsonb), staff_keys_to_remove(uuid, int), staff_key_mark_removed_many(uuid[]) to authenticated;
+revoke all on function pk_staff_hotel(), staff_key_prepare(text, int[], int), staff_key_record_many(uuid, text, text, text, int[], bigint, jsonb, boolean), staff_keys_to_remove(uuid, int), staff_key_mark_removed_many(uuid[]) from public;
+grant execute on function staff_key_prepare(text, int[], int), staff_key_record_many(uuid, text, text, text, int[], bigint, jsonb, boolean), staff_keys_to_remove(uuid, int), staff_key_mark_removed_many(uuid[]) to authenticated;

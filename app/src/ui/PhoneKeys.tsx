@@ -148,6 +148,7 @@ export function StaffPhoneKeys({ api, rooms }: { api: DataApi; rooms: BoardRoom[
   const [holder, setHolder] = useState("");
   const [to, setTo] = useState("");
   const [days, setDays] = useState("30");
+  const [deadbolt, setDeadbolt] = useState(false);
   const [floors, setFloors] = useState<number[]>([]);
   const [progress, setProgress] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -161,7 +162,7 @@ export function StaffPhoneKeys({ api, rooms }: { api: DataApi; rooms: BoardRoom[
     const batch = crypto.randomUUID();
     let offset: number | null = 0, last: StaffKeyStep | null = null;
     while (offset !== null) {
-      last = await api.issueStaffPhoneKeys({ batch, kind, holder: holder.trim(), receiver: to.trim(), floors, days: Number(days), offset });
+      last = await api.issueStaffPhoneKeys({ batch, kind, holder: holder.trim(), receiver: to.trim(), floors, days: Number(days), offset, deadbolt: kind === "master" && deadbolt });
       if (!last.ok) break;
       if (last.total) setProgress(`Sending keys… ${Math.min((offset ?? 0) + (last.sent ?? 0), last.total)} of ${last.total}`);
       offset = last.next_offset ?? null;
@@ -195,6 +196,12 @@ export function StaffPhoneKeys({ api, rooms }: { api: DataApi; rooms: BoardRoom[
         <input aria-label="Staff member's TTLock email or phone" style={{ flex: "1 1 200px" }} placeholder="Their TTLock email or phone" value={to} onChange={(e) => setTo(e.target.value)} />
         <select aria-label="Days the key lasts" value={days} onChange={(e) => setDays(e.target.value)}>{[1, 7, 15, 30, 60, 90].map((d) => <option key={d} value={d}>{d} {d === 1 ? "day" : "days"}</option>)}</select>
       </div>
+      {kind === "master" && (
+        <div style={{ marginTop: 10 }}>
+          <label className="sm" style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={deadbolt} onChange={(e) => setDeadbolt(e.target.checked)} />Try to open a locked deadbolt (sent as a TTLock authorized admin key)</label>
+          {deadbolt && <div className="sm mute" style={{ marginTop: 4 }}>Not confirmed on our locks yet, so test it at a door first. Authorized admins can also send keys and passcodes for these locks from their own TTLock app. Use it only for people you fully trust.</div>}
+        </div>
+      )}
       {kind === "housekeeping" && (
         <div style={{ marginTop: 10 }}>
           <div className="sm mute">Floors this person can open:</div>
@@ -213,7 +220,7 @@ export function StaffPhoneKeys({ api, rooms }: { api: DataApi; rooms: BoardRoom[
         <div style={{ marginTop: 12, display: "grid", gap: 6 }}>
           {list.map((b) => (
             <div key={b.batch_id} className="arr">
-              <div><b>{b.holder}</b> <span className="sm mute">· {b.kind === "master" ? "Master key" : `Housekeeping, ${(b.floors ?? []).map(floorLabel).join(", ")}`} · {b.locks} {b.locks === 1 ? "lock" : "locks"} · ends {whenIst(b.ends_at)}</span></div>
+              <div><b>{b.holder}</b> <span className="sm mute">· {b.kind === "master" ? (b.deadbolt ? "Master key, deadbolt" : "Master key") : `Housekeeping, ${(b.floors ?? []).map(floorLabel).join(", ")}`} · {b.locks} {b.locks === 1 ? "lock" : "locks"} · ends {whenIst(b.ends_at)}</span></div>
               <button className="btn sm sec" disabled={busy} onClick={() => remove(b)}>Remove</button>
             </div>
           ))}
