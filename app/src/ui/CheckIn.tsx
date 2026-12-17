@@ -9,7 +9,8 @@ import type { BoardStatus, FreeRoom, PaymentMode, ReservationRow, RoomType } fro
 import { addDays, inr, nightsBetween, todayIn } from "../domain/availability.ts";
 import { quote, readPricing } from "../domain/pricing.ts";
 import type { LockProvider } from "../../../lock/types.ts";
-import { HotelCtx, fmtDay, useIsOffline, useToast } from "./kit.tsx";
+import { FeaturesCtx, HotelCtx, fmtDay, useIsOffline, useToast } from "./kit.tsx";
+import { isHls } from "../domain/hls.ts";
 import { KeysPanel } from "./Keys.tsx";
 import { IdFields, emptyId, idComplete, idLabel, toInput, type IdDraft } from "./GuestIds.tsx";
 
@@ -48,6 +49,7 @@ export function CheckInSheet({ api, lock, arrival, staff, onClose, onDone }: {
   const toast = useToast();
   const offline = useIsOffline();
   const hotel = useContext(HotelCtx);
+  const hls = isHls(useContext(FeaturesCtx)?.features);
   const pricing = readPricing(hotel?.pricing);
   // Same values on a retry, so pressing the button twice never makes two bookings, stays or payments.
   const [ref] = useState(() => Math.random().toString(36).slice(2, 10));
@@ -137,9 +139,9 @@ export function CheckInSheet({ api, lock, arrival, staff, onClose, onDone }: {
     if (nights < 1) return "Check-out must be after today.";
     if (!roomId) return "Choose a room.";
     if (dirty && !dirtyOk) return state[roomId] === "in_house" ? "The guest in this room has not checked out yet. Pick another room, or tick the box." : "This room is not marked clean. Tick the box to check in anyway, or pick another room.";
-    if (walkIn && !(rate > 0)) return "Enter the nightly rate.";
+    if (walkIn && !hls && !(rate > 0)) return "Enter the nightly rate.";
     if (idNeeded && !idComplete(idDraft) && !idLater) return "Add the guest's ID, or tick that you will take it later.";
-    if (advance < 0) return "The advance cannot be below zero.";
+    if (!hls && advance < 0) return "The advance cannot be below zero.";
     return "";
   };
 
@@ -267,6 +269,7 @@ export function CheckInSheet({ api, lock, arrival, staff, onClose, onDone }: {
         )}
       </Sec>
 
+      {!hls && (
       <Sec title="Rate and advance">
         <div className="row">
           {walkIn
@@ -282,6 +285,7 @@ export function CheckInSheet({ api, lock, arrival, staff, onClose, onDone }: {
         )}
         {rate > 0 && nights > 0 && <p className="sm mute" style={{ marginTop: 8 }}>Room total about {inr(rate * nights)} before tax.</p>}
       </Sec>
+      )}
     </Sheet>
   );
 }

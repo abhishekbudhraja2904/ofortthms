@@ -10,7 +10,8 @@ import type { LockProvider, LockStatus } from "../../../lock/types.ts";
 import { LockError } from "../../../lock/types.ts";
 import { FeaturesCtx, Modal, fmtDay, useAction, useIsOffline, useToast } from "./kit.tsx";
 import { CheckInSheet } from "./CheckIn.tsx";
-import { PhoneKeyBox } from "./PhoneKeys.tsx";
+import { PhoneKeyBox, removeKeysAtCheckout } from "./PhoneKeys.tsx";
+import { isHls } from "../domain/hls.ts";
 import type { IdDraft } from "./GuestIds.tsx";
 
 export const OLD_KEY_NOTE =
@@ -197,6 +198,33 @@ export function KeysModal({ api, lock, room, staff, onClose, onChanged }: { api:
   );
 }
 
+/** Check-out for a lock-software-only hotel: no bill. It ends the stay and the key cards. */
+function SimpleCheckOut({ api, room, onClose }: { api: DataApi; room: BoardRoom; onClose: () => void }) {
+  const toast = useToast();
+  const feats = useContext(FeaturesCtx);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const go = async () => {
+    setBusy(true); setErr("");
+    try {
+      await api.checkOut(room.stay_id!);
+      const note = await removeKeysAtCheckout(api, !!feats?.features.includes("phone_keys"), room.stay_id!);
+      toast(`${room.guest_name ?? "Guest"} is checked out.${note}`);
+      onClose();
+    } catch (e) { setErr((e as Error).message); setBusy(false); }
+  };
+  return (
+    <Modal title={`Check out room ${room.number}`} onClose={onClose}>
+      <p style={{ marginTop: 0 }}>Check out <b>{room.guest_name}</b> from room {room.number}? Their key cards are marked as ended.</p>
+      <div className="err" role="alert">{err}</div>
+      <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+        <button className="btn sec" disabled={busy} onClick={onClose}>Not now</button>
+        <button className="btn" disabled={busy} onClick={go}>{busy ? "Checking out…" : "Check out"}</button>
+      </div>
+    </Modal>
+  );
+}
+
 export function KeysPage({ api, lock, staff }: { api: DataApi; lock?: LockProvider; staff: string }) {
   const [arrivals, setArrivals] = useState<ReservationRow[]>([]);
   const [inHouse, setInHouse] = useState<BoardRoom[]>([]);
@@ -204,6 +232,9 @@ export function KeysPage({ api, lock, staff }: { api: DataApi; lock?: LockProvid
   const [loadError, setLoadError] = useState("");
   const [checkIn, setCheckIn] = useState<ReservationRow | "walkin" | null>(null);
   const [keys, setKeys] = useState<BoardRoom | null>(null);
+  const feats = useContext(FeaturesCtx);
+  const hls = isHls(feats?.features);
+  const [out, setOut] = useState<BoardRoom | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -235,12 +266,16 @@ export function KeysPage({ api, lock, staff }: { api: DataApi; lock?: LockProvid
           {inHouse.map((r) => (
             <div className="arr" key={r.room_id}>
               <div><b>Room {r.number}</b> · {r.guest_name}<div className="sm mute">{r.lock_no ? "Lock " + r.lock_no : "No lock number yet"}</div></div>
-              <button className="btn sec sm" onClick={() => setKeys(r)}>Keys</button>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button className="btn sec sm" onClick={() => setKeys(r)}>Keys</button>
+                {hls && <button className="btn sec sm" onClick={() => setOut(r)}>Check out</button>}
+              </div>
             </div>
           ))}
         </div>
       </div>
       {checkIn && <CheckInSheet api={api} lock={lock} arrival={checkIn === "walkin" ? null : checkIn} staff={staff} onClose={() => { setCheckIn(null); load(); }} onDone={load} />}
+      {out && <SimpleCheckOut api={api} room={out} onClose={() => { setOut(null); load(); }} />}
       {keys && <KeysModal api={api} lock={lock} room={keys} staff={staff} onClose={() => { setKeys(null); load(); }} onChanged={load} />}
     </>
   );

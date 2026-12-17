@@ -14,6 +14,8 @@ import { GuestIdsPage } from "./GuestIds.tsx";
 import { BookingRequestsPage, FormCPage } from "./GuestLinks.tsx";
 import { RoomsPage } from "./RoomsPage.tsx";
 import { PhoneKeysPage } from "./PhoneKeys.tsx";
+import { HmsLocked } from "./HmsLocked.tsx";
+import { hlsLocked, isHls } from "../domain/hls.ts";
 import { KeysPage } from "./Keys.tsx";
 import { Reservations } from "./Reservations.tsx";
 import { FeaturesCtx, HotelCtx, Modal, OfflineCtx, PasswordInput, ToastProvider, useAction, useToast } from "./kit.tsx";
@@ -52,6 +54,7 @@ const TABS: Partial<Record<Page, { page: Page; label: string }[]>> = {
   service: [{ page: "service", label: "Report a problem" }, { page: "lockcare", label: "Lock care" }, { page: "svcguides", label: "Guides" }, { page: "svcrooms", label: "Room register" }, { page: "svcyearly", label: "Yearly report" }, { page: "svcrefer", label: "Refer a hotel" }],
   rooms: [{ page: "rooms", label: "Rooms and floors" }, { page: "rates", label: "Rates and items" }, { page: "hotelstaff", label: "Hotel and staff" }],
 };
+const labelOf = (p: Page): string => { for (const g of NAV) for (const it of g.items) { if (it.page === p) return it.label; for (const t of TABS[it.page] ?? []) if (t.page === p) return t.label; } for (const k of Object.keys(TABS) as Page[]) for (const t of TABS[k]!) if (t.page === p) return t.label; return ""; };
 const entryOf = (p: Page): Page => (Object.keys(TABS) as Page[]).find((k) => TABS[k]!.some((t) => t.page === p)) ?? p;
 
 const NAV: { group: string; items: { page: Page; label: string; icon: string }[] }[] = [
@@ -182,6 +185,10 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
   }, [api]);
   useEffect(loadHotel, [loadHotel]);
   const [feats, setFeats] = useState<HotelFeatures | null>(() => { try { return JSON.parse(localStorage.getItem("ofortt.features") || "null"); } catch { return null; } });
+  const hls = isHls(feats?.features);
+  // A lock-software-only hotel lands on its own pages, not on a locked HMS page.
+  const hlsLanded = React.useRef(false);
+  useEffect(() => { if (hls && !hlsLanded.current) { hlsLanded.current = true; setPage((p) => (hlsLocked(p) ? "keys" : p)); } }, [hls]);
   useEffect(() => {
     api.getMyRole().then((r) => { if (r !== roleAtStart.current) setPage(homeOf(r)); setRole(r); try { if (r) localStorage.setItem("ofortt.role", r); } catch { /* storage blocked */ } }).catch(() => { /* keep the last known job */ });
   }, [api]);
@@ -245,7 +252,7 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
                 <div className="grp">{g.group}</div>
                 {g.items.map((it) => (
                   <button key={it.page} className={entryOf(page) === it.page ? "on" : ""} onClick={() => setPage((TABS[it.page] ?? []).find((t) => canSee(role, t.page))?.page ?? it.page)}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d={it.icon} /></svg>{it.label}{it.page === "dayclose" && pendingCount > 0 && <span className="navbadge">{pendingCount}</span>}
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d={it.icon} /></svg>{it.label}{hls && hlsLocked(it.page) && <span className="hlslock" title="Part of the HMS" aria-label="Part of the HMS"> 🔒</span>}{it.page === "dayclose" && pendingCount > 0 && <span className="navbadge">{pendingCount}</span>}
                   </button>
                 ))}
               </React.Fragment>
@@ -269,11 +276,13 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
             <div className="pagetabs" role="tablist">
               {TABS[entryOf(page)]!.filter((t) => canSee(role, t.page)).map((t) => (
                 <button key={t.page} role="tab" aria-selected={page === t.page} className={page === t.page ? "on" : ""} onClick={() => (t.page === "reservations" ? goRes() : setPage(t.page))}>
-                  {t.label}{t.page === "approvals" && pendingCount > 0 && <span className="navbadge">{pendingCount}</span>}
+                  {t.label}{hls && hlsLocked(t.page) && <span aria-label="Part of the HMS"> 🔒</span>}{t.page === "approvals" && pendingCount > 0 && <span className="navbadge">{pendingCount}</span>}
                 </button>
               ))}
             </div>
           )}
+          {hls && hlsLocked(page) && <HmsLocked api={api} page={page} label={labelOf(page)} />}
+          {!(hls && hlsLocked(page)) && <>
           {page === "home" && <HomePage api={api} lock={lock} staff={staff} role={role} go={{ reservations: goRes, maintenance: () => setPage("maintenance"), guestIds: () => setPage("guestids"), approvals: () => setPage("approvals"), rooms: () => setPage("desk") }} />}
           {page === "desk" && <FrontDesk api={api} lock={lock} staff={staff} goReservations={goRes} canSetLocks={canSetLocks} />}
           {page === "billing" && <BillingPage api={api} />}
@@ -309,6 +318,7 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
           {page === "hotelstaff" && <HotelStaffPage api={api} canEdit={role === "owner" || role === null} onHotelChanged={loadHotel} goHelp={() => setPage("help")} />}
           {page === "keys" && <KeysPage api={api} lock={lock} staff={staff} />}
           {page === "reservations" && <Reservations key={resArg ?? "all"} api={api} initial={resArg} lock={lock} staff={staff} />}
+          </>}
         </main>
       </div>
       {pwOpen && <ChangePassword api={api} onClose={() => setPwOpen(false)} />}
