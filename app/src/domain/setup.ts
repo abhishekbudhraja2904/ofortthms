@@ -155,18 +155,66 @@ export function buildSetupPayload(s: SetupState): Record<string, unknown> {
   };
 }
 
-/** The first-login quick setup: only floors, rooms and one usual price. The platform owner already entered the hotel details. */
-export function quickSetupState(a: { hotelName: string; ownerName: string; floors: number; perFloor: number; ground: boolean; rate: number }): SetupState {
+/** The first-login quick setup: floors, rooms on each floor, room numbers and one usual price. The platform owner already entered the hotel details. */
+export interface QuickArgs {
+  hotelName: string; ownerName: string;
+  /** Rooms on floor 1, floor 2 ... (each floor can have a different number). */
+  counts: number[];
+  /** Rooms on the ground floor; 0 = none. */
+  groundCount: number;
+  /** 2 gives 101, 102 ... and 3 gives 1001, 1002 ... */
+  digits: 2 | 3;
+  /** Typed-over room numbers, keyed "floor:position" (see quickKey). */
+  names: Record<string, string>;
+  rate: number;
+}
+
+export interface QuickRoom { key: string; floor: number; index: number; auto: string; number: string }
+
+export const quickKey = (floor: number, index: number): string => floor + ":" + index;
+export const quickAutoNumber = (floor: number, index: number, digits: 2 | 3): string => String(floor) + String(index).padStart(digits, "0");
+
+export function quickRooms(a: Pick<QuickArgs, "counts" | "groundCount" | "digits" | "names">): QuickRoom[] {
+  const floors: Array<[number, number]> = [];
+  if (a.groundCount > 0) floors.push([0, a.groundCount]);
+  a.counts.forEach((c, i) => floors.push([i + 1, c]));
+  const out: QuickRoom[] = [];
+  for (const [f, count] of floors) {
+    for (let i = 1; i <= count; i++) {
+      const key = quickKey(f, i), auto = quickAutoNumber(f, i, a.digits), typed = a.names[key];
+      out.push({ key, floor: f, index: i, auto, number: typed === undefined ? auto : typed.trim() });
+    }
+  }
+  return out;
+}
+
+/** A message if the room numbers are not good enough, else null. */
+export function checkQuickRooms(rooms: QuickRoom[]): string | null {
+  if (rooms.length === 0) return "Add at least one room.";
+  if (rooms.length > 600) return "That is more than 600 rooms. Please check the numbers.";
+  const seen = new Set<string>();
+  for (const r of rooms) {
+    if (!r.number) return `A room on ${floorLabel(r.floor).toLowerCase()} has no number. Type one, or clear the box to get the usual number back.`;
+    if (r.number.length > 12) return `"${r.number}" is too long for a room number (12 letters or digits at most).`;
+    const k = r.number.toLowerCase();
+    if (seen.has(k)) return `Two rooms are both called "${r.number}". Every room needs its own number.`;
+    seen.add(k);
+  }
+  return null;
+}
+
+export function quickSetupState(a: QuickArgs): SetupState {
   const s = defaultSetup();
   s.hotel.name = a.hotelName; s.ownerName = a.ownerName;
-  // "Floors" are the floors above the ground; a ground floor with rooms is one more.
-  s.floors = a.ground ? a.floors + 1 : a.floors; s.perFloor = a.perFloor; s.ground = a.ground;
+  s.ground = a.groundCount > 0;
+  s.floors = a.counts.length + (s.ground ? 1 : 0);
   s.types = [{ id: "t1", name: "Standard", rate: a.rate > 0 ? a.rate : 2500 }];
   return s;
 }
 
-export function buildQuickPayload(a: Parameters<typeof quickSetupState>[0]): Record<string, unknown> {
+export function buildQuickPayload(a: QuickArgs): Record<string, unknown> {
   const p = buildSetupPayload(quickSetupState(a));
+  p.rooms = quickRooms(a).map((r) => ({ number: r.number, floor: r.floor, type: "Standard" }));
   // An empty owner name keeps the name the platform owner typed.
   if (!a.ownerName.trim()) p.owner_name = "";
   return p;

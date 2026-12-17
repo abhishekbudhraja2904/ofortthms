@@ -280,9 +280,8 @@ export function PlatformPage({ api }: { api: DataApi }) {
             <div className="field"><label className="f" htmlFor="nh-hname">Hotel name</label><input id="nh-hname" value={nwHotel.name} onChange={(e) => setNwHotel({ ...nwHotel, name: e.target.value })} /></div>
             <div className="row">
               <div className="field"><label className="f" htmlFor="nh-hcity">City</label><input id="nh-hcity" value={nwHotel.city} onChange={(e) => setNwHotel({ ...nwHotel, city: e.target.value })} /></div>
-              <div className="field"><label className="f" htmlFor="nh-hphone">Hotel phone</label><input id="nh-hphone" inputMode="tel" value={nwHotel.phone} onChange={(e) => setNwHotel({ ...nwHotel, phone: e.target.value })} /></div>
-            </div>
             <div className="field"><label className="f" htmlFor="nh-hgst">GSTIN (optional)</label><input id="nh-hgst" maxLength={15} value={nwHotel.gstin} onChange={(e) => setNwHotel({ ...nwHotel, gstin: e.target.value.toUpperCase() })} placeholder="15 characters" /></div>
+            </div>
             <div className="field"><label className="f" htmlFor="nh-name">Owner's name</label><input id="nh-name" value={nw.name} onChange={(e) => setNw({ ...nw, name: e.target.value })} /></div>
             <div className="row">
               <div className="field"><label className="f" htmlFor="nh-email">Owner's email</label><input id="nh-email" type="email" autoComplete="off" value={nw.email} onChange={(e) => setNw({ ...nw, email: e.target.value })} /></div>
