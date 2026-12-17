@@ -1,4 +1,5 @@
 import type { Pricing } from "../domain/pricing.ts";
+import { createPortal } from "react-dom";
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { BoardStatus } from "../domain/types.ts";
 
@@ -21,7 +22,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [onClose]);
-  return (
+  const box = (
     <div className="ov" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="md" role="dialog" aria-label={title}>
         <h3>{title}</h3>
@@ -29,6 +30,8 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
       </div>
     </div>
   );
+  // Drawn on the page itself, so no card or header it is opened from can paint over it.
+  return typeof document === "undefined" ? box : createPortal(box, document.body);
 }
 
 /** True while this PC has no internet. Screens use it to word things honestly (e.g. "provisional bill"). */
