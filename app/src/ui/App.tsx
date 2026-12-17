@@ -300,7 +300,7 @@ export function App({ api, auth, lock: lockIn, offline, demo }: { api: DataApi; 
           {page === "maintenance" && <MaintenancePage api={api} />}
           {page === "service" && <ServiceRequestsPage api={api} />}
           {page === "lockcare" && <LockCarePage api={api} />}
-          {page === "svcguides" && <ServiceGuidesPage />}
+          {page === "svcguides" && <ServiceGuidesPage api={api} />}
           {page === "svcrooms" && <ServiceRoomsPage api={api} />}
           {page === "svcyearly" && <ServiceYearlyPage api={api} />}
           {page === "svcrefer" && <ServiceReferPage api={api} />}

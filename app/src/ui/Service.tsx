@@ -2,7 +2,7 @@ import React, { useCallback, useContext, useEffect, useMemo, useState } from "re
 import type { DataApi } from "../data/api.ts";
 import {
   CHECK_ITEMS, COMMON_PROBLEMS, GUIDES, PRODUCTS, batteryInfo, cardsLow, checkRequest, checksInfo, healthScore, openRequests, parseRooms,
-  requestMessage, todayIST, whatsappLink, yearlyReport, type ServiceRequest, type ServiceState,
+  amcActive, amcLine, requestMessage, teamHello, teamNumber, todayIST, whatsappLink, yearlyReport, type ServiceRequest, type ServiceState,
 } from "../domain/service.ts";
 import { HotelCtx, useAction, useIsOffline, useToast } from "./kit.tsx";
 
@@ -89,8 +89,13 @@ export function ServiceRequestsPage({ api }: { api: DataApi }) {
   const [f, setF] = useState({ product: PRODUCTS[0] as string, rooms: "", title: "", detail: "" });
   const [justSent, setJustSent] = useState<ServiceRequest | null>(null);
   const hotelName = hotel?.name ?? "our hotel";
+  const today = todayIST();
+  const covered = state ? amcActive(state, today) : true;
+  const msg = (r: ServiceRequest) => requestMessage(hotelName, r, teamHello(state, "service"), state ? amcLine(state, today) : "");
+  const toService = (text: string) => whatsappLink(text, teamNumber(state, "service"));
 
   const send = async () => {
+    if (state && !amcActive(state, today)) return setError("Your hotel is not under AMC, so problems cannot be reported from here. Please contact your OFORTT sales executive.");
     const problem = checkRequest(f);
     if (problem) return setError(problem);
     const rec: ServiceRequest = { id: "svc-" + Date.now().toString(36), product: f.product, rooms: f.rooms.trim(), title: f.title.trim(), detail: f.detail.trim(), status: "received", created_at: new Date().toISOString(), solved_at: null, video_sent: false };
@@ -99,7 +104,7 @@ export function ServiceRequestsPage({ api }: { api: DataApi }) {
     try { wa = window.open("", "_blank"); } catch { /* blocked: the buttons below still work */ }
     if (await change((s) => { s.requests.unshift(rec); }, "Problem reported")) {
       setJustSent(rec); setF({ product: f.product, rooms: "", title: "", detail: "" });
-      if (wa) { try { wa.location.href = whatsappLink(requestMessage(hotelName, rec)); } catch { wa.close(); } }
+      if (wa) { try { wa.location.href = toService(msg(rec)); } catch { wa.close(); } }
     } else if (wa) wa.close();
   };
   const markVideo = (id: string) => change((s) => { const r = s.requests.find((x) => x.id === id); if (r) r.video_sent = true; });
@@ -109,8 +114,8 @@ export function ServiceRequestsPage({ api }: { api: DataApi }) {
   const solved = state ? state.requests.filter((r) => r.status === "solved") : [];
   const Buttons = ({ r }: { r: ServiceRequest }) => (
     <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-      <a className="btn sm" href={whatsappLink(requestMessage(hotelName, r))} target="_blank" rel="noreferrer" onClick={() => markVideo(r.id)}>Send video on WhatsApp</a>
-      <a className="btn sm green" href={whatsappLink(`Hello OFORTT, ${hotelName} here. We need a video call about: ${r.title}${r.rooms ? " (rooms " + r.rooms + ")" : ""}.`)} target="_blank" rel="noreferrer">Video call</a>
+      <a className="btn sm" href={toService(msg(r))} target="_blank" rel="noreferrer" onClick={() => markVideo(r.id)}>Send video on WhatsApp</a>
+      <a className="btn sm green" href={toService(`${teamHello(state, "service")}, ${hotelName} here. ${state ? amcLine(state, today) + ". " : ""}We need a video call about: ${r.title}${r.rooms ? " (rooms " + r.rooms + ")" : ""}.`)} target="_blank" rel="noreferrer">Video call</a>
     </div>
   );
 
@@ -119,6 +124,13 @@ export function ServiceRequestsPage({ api }: { api: DataApi }) {
       <Head title="Service" sub="Something wrong with a lock or the encoder? Most problems are fixed on a video call, so there is no waiting for a visit." offline={offline} loadError={loadError} load={load} error={error} />
       {state && <AmcCard s={state} />}
 
+      {state && !covered && (
+        <div className="card svc-due">
+          <b>Your hotel is not under AMC</b>
+          <p className="mute" style={{ margin: "6px 0 10px" }}>Problem reports are for hotels under OFORTT AMC. To get AMC, or to renew it, contact your OFORTT sales executive{state.team.sales?.name ? `, ${state.team.sales.name}` : ""}.</p>
+          <a className="btn green sm" href={whatsappLink(`${teamHello(state, "sales")}, ${hotelName} would like to know about OFORTT AMC.`, teamNumber(state, "sales"))} target="_blank" rel="noreferrer">Message your sales executive</a>
+        </div>
+      )}
       <div className="card">
         <h3 style={{ marginTop: 0 }}>Report a problem</h3>
         <div className="row">
@@ -131,7 +143,7 @@ export function ServiceRequestsPage({ api }: { api: DataApi }) {
           {!COMMON_PROBLEMS.slice(0, 4).includes(f.title as never) && <input aria-label="Describe the problem" value={f.title} placeholder="Describe the problem in a few words" onChange={(e) => setF({ ...f, title: e.target.value })} style={{ marginTop: 8 }} />}
         </div>
         <div className="field"><label className="f" htmlFor="sv-detail">More detail (optional)</label><input id="sv-detail" value={f.detail} onChange={(e) => setF({ ...f, detail: e.target.value })} /></div>
-        <button className="btn" disabled={busy || offline || !state} onClick={send}>{busy ? "Saving…" : "Report this problem"}</button>
+        <button className="btn" disabled={busy || offline || !state || !covered} onClick={send}>{busy ? "Saving…" : "Report this problem"}</button>
         {justSent && (
           <div className="banner" role="status" style={{ marginTop: 12 }}>
             <b>Reported.</b> WhatsApp should have opened with your message to OFORTT. Press Send there, and add a short video of the problem. If it did not open, use the buttons below.
@@ -171,6 +183,7 @@ export function ServiceRequestsPage({ api }: { api: DataApi }) {
 // ─────────────────────────── Lock care: AMC, batteries, checks, card stock ───────────────────────────
 function LockCarePageInner({ api }: { api: DataApi }) {
   const { state, offline, busy, error, loadError, load, change, today } = useService(api);
+  const hotel = useContext(HotelCtx);
   const [roomsText, setRoomsText] = useState("");
   const [cardForm, setCardForm] = useState<{ qty: string; low: string } | null>(null);
   const [rooms, setRooms] = useState<string[]>([]);
@@ -222,7 +235,7 @@ function LockCarePageInner({ api }: { api: DataApi }) {
               <div className="field"><label className="f" htmlFor="cs-low">Warn me when it is at or below</label><input id="cs-low" type="number" min={0} value={cardForm?.low ?? String(state.cards.low_at)} onChange={(e) => setCardForm({ qty: cardForm?.qty ?? String(state.cards.qty), low: e.target.value })} /></div>
               <div style={{ flex: "none" }}><button className="btn" style={{ marginBottom: 14 }} disabled={busy || offline || !cardForm} onClick={async () => { if (cardForm && await change((s) => { s.cards = { qty: Math.max(0, Math.floor(Number(cardForm.qty) || 0)), low_at: Math.max(0, Math.floor(Number(cardForm.low) || 0)) }; }, "Saved")) setCardForm(null); }}>Save</button></div>
             </div>
-            <a className="btn green sm" href={whatsappLink("Hello OFORTT, we would like to reorder blank RFID guest cards.")} target="_blank" rel="noreferrer">Reorder cards on WhatsApp</a>
+            <a className="btn green sm" href={whatsappLink(`${teamHello(state, "sales")}, ${hotel?.name ?? "our hotel"} would like to reorder blank RFID guest cards.`, teamNumber(state, "sales"))} target="_blank" rel="noreferrer">Reorder cards on WhatsApp</a>
           </div>
         </>
       )}
@@ -231,7 +244,8 @@ function LockCarePageInner({ api }: { api: DataApi }) {
 }
 
 // ─────────────────────────── Guides and training ───────────────────────────
-export function ServiceGuidesPage() {
+export function ServiceGuidesPage({ api }: { api: DataApi }) {
+  const { state } = useService(api);
   const [open, setOpen] = useState<string | null>(null);
   const block = (kind: "fix" | "training", head: string) => (
     <div className="card"><h3 style={{ marginTop: 0 }}>{head}</h3>
@@ -246,7 +260,7 @@ export function ServiceGuidesPage() {
       <div className="top"><div><h1>Guides and training</h1><p className="mute">Fix common problems step by step, and train new front desk staff. OFORTT adds more over time.</p></div></div>
       {block("fix", "Fix a common problem")}
       {block("training", "Front desk training")}
-      <div className="card"><div className="row" style={{ gap: 8, flexWrap: "wrap" }}><span className="mute" style={{ alignSelf: "center" }}>Still stuck?</span><a className="btn sm green" href={whatsappLink("Hello OFORTT, we need help.")} target="_blank" rel="noreferrer">Ask on WhatsApp</a></div></div>
+      <div className="card"><div className="row" style={{ gap: 8, flexWrap: "wrap" }}><span className="mute" style={{ alignSelf: "center" }}>Still stuck?</span><a className="btn sm green" href={whatsappLink(`${teamHello(state, "service")}, we need help.`, teamNumber(state, "service"))} target="_blank" rel="noreferrer">Ask on WhatsApp</a></div></div>
     </>
   );
 }
@@ -322,7 +336,7 @@ function ServiceReferPageInner({ api }: { api: DataApi }) {
     if (!f.name.trim()) return setError("Enter the hotel or person's name.");
     if (phone.length !== 10) return setError("Enter a 10 digit mobile number.");
     const ok = await change((s) => { s.referrals.unshift({ id: "ref-" + Date.now().toString(36), name: f.name.trim(), phone, status: "sent", created_at: new Date().toISOString() }); }, "Sent");
-    if (ok) { window.open(whatsappLink(`Hello OFORTT, ${hotel?.name ?? "our hotel"} would like to refer ${f.name.trim()} (${phone}) for door locks.`), "_blank", "noreferrer"); setF({ name: "", phone: "" }); }
+    if (ok) { window.open(whatsappLink(`${teamHello(state, "sales")}, ${hotel?.name ?? "our hotel"} would like to refer ${f.name.trim()} (${phone}) for door locks.`, teamNumber(state, "sales")), "_blank", "noreferrer"); setF({ name: "", phone: "" }); }
   };
   return (
     <>

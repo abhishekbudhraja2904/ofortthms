@@ -564,6 +564,8 @@ export interface HotelTtlock { hotel_id: string; hotel: string; ttlock_lock_id: 
 
 /** A phone key sent for a stay, and what came of asking the server to send or remove keys. */
 export interface PhoneKeyRow { id: string; receiver: string; ends_at: string; status: "active" | "removed"; created_at: string }
+export interface ServiceTeamForm { sales_name: string; sales_phone: string; service_name: string; service_phone: string }
+export interface AmcAdmin { live: boolean; until: string | null; code: string | null; team: ServiceTeamForm }
 export interface TtlockAccountStatus { connected: boolean; username: string | null }
 export interface PhoneKeyResult { ok: boolean; message: string; removed?: number; failed?: number }
 

@@ -1,7 +1,7 @@
 // What the screens need from the back end. Two implementations:
 //   MemoryDataApi   (memory.ts)   in-browser, for development and demos, same rules as the database
 //   SupabaseDataApi (supabase.ts) the real thing, a thin layer over the functions in supabase/migrations
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
 import type { ServiceState } from "../domain/service.ts";
 import type { ReportData } from "../domain/report.ts";
@@ -311,7 +311,8 @@ export interface DataApi {
   /** Platform owner only: every hotel with its subscription. */
   adminListHotels(): Promise<PlatformHotel[]>;
   /** Platform owner only. Makes a login for a new hotel's owner. The hotel itself appears once they finish setup. */
-  adminCreateOwnerLogin(input: NewOwnerLogin): Promise<void>;
+  /** Returns the new login's id (null if the server did not say). */
+  adminCreateOwnerLogin(input: NewOwnerLogin): Promise<string | null>;
   /** Platform owner only. Records a payment, moves the paid-until date forward and clears the reminder. Returns the new date. */
   adminRecordPayment(hotelId: string, input: NewSubPayment): Promise<Day>;
   adminPaymentSummary(): Promise<SubPaymentSummary>;
@@ -331,7 +332,13 @@ export interface DataApi {
   setGuestFlags(guestId: string, flags: GuestFlags): Promise<void>;
   /** The Service tab: problem reports to OFORTT, lock care reminders, card stock, room notes, referrals. One saved record per hotel. */
   /** Platform owner only: the OFORTT AMC switch for one hotel. */
-  adminGetAmc(hotelId: string): Promise<{ live: boolean; until: string | null }>;
+  adminGetAmc(hotelId: string): Promise<AmcAdmin>;
+  /** Platform owner only: change the hotel's AMC code (made automatically when AMC is first switched on). */
+  adminSetAmcCode(hotelId: string, code: string): Promise<void>;
+  /** Platform owner only: the hotel's sales and service executives (name + WhatsApp number). Empty clears one. */
+  adminSetTeam(hotelId: string, team: ServiceTeamForm): Promise<void>;
+  /** Platform owner only: the same, typed while the owner's login is made. It moves onto the hotel when the owner creates it. */
+  adminSetPendingTeam(ownerUserId: string, team: ServiceTeamForm): Promise<void>;
   adminSetAmc(hotelId: string, live: boolean, until: string | null): Promise<void>;
   getServiceState(): Promise<ServiceState>;
   saveServiceState(state: ServiceState): Promise<void>;

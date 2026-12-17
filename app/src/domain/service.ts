@@ -17,8 +17,11 @@ export type ServiceRequest = {
 
 export type Referral = { id: string; name: string; phone: string; status: "sent" | "approved"; created_at: string };
 
+export type TeamContact = { name: string; phone: string };
+
 export type ServiceState = {
-  amc: { live: boolean; until: string | null };   // set by OFORTT when it switches the AMC on
+  amc: { live: boolean; until: string | null; code: string | null };   // set by OFORTT when it switches the AMC on; the code goes into every WhatsApp message to OFORTT
+  team: { sales: TeamContact | null; service: TeamContact | null };  // the hotel's own OFORTT sales and service executives, set by OFORTT
   installed_on: string | null;                    // day the locks were installed (yyyy-mm-dd); the 8 and 3 month reminders count from it
   requests: ServiceRequest[];
   battery_rooms: { room: string; changed_at: string | null }[]; // changed_at = day the batteries were last changed
@@ -29,7 +32,7 @@ export type ServiceState = {
 };
 
 export const emptyServiceState = (): ServiceState => ({
-  amc: { live: false, until: null }, installed_on: null, requests: [], battery_rooms: [], checks_done: [],
+  amc: { live: false, until: null, code: null }, team: { sales: null, service: null }, installed_on: null, requests: [], battery_rooms: [], checks_done: [],
   cards: { qty: 0, low_at: 50 }, room_notes: {}, referrals: [],
 });
 
@@ -122,8 +125,20 @@ export function yearlyReport(s: ServiceState, today: string) {
 
 /** The message that opens in WhatsApp when a problem is reported or a video is sent. */
 export function whatsappLink(text: string, number = OFORTT_WHATSAPP) { return `https://wa.me/${number}?text=${encodeURIComponent(text)}`; }
-export function requestMessage(hotel: string, r: Pick<ServiceRequest, "product" | "rooms" | "title" | "detail">): string {
-  return [`Hello OFORTT, service request from ${hotel}.`, `Problem: ${r.title}`, `Product: ${r.product}`, r.rooms ? `Rooms: ${r.rooms}` : "", r.detail ? `Details: ${r.detail}` : "", "I am sending a short video of the problem."].filter(Boolean).join("\n");
+
+/** True while the hotel is covered by AMC: switched on, and not past its end day (todayIST gives "today"). */
+export function amcActive(s: Pick<ServiceState, "amc">, today: string): boolean { return !!s.amc.live && (!s.amc.until || s.amc.until >= today); }
+/** The WhatsApp number for a kind of message: that hotel's own executive, or the OFORTT office when none is set. */
+export function teamNumber(s: Pick<ServiceState, "team"> | null | undefined, who: "sales" | "service"): string { return s?.team?.[who]?.phone || OFORTT_WHATSAPP; }
+/** How a message starts: "Hello Sunil" for the hotel's own executive, "Hello OFORTT" otherwise. */
+export function teamHello(s: Pick<ServiceState, "team"> | null | undefined, who: "sales" | "service"): string { const n = s?.team?.[who]?.name?.trim(); return n ? `Hello ${n}` : "Hello OFORTT"; }
+/** The line that tells OFORTT the sender is under AMC (the code is on the Platform page to check against). */
+export function amcLine(s: Pick<ServiceState, "amc">, today: string): string {
+  if (!s.amc.live || !s.amc.code) return "AMC: not active";
+  return `AMC code: ${s.amc.code}${s.amc.until ? ` (covered till ${s.amc.until})` : ""}${amcActive(s, today) ? "" : " - EXPIRED"}`;
+}
+export function requestMessage(hotel: string, r: Pick<ServiceRequest, "product" | "rooms" | "title" | "detail">, hello = "Hello OFORTT", amc = ""): string {
+  return [`${hello}, service request from ${hotel}.`, amc, `Problem: ${r.title}`, `Product: ${r.product}`, r.rooms ? `Rooms: ${r.rooms}` : "", r.detail ? `Details: ${r.detail}` : "", "I am sending a short video of the problem."].filter(Boolean).join("\n");
 }
 
 /** Checks a new problem report. Returns an error sentence, or null when fine. */

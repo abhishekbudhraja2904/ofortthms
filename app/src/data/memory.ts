@@ -3,7 +3,7 @@
 // built and demonstrated without a server. The real rules live in supabase/migrations.
 import { addDays, isActive, nightsBetween, roomIsFree, todayIn } from "../domain/availability.ts";
 type OrderTypeM = import("../domain/types.ts").OrderType;
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, AdvanceInfo, AdvanceRow, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, AdvanceInfo, AdvanceRow, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief } from "../domain/types.ts";
 import type { RestaurantTable, RestaurantTableInput, RestaurantOffer, RestaurantOfferInput, DiscountInput, KitchenLine, KotResult, StockItem, StockItemInput, DishStock, StockReason, RestaurantReport } from "../domain/types.ts";
 import type { Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetSlot, BanquetStatus } from "../domain/types.ts";
 import type {
@@ -1422,7 +1422,10 @@ export class MemoryDataApi implements DataApi, PublicApi {
 
   // The demo shows everything.
   async myFeatures(): Promise<HotelFeatures | null> { return this.hotel ? { plan_code: "Advanced", features: ["restaurant", "banquet"] } : null; }
-  async adminGetAmc(_h: string): Promise<{ live: boolean; until: string | null }> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
+  async adminGetAmc(_h: string): Promise<AmcAdmin> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
+  async adminSetAmcCode(_h: string, _c: string): Promise<void> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
+  async adminSetTeam(_h: string, _t: ServiceTeamForm): Promise<void> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
+  async adminSetPendingTeam(_u: string, _t: ServiceTeamForm): Promise<void> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async adminSetAmc(_h: string, _l: boolean, _u: string | null): Promise<void> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async adminSetFeatures(_h: string, _p: string, _f: Feature[]): Promise<void> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async getSubscription(): Promise<SubscriptionInfo | null> { return { state: "ok", days_left: null, valid_until: null, message: null, grace_days: 14 }; }
@@ -1450,7 +1453,7 @@ export class MemoryDataApi implements DataApi, PublicApi {
   async adminUnassignTtlock(_l: number): Promise<void> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async ttlockTest(): Promise<TtlockTestResult> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async adminListHotels(): Promise<PlatformHotel[]> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
-  async adminCreateOwnerLogin(_input: NewOwnerLogin): Promise<void> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
+  async adminCreateOwnerLogin(_input: NewOwnerLogin): Promise<string | null> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async adminRecordPayment(_h: string, _i: NewSubPayment): Promise<Day> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async adminPaymentSummary(): Promise<SubPaymentSummary> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async adminDeletePayment(_id: string): Promise<void> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
@@ -1498,7 +1501,7 @@ export class MemoryDataApi implements DataApi, PublicApi {
         const rooms = [...this.rooms].map((r) => r.number).sort((a, b) => a.length - b.length || a.localeCompare(b));
         const day = (n: number) => { const d = new Date(today + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString(); };
         this.service = { ...emptyServiceState(),
-          amc: { live: true, until: addMonths(installed, 13) }, installed_on: addMonths(installed, -0),
+          amc: { live: true, until: addMonths(installed, 13), code: "AMC-DEMO" }, installed_on: addMonths(installed, -0),
           battery_rooms: rooms.map((n, i) => ({ room: n, changed_at: i < Math.ceil(rooms.length * 0.4) ? day(-3).slice(0, 10) : null })),
           cards: { qty: 40, low_at: 50 },
           room_notes: { [rooms[Math.min(7, rooms.length - 1)] ?? "203"]: { model: "OFORTT RFID L-200", note: "Handle replaced in March" } },

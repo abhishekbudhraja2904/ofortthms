@@ -10,7 +10,7 @@
 //    example, another PC booked the same room) is put on a "needs attention" list and is never lost.
 //  * A bill printed offline is a PROVISIONAL bill. The real GST invoice is numbered by the server when
 //    the PC reconnects, so invoice numbers stay in sequence. The list of provisional-to-real numbers is kept.
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
 import type { ServiceState } from "../domain/service.ts";
 import type { ReportData } from "../domain/report.ts";
@@ -583,7 +583,10 @@ export class OfflineApi implements DataApi, OfflineControl {
   setPayTo(stayId: string, toStayId: string | null): Promise<void> { return this.needsInternet("setPayTo", "Sending a bill to another room", [stayId, toStayId]); }
   closeMovedBill(stayId: string): Promise<void> { return this.needsInternet("closeMovedBill", "Closing the bill", [stayId]); }
   setGuestFlags(guestId: string, flags: GuestFlags): Promise<void> { return this.needsInternet("setGuestFlags", "Changing guest notes", [guestId, flags]); }
-  adminGetAmc(hotelId: string): Promise<{ live: boolean; until: string | null }> { return this.needsInternet("adminGetAmc", "The AMC switch", [hotelId]) as Promise<{ live: boolean; until: string | null }>; }
+  adminGetAmc(hotelId: string): Promise<AmcAdmin> { return this.needsInternet("adminGetAmc", "The AMC switch", [hotelId]) as Promise<AmcAdmin>; }
+  adminSetAmcCode(hotelId: string, code: string): Promise<void> { return this.needsInternet("adminSetAmcCode", "The AMC code", [hotelId, code]); }
+  adminSetTeam(hotelId: string, team: ServiceTeamForm): Promise<void> { return this.needsInternet("adminSetTeam", "The hotel's executives", [hotelId, team]); }
+  adminSetPendingTeam(ownerUserId: string, team: ServiceTeamForm): Promise<void> { return this.needsInternet("adminSetPendingTeam", "The hotel's executives", [ownerUserId, team]); }
   adminSetAmc(hotelId: string, live: boolean, until: string | null): Promise<void> { return this.needsInternet("adminSetAmc", "The AMC switch", [hotelId, live, until]); }
   listFormC(): Promise<import("../domain/types.ts").FormCRow[]> { return this.needsInternet("listFormC", "Form C", []) as Promise<import("../domain/types.ts").FormCRow[]>; }
   saveFormC(guestId: string, data: import("../domain/types.ts").FormCData): Promise<void> { return this.needsInternet("saveFormC", "Saving Form C details", [guestId, data]); }
@@ -679,7 +682,7 @@ export class OfflineApi implements DataApi, OfflineControl {
   adminUnassignTtlock(lockId: number): Promise<void> { return this.needsInternet("adminUnassignTtlock", "Phone keys", [lockId]); }
   ttlockTest(): Promise<TtlockTestResult> { return this.slowServerCall("ttlockTest", "The TTLock test", []); }
   adminListHotels(): Promise<PlatformHotel[]> { return this.needsInternet("adminListHotels", "The list of hotels", []); }
-  adminCreateOwnerLogin(input: NewOwnerLogin): Promise<void> { return this.needsInternet("adminCreateOwnerLogin", "Adding a hotel", [input]); }
+  adminCreateOwnerLogin(input: NewOwnerLogin): Promise<string | null> { return this.needsInternet("adminCreateOwnerLogin", "Adding a hotel", [input]) as Promise<string | null>; }
   adminRecordPayment(hotelId: string, input: NewSubPayment): Promise<Day> { return this.needsInternet("adminRecordPayment", "Recording a payment", [hotelId, input]); }
   adminPaymentSummary(): Promise<SubPaymentSummary> { return this.needsInternet("adminPaymentSummary", "The money earned", []); }
   adminDeletePayment(id: string): Promise<void> { return this.needsInternet("adminDeletePayment", "Removing a payment", [id]); }

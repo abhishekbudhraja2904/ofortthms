@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import { PhoneLocksAdmin } from "./PhoneKeys.tsx";
-import { FEATURES, type ChannexBookingsStatus, type ChannexRunResult, type ChannexSyncRow, type ChannexTestResult, type TtlockTestResult, type TtlockSendResult, type Feature, type PlatformHotel, type SubPaymentSummary, type SubscriptionState } from "../domain/types.ts";
+import { FEATURES, type ChannexBookingsStatus, type ChannexRunResult, type ChannexSyncRow, type ChannexTestResult, type TtlockTestResult, type ServiceTeamForm, type TtlockSendResult, type Feature, type PlatformHotel, type SubPaymentSummary, type SubscriptionState } from "../domain/types.ts";
 import { todayIn } from "../domain/availability.ts";
 import { PasswordInput, useAction, useToast, fmtDay } from "./kit.tsx";
 import { money } from "./Billing.tsx";
@@ -75,11 +75,18 @@ export function PlatformPage({ api }: { api: DataApi }) {
   const testTtlock = () => tt.run(async () => { setTtRes(null); setTtRes(await api.ttlockTest()); });
   const testChannex = () => chx.run(async () => { setChxRes(null); setChxRes(await api.channexTest()); });
   const [nw, setNw] = useState({ name: "", email: "", password: "", phone: "" });
+  const noTeam: ServiceTeamForm = { sales_name: "", sales_phone: "", service_name: "", service_phone: "" };
+  const [nwTeam, setNwTeam] = useState<ServiceTeamForm>(noTeam);
   const [invite, setInvite] = useState<{ name: string; email: string; password: string; phone: string } | null>(null);
   const [adding, setAdding] = useState(false);
   const addOwner = () => addAct.run(async () => {
-    await api.adminCreateOwnerLogin(nw);
-    toast(`Login created for ${nw.name.trim()}`); setInvite({ ...nw }); setNw({ name: "", email: "", password: "", phone: "" }); setAdding(false);
+    const uid = await api.adminCreateOwnerLogin(nw);
+    let note = "";
+    if (Object.values(nwTeam).some((v) => v.trim())) {
+      try { if (!uid) throw new Error("no id"); await api.adminSetPendingTeam(uid, nwTeam); }
+      catch (e) { note = ` The sales and service executives could not be saved (${(e as Error).message}). Add them on the hotel's row once it appears.`; }
+    }
+    toast(`Login created for ${nw.name.trim()}.${note}`); setInvite({ ...nw }); setNw({ name: "", email: "", password: "", phone: "" }); setNwTeam(noTeam); setAdding(false);
   });
 
   const [sum, setSum] = useState<SubPaymentSummary | null>(null);
@@ -105,10 +112,12 @@ export function PlatformPage({ api }: { api: DataApi }) {
     return { plan_code: x.plan_code.trim() || undefined, monthly: x.monthly.trim() === "" ? null : Number(x.monthly),
       valid_until: x.valid_until || null, warn_days: wd, grace_days: gd, message: x.message.trim() || null };
   };
-  const [amc, setAmc] = useState<{ live: boolean; until: string } | null>(null);
+  const [amc, setAmc] = useState<{ live: boolean; until: string; code: string; team: ServiceTeamForm } | null>(null);
   const amcAct = useAction();
-  const loadAmc = (id: string) => { setAmc(null); api.adminGetAmc(id).then((a) => setAmc({ live: a.live, until: a.until ?? "" })).catch(() => setAmc(null)); };
-  const saveAmc = (h: PlatformHotel, a: { live: boolean; until: string }) => amcAct.run(async () => { await api.adminSetAmc(h.hotel_id, a.live, a.until || null); setAmc(a); toast(`${h.name}: AMC perks ${a.live ? "switched on" : "switched off"}`); });
+  const loadAmc = (id: string) => { setAmc(null); api.adminGetAmc(id).then((a) => setAmc({ live: a.live, until: a.until ?? "", code: a.code ?? "", team: a.team })).catch(() => setAmc(null)); };
+  const saveAmc = (h: PlatformHotel, a: { live: boolean; until: string }) => amcAct.run(async () => { await api.adminSetAmc(h.hotel_id, a.live, a.until || null); await api.adminGetAmc(h.hotel_id).then((x) => setAmc({ live: x.live, until: x.until ?? "", code: x.code ?? "", team: x.team })); toast(`${h.name}: AMC perks ${a.live ? "switched on" : "switched off"}`); });
+  const saveCode = (h: PlatformHotel, code: string) => amcAct.run(async () => { await api.adminSetAmcCode(h.hotel_id, code); loadAmc(h.hotel_id); toast(`${h.name}: AMC code saved`); });
+  const saveTeam = (h: PlatformHotel, t: ServiceTeamForm) => amcAct.run(async () => { await api.adminSetTeam(h.hotel_id, t); loadAmc(h.hotel_id); toast(`${h.name}: executives saved`); });
   const saveFeatures = (h: PlatformHotel) => act.run(async () => { await api.adminSetFeatures(h.hotel_id, plan, feats); toast(`${h.name}: plan and features saved`); await load(); });
   const save = (h: PlatformHotel) => act.run(async () => { await api.adminSaveSubscription(h.hotel_id, patchOf(d!)); toast("Saved"); await load(); });
   const startPay = (h: PlatformHotel) => {
@@ -266,7 +275,15 @@ export function PlatformPage({ api }: { api: DataApi }) {
               <div className="field"><label className="f" htmlFor="nh-pw">Temporary password</label><PasswordInput id="nh-pw" value={nw.password} onChange={(v) => setNw({ ...nw, password: v })} placeholder="At least 8 characters" /></div>
             </div>
             <div className="field"><label className="f" htmlFor="nh-phone">Owner's WhatsApp number (optional, only used to send the invitation)</label><input id="nh-phone" inputMode="tel" autoComplete="off" value={nw.phone} onChange={(e) => setNw({ ...nw, phone: e.target.value })} placeholder="10-digit mobile number" /></div>
-            <p className="sm mute" style={{ marginBottom: 14 }}>After the login is made you can send the link, email and this password by WhatsApp or email. They will be asked to choose their own password at first sign-in.</p>
+            <div className="row">
+              <div className="field"><label className="f" htmlFor="nh-sn">Sales executive's name</label><input id="nh-sn" value={nwTeam.sales_name} onChange={(e) => setNwTeam({ ...nwTeam, sales_name: e.target.value })} /></div>
+              <div className="field"><label className="f" htmlFor="nh-sp">Sales executive's WhatsApp number</label><input id="nh-sp" inputMode="tel" value={nwTeam.sales_phone} onChange={(e) => setNwTeam({ ...nwTeam, sales_phone: e.target.value })} placeholder="10-digit mobile number" /></div>
+            </div>
+            <div className="row">
+              <div className="field"><label className="f" htmlFor="nh-vn">Service executive's name</label><input id="nh-vn" value={nwTeam.service_name} onChange={(e) => setNwTeam({ ...nwTeam, service_name: e.target.value })} /></div>
+              <div className="field"><label className="f" htmlFor="nh-vp">Service executive's WhatsApp number</label><input id="nh-vp" inputMode="tel" value={nwTeam.service_phone} onChange={(e) => setNwTeam({ ...nwTeam, service_phone: e.target.value })} placeholder="10-digit mobile number" /></div>
+            </div>
+            <p className="sm mute" style={{ marginBottom: 14 }}>Problem reports from this hotel go to its service executive, and card reorders and referrals go to its sales executive. You can change them later. After the login is made you can send the link, email and this password by WhatsApp or email. They will be asked to choose their own password at first sign-in.</p>
             {addAct.error && <div className="banner" role="alert">{addAct.error}</div>}
             <button className="btn" disabled={addAct.busy} onClick={addOwner}>{addAct.busy ? "Creating…" : "Create login"}</button>
             <button className="btn sec" style={{ marginLeft: 8 }} onClick={() => { setAdding(false); addAct.setError(""); }}>Cancel</button>
@@ -354,6 +371,22 @@ export function PlatformPage({ api }: { api: DataApi }) {
                         <div className="field" style={{ marginTop: 8 }}><label className="f" htmlFor={"pl-amc-" + h.hotel_id}>AMC covered till (optional)</label>
                           <input id={"pl-amc-" + h.hotel_id} type="date" value={amc.until} onChange={(e) => setAmc({ ...amc, until: e.target.value })} /></div>
                         <button className="btn sm sec" disabled={amcAct.busy} onClick={() => saveAmc(h, amc)}>Save AMC date</button>
+                        <div className="field" style={{ marginTop: 12 }}><label className="f" htmlFor={"pl-code-" + h.hotel_id}>AMC code (made automatically when AMC is first switched on)</label>
+                          <input id={"pl-code-" + h.hotel_id} value={amc.code} placeholder="Switch AMC on to make one" onChange={(e) => setAmc({ ...amc, code: e.target.value })} />
+                          <div className="sm mute" style={{ marginTop: 4 }}>This code is in every problem report the hotel sends on WhatsApp. Check it against the message to know the sender is under AMC.</div></div>
+                        <button className="btn sm sec" disabled={amcAct.busy || !amc.code.trim()} onClick={() => saveCode(h, amc.code)}>Save code</button>
+                        <div style={{ marginTop: 16 }}><b>Sales and service executives</b>
+                          <div className="sm mute" style={{ margin: "4px 0 8px" }}>The hotel's problems go to its service executive on WhatsApp. Card reorders and referrals go to its sales executive. Leave a number empty to use the OFORT office number.</div>
+                          <div className="row">
+                            <div className="field"><label className="f" htmlFor={"pl-sn-" + h.hotel_id}>Sales executive's name</label><input id={"pl-sn-" + h.hotel_id} value={amc.team.sales_name} onChange={(e) => setAmc({ ...amc, team: { ...amc.team, sales_name: e.target.value } })} /></div>
+                            <div className="field"><label className="f" htmlFor={"pl-sp-" + h.hotel_id}>Sales WhatsApp number</label><input id={"pl-sp-" + h.hotel_id} inputMode="tel" value={amc.team.sales_phone} onChange={(e) => setAmc({ ...amc, team: { ...amc.team, sales_phone: e.target.value } })} /></div>
+                          </div>
+                          <div className="row">
+                            <div className="field"><label className="f" htmlFor={"pl-vn-" + h.hotel_id}>Service executive's name</label><input id={"pl-vn-" + h.hotel_id} value={amc.team.service_name} onChange={(e) => setAmc({ ...amc, team: { ...amc.team, service_name: e.target.value } })} /></div>
+                            <div className="field"><label className="f" htmlFor={"pl-vp-" + h.hotel_id}>Service WhatsApp number</label><input id={"pl-vp-" + h.hotel_id} inputMode="tel" value={amc.team.service_phone} onChange={(e) => setAmc({ ...amc, team: { ...amc.team, service_phone: e.target.value } })} /></div>
+                          </div>
+                          <button className="btn sm sec" disabled={amcAct.busy} onClick={() => saveTeam(h, amc.team)}>Save executives</button>
+                        </div>
                       </>
                     )}
                     {amcAct.error && <div className="sm" style={{ marginTop: 8, color: "var(--bad, #b3261e)" }}>{amcAct.error}</div>}

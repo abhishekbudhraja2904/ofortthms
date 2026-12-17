@@ -30,4 +30,22 @@ const st = await api.getServiceState();
 st.requests.unshift({ id: "x", product: "p", rooms: "", title: "t", detail: "", status: "received", created_at: new Date().toISOString(), solved_at: null, video_sent: false });
 await api.saveServiceState(st);
 assert.equal((await api.getServiceState()).requests[0].id, "x");
+
+// AMC code, expiry and per-hotel executives
+import { amcActive, amcLine, teamHello, teamNumber, OFORTT_WHATSAPP } from "../src/domain/service.ts";
+const on = { amc: { live: true, until: "2027-03-31", code: "AMC-7K4Q" } };
+assert.equal(amcActive(on, "2027-03-31"), true); assert.equal(amcActive(on, "2027-04-01"), false);
+assert.equal(amcActive({ amc: { live: true, until: null, code: "X" } }, "2099-01-01"), true, "no end date means still covered");
+assert.equal(amcActive({ amc: { live: false, until: null, code: "X" } }, "2026-01-01"), false);
+assert.equal(amcLine(on, "2027-01-01"), "AMC code: AMC-7K4Q (covered till 2027-03-31)");
+assert.match(amcLine(on, "2027-06-01"), /EXPIRED/);
+assert.equal(amcLine({ amc: { live: false, until: null, code: null } }, "2027-01-01"), "AMC: not active");
+const team = { team: { sales: { name: "Ravi", phone: "919812345678" }, service: { name: "Sunil", phone: "919999911111" } } };
+assert.equal(teamNumber(team, "service"), "919999911111"); assert.equal(teamNumber(team, "sales"), "919812345678");
+assert.equal(teamNumber({ team: { sales: null, service: null } }, "service"), OFORTT_WHATSAPP, "no executive set: the office number");
+assert.equal(teamNumber(null, "sales"), OFORTT_WHATSAPP);
+assert.equal(teamHello(team, "service"), "Hello Sunil"); assert.equal(teamHello({ team: { sales: null, service: null } }, "service"), "Hello OFORTT");
+const msg = requestMessage("Hotel X", { product: "p", rooms: "5", title: "t", detail: "" }, "Hello Sunil", "AMC code: AMC-7K4Q");
+assert.ok(msg.startsWith("Hello Sunil, service request from Hotel X.\nAMC code: AMC-7K4Q\nProblem: t"), "the AMC code is in the message");
+assert.ok(!requestMessage("H", { product: "p", rooms: "", title: "t", detail: "" }).includes("AMC"), "no AMC line when none given");
 console.log("service tests passed");
