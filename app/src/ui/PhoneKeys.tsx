@@ -170,7 +170,6 @@ export function StaffPhoneKeys({ api, rooms }: { api: DataApi; rooms: BoardRoom[
   const [holder, setHolder] = useState("");
   const [to, setTo] = useState("");
   const [days, setDays] = useState("30");
-  const [deadbolt, setDeadbolt] = useState(false);
   const [floors, setFloors] = useState<number[]>([]);
   const [progress, setProgress] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -184,7 +183,7 @@ export function StaffPhoneKeys({ api, rooms }: { api: DataApi; rooms: BoardRoom[
     const batch = crypto.randomUUID();
     let offset: number | null = 0, last: StaffKeyStep | null = null;
     while (offset !== null) {
-      last = await api.issueStaffPhoneKeys({ batch, kind, holder: holder.trim(), receiver: to.trim(), floors, days: Number(days), offset, deadbolt: kind === "master" && deadbolt });
+      last = await api.issueStaffPhoneKeys({ batch, kind, holder: holder.trim(), receiver: to.trim(), floors, days: Number(days), offset, deadbolt: false });
       if (!last.ok) break;
       if (last.total) setProgress(`Sending keys… ${Math.min((offset ?? 0) + (last.sent ?? 0), last.total)} of ${last.total}`);
       offset = last.next_offset ?? null;
@@ -220,8 +219,7 @@ export function StaffPhoneKeys({ api, rooms }: { api: DataApi; rooms: BoardRoom[
       </div>
       {kind === "master" && (
         <div style={{ marginTop: 10 }}>
-          <label className="sm" style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={deadbolt} onChange={(e) => setDeadbolt(e.target.checked)} />Try to open a locked deadbolt (sent as a TTLock authorized admin key)</label>
-          {deadbolt && <div className="sm mute" style={{ marginTop: 4 }}>Not confirmed on our locks yet, so test it at a door first. Authorized admins can also send keys and passcodes for these locks from their own TTLock app. Use it only for people you fully trust.</div>}
+          <div className="sm mute" style={{ marginTop: 4 }}>A double-locked door (deadbolt thrown) cannot be opened by a phone key. Use the emergency key for those.</div>
         </div>
       )}
       {kind === "housekeeping" && (
