@@ -1,0 +1,11 @@
+OFORTT key-card helper
+
+1. Right-click this zip, choose "Extract All", and open the new folder.
+2. Plug in the card encoder. OFORT's lock software must be installed and logged in on this PC.
+3. Double-click Install.bat. When it asks, put a card that OPENS one of this hotel's doors on the encoder and press Enter.
+4. It shows a PAIRING CODE and copies it. In the HMS open "Check-in and keys", press "Set up the key-card helper" and paste it.
+
+That is all. The helper now starts by itself, hidden, every time you sign in to Windows.
+If Windows says it protected your PC, press "More info" and then "Run anyway".
+To stop it from starting by itself, run RemoveAutoStart.bat.
+Never share the pairing code.

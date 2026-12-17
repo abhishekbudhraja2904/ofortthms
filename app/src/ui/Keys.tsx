@@ -46,7 +46,7 @@ export function HelperSetup() {
       <button className="btn sm sec" onClick={() => setOpen(true)}>Set up the key-card helper</button>
       {open && (
         <Modal title="Set up the key-card helper" onClose={() => setOpen(false)}>
-          <p className="sm">On the front-desk PC, run <b>SetupHelper.bat</b> once, then <b>StartHelper.bat</b> and leave its window open. Setup shows a pairing code and copies it. Paste it here.</p>
+          <p className="sm">On the front-desk PC, double-click <b>Install.bat</b> once (or run <b>SetupHelper.bat</b> and then <b>StartHelper.bat</b>). It shows a pairing code and copies it. Paste it here.</p>
           <div className="field"><label className="f" htmlFor="hp-code">Pairing code</label><input id="hp-code" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" /></div>
           <p className="sm mute">The code stays on this computer. Do not share it.</p>
           <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
