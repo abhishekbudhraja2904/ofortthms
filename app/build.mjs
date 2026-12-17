@@ -27,6 +27,7 @@ async function buildOne(m, out, entry) {
   const html = readFileSync("public/index.html", "utf8");
   writeFileSync(`${out}/index.html`, m === "demo" ? html.replace("<title>OFORTT HMS</title>", "<title>OFORTT HMS: try it</title>") : html);
   for (const f of ["logo-navy.svg", "logo-dark.svg"]) cpSync(`public/${f}`, `${out}/${f}`);
+  if (m !== "demo") cpSync("public/downloads", `${out}/downloads`, { recursive: true });
 }
 
 if (mode === "demo") {

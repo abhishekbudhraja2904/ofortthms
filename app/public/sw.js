@@ -21,6 +21,7 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
   if (new URL(req.url).origin !== self.location.origin) return;
+  if (new URL(req.url).pathname.startsWith("/downloads/")) return; // big files go straight to the browser, not into the saved copy
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const hit = await cache.match(req, { ignoreSearch: true });

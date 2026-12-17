@@ -46,7 +46,12 @@ export function HelperSetup() {
       <button className="btn sm sec" onClick={() => setOpen(true)}>Set up the key-card helper</button>
       {open && (
         <Modal title="Set up the key-card helper" onClose={() => setOpen(false)}>
-          <p className="sm">On the front-desk PC, double-click <b>Install.bat</b> once (or run <b>SetupHelper.bat</b> and then <b>StartHelper.bat</b>). It shows a pairing code and copies it. Paste it here.</p>
+          <ol className="sm" style={{ paddingLeft: 20, margin: "0 0 10px" }}>
+            <li>On the front-desk PC, press <b>Download key card helper</b> below and extract the zip (right-click, Extract All).</li>
+            <li>Plug in the card encoder, then double-click <b>Install.bat</b> in the new folder.</li>
+            <li>Put a card that opens one of your doors on the encoder when it asks. It shows a pairing code and copies it. Paste it below.</li>
+          </ol>
+          <p style={{ margin: "0 0 12px" }}><a className="btn sm" href="/downloads/ofortt-key-helper.zip" download>Download key card helper</a></p>
           <div className="field"><label className="f" htmlFor="hp-code">Pairing code</label><input id="hp-code" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" /></div>
           <p className="sm mute">The code stays on this computer. Do not share it.</p>
           <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
