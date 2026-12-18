@@ -827,3 +827,7 @@ html:not([data-theme=dark]) .st-arriving{background:#DCD3F5}
 html:not([data-theme=dark]) .st-cleaning,html:not([data-theme=dark]) .st-progress{background:#FBE3A8}
 html:not([data-theme=dark]) .st-ooo,html:not([data-theme=dark]) .st-cancelled{background:#F8CFCB}
 html:not([data-theme=dark]) .st-expired{background:#DCE2EE}
+html:not([data-theme=dark]) .hktag.red{background:#F8CFCB}
+html:not([data-theme=dark]) .hktag.amber{background:#FBE3A8}
+html:not([data-theme=dark]) .hktag.grey{background:#DCE2EE}
+html:not([data-theme=dark]) .hktag.plain{background:#CFDDF8}
