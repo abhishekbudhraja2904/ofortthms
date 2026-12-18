@@ -30,7 +30,7 @@ export interface Hotel {
 }
 
 export type StaffRole = "owner" | "manager" | "front_desk" | "housekeeping" | "accountant";
-export type PushEvent = "booking" | "approval" | "housekeeping" | "maintenance";
+export type PushEvent = "booking" | "approval" | "housekeeping" | "maintenance" | "dayclose" | "balance";
 /** Which jobs are told about each kind of event. */
 export type PushRules = Record<PushEvent, StaffRole[]>;
 /** The three values a phone gives when it agrees to receive notifications. */

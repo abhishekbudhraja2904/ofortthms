@@ -11,10 +11,10 @@ t("an iPhone must add the app to the Home Screen first", () => assert.equal(push
 t("an iPhone with the app on the Home Screen works", () => assert.equal(pushState({ ...base, isIos: true, standalone: true, hasPush: true }), "off"));
 t("an old browser is unsupported", () => assert.equal(pushState({ ...base, hasPush: false }), "unsupported"));
 t("key text becomes the right bytes", () => { const b = keyToBytes("BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8"); assert.equal(b.length, 65); assert.equal(b[0], 4); });
-const rules: PushRules = { booking: ["owner"], approval: [], housekeeping: [], maintenance: [] };
+const rules: PushRules = { booking: ["owner"], approval: [], housekeeping: [], maintenance: [], dayclose: [], balance: [] };
 t("switching a job on keeps the usual order", () => assert.deepEqual(toggleJob(rules, "booking", "front_desk", true).booking, ["owner", "front_desk"]));
 t("switching on twice adds it once", () => assert.deepEqual(toggleJob(toggleJob(rules, "booking", "manager", true), "booking", "manager", true).booking, ["owner", "manager"]));
 t("switching a job off", () => assert.deepEqual(toggleJob(rules, "booking", "owner", false).booking, []));
 t("the original rules are not changed", () => { toggleJob(rules, "booking", "manager", true); assert.deepEqual(rules.booking, ["owner"]); });
-t("only known pages open from a notification", () => { assert.equal(goPage("bookreq"), "bookreq"); assert.equal(goPage("platform"), null); assert.equal(goPage(null), null); });
+t("only known pages open from a notification", () => { assert.equal(goPage("bookreq"), "bookreq"); assert.equal(goPage("dayclose"), "dayclose"); assert.equal(goPage("billing"), "billing"); assert.equal(goPage("platform"), null); assert.equal(goPage(null), null); });
 console.log(process.exitCode ? "pushdomain: FAILED" : "pushdomain: ok");

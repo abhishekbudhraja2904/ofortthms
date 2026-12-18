@@ -1428,7 +1428,7 @@ export class MemoryDataApi implements DataApi, PublicApi {
   private fx: Record<string, boolean> = {};
   async getUiEffects(): Promise<Record<string, boolean>> { return { ...this.fx }; }
   // Notifications need a real phone and a real server; the demo only remembers the settings.
-  private pushRules: PushRules = { booking: ["owner", "manager", "front_desk"], approval: ["owner", "manager"], housekeeping: ["housekeeping", "manager"], maintenance: ["owner", "manager"] };
+  private pushRules: PushRules = { booking: ["owner", "manager", "front_desk"], approval: ["owner", "manager"], housekeeping: ["housekeeping", "manager"], maintenance: ["owner", "manager"], dayclose: ["owner", "manager"], balance: ["owner", "manager", "front_desk"] };
   private pushDevices = new Set<string>();
   async pushDeviceSave(sub: PushSubscriptionInput): Promise<void> { this.pushDevices.add(sub.endpoint); }
   async pushDeviceRemove(endpoint: string): Promise<void> { this.pushDevices.delete(endpoint); }

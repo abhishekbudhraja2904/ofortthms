@@ -6,6 +6,8 @@ export const PUSH_EVENTS: { key: PushEvent; label: string; hint: string }[] = [
   { key: "approval", label: "Approval needed", hint: "Staff ask for a refund, void or credit note to be approved." },
   { key: "housekeeping", label: "Room to clean", hint: "A cleaning task is added." },
   { key: "maintenance", label: "Maintenance ticket", hint: "A new ticket, shown as urgent when it is." },
+  { key: "dayclose", label: "Day close not done", hint: "Yesterday was not closed. Told once, from 10 in the morning, only if you use day close." },
+  { key: "balance", label: "Leaving today with money due", hint: "Guests due out today still owe money. Told once a day, from 11 in the morning, with what is posted on the bills." },
 ];
 export const PUSH_JOBS: { key: StaffRole; label: string }[] = [
   { key: "owner", label: "Owner" }, { key: "manager", label: "Manager" }, { key: "front_desk", label: "Front desk" },
@@ -40,5 +42,5 @@ export function toggleJob(rules: PushRules, ev: PushEvent, job: StaffRole, on: b
 }
 
 /** Pages a tapped notification may open. Anything else opens the app as it is. */
-const GO_PAGES = ["bookreq", "reservations", "approvals", "housekeeping", "maintenance"] as const;
+const GO_PAGES = ["bookreq", "reservations", "approvals", "housekeeping", "maintenance", "dayclose", "billing"] as const;
 export const goPage = (q: string | null): (typeof GO_PAGES)[number] | null => (GO_PAGES as readonly string[]).includes(q ?? "") ? (q as (typeof GO_PAGES)[number]) : null;
