@@ -30,6 +30,11 @@ export interface Hotel {
 }
 
 export type StaffRole = "owner" | "manager" | "front_desk" | "housekeeping" | "accountant";
+export type PushEvent = "booking" | "approval" | "housekeeping" | "maintenance";
+/** Which jobs are told about each kind of event. */
+export type PushRules = Record<PushEvent, StaffRole[]>;
+/** The three values a phone gives when it agrees to receive notifications. */
+export interface PushSubscriptionInput { endpoint: string; p256dh: string; auth: string }
 
 /** What the owner may change about the hotel. Empty text clears a field. */
 export interface HotelPatch { name: string; city: string; address: string; phone: string; gstin: string; checkin_time: string; checkout_time: string; overdue_grace_min?: number }

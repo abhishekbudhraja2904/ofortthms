@@ -45,6 +45,8 @@ import { CheckInSheet } from "./CheckIn.tsx";
 import { CheckOutSheet } from "./CheckOut.tsx";
 import { BillModal } from "./Billing.tsx";
 import type { BoardRoom, ReservationRow } from "../domain/types.ts";
+import { NotificationsModal } from "./Notifications.tsx";
+import { goPage } from "../domain/push.ts";
 
 type Page = "home" | "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "rates" | "maintenance" | "lostfound" | "platform" | "restaurant" | "banquet" | "service" | "lockcare" | "svcguides" | "svcrooms" | "svcyearly" | "svcrefer" | "formc" | "bookreq" | "phonekeys" | "guide";
 
@@ -168,6 +170,7 @@ function AppShell({ api, auth, lock: lockIn, offline, demo }: AppProps) {
     return { status: () => lockIn.status(), cancelCard: (a, b) => lockIn.cancelCard(a, b), writeLostCard: (r) => lockIn.writeLostCard(r), readCard: () => lockIn.readCard(), eraseCard: () => lockIn.eraseCard(), listCards: (o) => lockIn.listCards(o), issueCard: stop, replaceCard: stop };
   }, [lockIn, held]);
   const [pwOpen, setPwOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
   const [mustChange, setMustChange] = useState(false);
   const [admin, setAdmin] = useState<boolean | undefined>(undefined);
   const [page, setPage] = useState<Page>(() => { try { return homeOf((localStorage.getItem("ofortt.role") as StaffRole | null) || null); } catch { return "home"; } });
@@ -186,6 +189,11 @@ function AppShell({ api, auth, lock: lockIn, offline, demo }: AppProps) {
   const signOut = async () => {
     const n = offline?.status().pending ?? 0;
     if (n > 0 && !window.confirm(`${n} ${n === 1 ? "change" : "changes"} made without internet ${n === 1 ? "has" : "have"} not been sent yet. They stay saved on this PC and are sent after the next sign-in. Sign out anyway?`)) return;
+    try {
+      // This phone stops getting this person's notices. Best effort: signing out must never wait on it.
+      const sub = await (await navigator.serviceWorker?.ready)?.pushManager.getSubscription();
+      if (sub) { await api.pushDeviceRemove(sub.endpoint).catch(() => {}); await sub.unsubscribe().catch(() => {}); }
+    } catch { /* no notifications on this device */ }
     await auth?.signOut();
     offline?.forgetThisPc();
     location.reload();
@@ -204,6 +212,15 @@ function AppShell({ api, auth, lock: lockIn, offline, demo }: AppProps) {
   // A lock-software-only hotel lands on its own pages, not on a locked HMS page.
   const hlsLanded = React.useRef(false);
   useEffect(() => { if (hls && !hlsLanded.current) { hlsLanded.current = true; setPage((p) => (hlsLocked(p) ? "keys" : p)); } }, [hls]);
+  // A tapped notification opens the page it is about: the app was closed (?go=...) or already open (a message from the service worker).
+  const goPending = React.useRef<string | null>((() => { try { return goPage(new URLSearchParams(location.search).get("go")); } catch { return null; } })());
+  useEffect(() => {
+    try { if (new URLSearchParams(location.search).has("go")) history.replaceState(null, "", location.pathname + location.hash); } catch { /* not important */ }
+    const onMsg = (e: MessageEvent) => { const g = e.data?.type === "ofortt-go" ? goPage(String(e.data.go ?? "")) : null; if (g) setPage(g); };
+    navigator.serviceWorker?.addEventListener("message", onMsg);
+    return () => navigator.serviceWorker?.removeEventListener("message", onMsg);
+  }, []);
+  useEffect(() => { if (goPending.current && hotel && role !== undefined) { const g = goPending.current; goPending.current = null; setPage(g); } }, [hotel, role]);
   useEffect(() => {
     api.getMyRole().then((r) => { if (r !== roleAtStart.current) setPage(homeOf(r)); setRole(r); try { if (r) localStorage.setItem("ofortt.role", r); } catch { /* storage blocked */ } }).catch(() => { /* keep the last known job */ });
   }, [api]);
@@ -288,6 +305,7 @@ function AppShell({ api, auth, lock: lockIn, offline, demo }: AppProps) {
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d={theme === "dark" ? "M12 3v2 M12 19v2 M3 12h2 M19 12h2 M5.6 5.6l1.4 1.4 M17 17l1.4 1.4 M5.6 18.4L7 17 M17 7l1.4-1.4 M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z" : "M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"} /></svg>
               {theme === "dark" ? "Light theme" : "Dark theme"}
             </button>
+            {auth && <button className="btn sec sm" onClick={() => setNotifOpen(true)}>Notifications</button>}
             {auth && <button className="btn sec sm" onClick={() => setPwOpen(true)}>Change password</button>}
             {auth && <button className="btn sec sm" onClick={signOut}>Sign out</button>}
             <a className="madeby" href={MAKER.site} target="_blank" rel="noreferrer">Built by {MAKER.name}</a>
@@ -349,6 +367,7 @@ function AppShell({ api, auth, lock: lockIn, offline, demo }: AppProps) {
         </main>
       </div>
       {pwOpen && <ChangePassword api={api} onClose={() => setPwOpen(false)} />}
+      {notifOpen && <NotificationsModal api={api} role={role} onClose={() => setNotifOpen(false)} />}
       {sCheckIn && <CheckInSheet api={api} lock={lock} arrival={sCheckIn} staff={staff} onClose={() => { setSCheckIn(null); afterSearch(); }} onDone={() => { /* the page redraws when the sheet closes */ }} />}
       {sKeys && <KeysModal api={api} lock={lock} room={sKeys} staff={staff} onClose={() => { setSKeys(null); afterSearch(); }} />}
       {sOut && <CheckOutSheet api={api} stayId={sOut} onClose={() => { setSOut(null); afterSearch(); }} />}

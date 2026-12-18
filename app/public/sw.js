@@ -32,3 +32,19 @@ self.addEventListener("fetch", (e) => {
     return req.mode === "navigate" ? ((await cache.match("index.html")) ?? Response.error()) : Response.error();
   })());
 });
+
+// Push notifications (Stage: notifications). The server sends a short JSON notice; this shows it, and a tap opens the app.
+self.addEventListener("push", (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { title: "OFORTT HMS", body: e.data ? e.data.text() : "" }; }
+  e.waitUntil(self.registration.showNotification(d.title || "OFORTT HMS", { body: d.body || "", data: { go: d.go || "" } }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const go = (e.notification.data && e.notification.data.go) || "";
+  e.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    if (all.length > 0) { const c = all[0]; await c.focus(); c.postMessage({ type: "ofortt-go", go }); return; }
+    await self.clients.openWindow("./" + (go ? "?go=" + encodeURIComponent(go) : ""));
+  })());
+});

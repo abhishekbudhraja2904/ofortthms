@@ -10,6 +10,7 @@
 //    example, another PC booked the same room) is put on a "needs attention" list and is never lost.
 //  * A bill printed offline is a PROVISIONAL bill. The real GST invoice is numbered by the server when
 //    the PC reconnects, so invoice numbers stay in sequence. The list of provisional-to-real numbers is kept.
+import type { PushRules, PushSubscriptionInput } from "../domain/types.ts";
 import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
 import type { ServiceState } from "../domain/service.ts";
@@ -658,6 +659,12 @@ export class OfflineApi implements DataApi, OfflineControl {
   payBanquet(eventId: string, pay: { mode: PaymentMode; amount: number; reference?: string; client_ref?: string }): Promise<void> { return this.needsInternet("payBanquet", "Banquet bookings", [eventId, pay]); }
   finalBanquetBill(eventId: string, invoice?: { customerName?: string; customerGstin?: string }): Promise<string> { return this.needsInternet("finalBanquetBill", "Banquet bookings", [eventId, invoice]); }
   getUiEffects(): Promise<Record<string, boolean>> { return this.needsInternet("getUiEffects", "The look-and-feel setting", []); }
+  pushDeviceSave(sub: PushSubscriptionInput): Promise<void> { return this.needsInternet("pushDeviceSave", "Turning notifications on", [sub]); }
+  pushDeviceRemove(endpoint: string): Promise<void> { return this.needsInternet("pushDeviceRemove", "Turning notifications off", [endpoint]); }
+  pushDeviceKnown(endpoint: string): Promise<boolean> { return this.needsInternet("pushDeviceKnown", "Notifications", [endpoint]); }
+  pushTest(): Promise<void> { return this.needsInternet("pushTest", "The test notification", []); }
+  getPushRules(): Promise<PushRules> { return this.needsInternet("getPushRules", "The notification settings", []); }
+  savePushRules(rules: Partial<PushRules>): Promise<PushRules> { return this.needsInternet("savePushRules", "The notification settings", [rules]); }
   adminSetUiEffect(key: string, on: boolean): Promise<Record<string, boolean>> { return this.needsInternet("adminSetUiEffect", "Changing a setting", [key, on]); }
   myFeatures(): Promise<HotelFeatures | null> { return this.needsInternet("myFeatures", "The plan details", []); }
   adminSetFeatures(hotelId: string, plan: string, features: Feature[]): Promise<void> { return this.needsInternet("adminSetFeatures", "Changing features", [hotelId, plan, features]); }

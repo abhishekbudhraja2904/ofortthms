@@ -1,6 +1,7 @@
 // What the screens need from the back end. Two implementations:
 //   MemoryDataApi   (memory.ts)   in-browser, for development and demos, same rules as the database
 //   SupabaseDataApi (supabase.ts) the real thing, a thin layer over the functions in supabase/migrations
+import type { PushRules, PushSubscriptionInput } from "../domain/types.ts";
 import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
 import type { ServiceState } from "../domain/service.ts";
@@ -272,6 +273,13 @@ export interface DataApi {
   myFeatures(): Promise<HotelFeatures | null>;
   /** The look-and-feel effects the platform owner has switched off ({effect: false}). Anything missing is on. */
   getUiEffects(): Promise<Record<string, boolean>>;
+  /** Push notifications: this device on or off, and which jobs hear about which events (owner and manager). */
+  pushDeviceSave(sub: PushSubscriptionInput): Promise<void>;
+  pushDeviceRemove(endpoint: string): Promise<void>;
+  pushDeviceKnown(endpoint: string): Promise<boolean>;
+  pushTest(): Promise<void>;
+  getPushRules(): Promise<PushRules>;
+  savePushRules(rules: Partial<PushRules>): Promise<PushRules>;
   /** Platform owner only. Returns the whole saved setting. */
   adminSetUiEffect(key: string, on: boolean): Promise<Record<string, boolean>>;
   /** Platform owner: set a hotel's plan name and features. */

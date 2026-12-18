@@ -3,6 +3,7 @@
 // built and demonstrated without a server. The real rules live in supabase/migrations.
 import { addDays, isActive, nightsBetween, roomIsFree, todayIn } from "../domain/availability.ts";
 type OrderTypeM = import("../domain/types.ts").OrderType;
+import type { PushRules, PushSubscriptionInput } from "../domain/types.ts";
 import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, AdvanceInfo, AdvanceRow, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief } from "../domain/types.ts";
 import type { RestaurantTable, RestaurantTableInput, RestaurantOffer, RestaurantOfferInput, DiscountInput, KitchenLine, KotResult, StockItem, StockItemInput, DishStock, StockReason, RestaurantReport } from "../domain/types.ts";
 import type { Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetSlot, BanquetStatus } from "../domain/types.ts";
@@ -1426,6 +1427,15 @@ export class MemoryDataApi implements DataApi, PublicApi {
   // The demo shows everything.
   private fx: Record<string, boolean> = {};
   async getUiEffects(): Promise<Record<string, boolean>> { return { ...this.fx }; }
+  // Notifications need a real phone and a real server; the demo only remembers the settings.
+  private pushRules: PushRules = { booking: ["owner", "manager", "front_desk"], approval: ["owner", "manager"], housekeeping: ["housekeeping", "manager"], maintenance: ["owner", "manager"] };
+  private pushDevices = new Set<string>();
+  async pushDeviceSave(sub: PushSubscriptionInput): Promise<void> { this.pushDevices.add(sub.endpoint); }
+  async pushDeviceRemove(endpoint: string): Promise<void> { this.pushDevices.delete(endpoint); }
+  async pushDeviceKnown(endpoint: string): Promise<boolean> { return this.pushDevices.has(endpoint); }
+  async pushTest(): Promise<void> { /* nothing to send in the demo */ }
+  async getPushRules(): Promise<PushRules> { return { ...this.pushRules }; }
+  async savePushRules(rules: Partial<PushRules>): Promise<PushRules> { this.pushRules = { ...this.pushRules, ...rules }; return { ...this.pushRules }; }
   async adminSetUiEffect(key: string, on: boolean): Promise<Record<string, boolean>> { this.fx = { ...this.fx, [key]: on }; return { ...this.fx }; }
   async myFeatures(): Promise<HotelFeatures | null> { return this.hotel ? { plan_code: "Advanced", features: ["restaurant", "banquet"] } : null; }
   async adminGetAmc(_h: string): Promise<AmcAdmin> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }

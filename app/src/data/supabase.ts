@@ -2,6 +2,7 @@ import { emptyServiceState, type ServiceState } from "../domain/service.ts";
 // The real back end: a thin layer over the views and functions in supabase/migrations.
 // Takes a supabase-js client (v2) so this file does not need the package itself.
 // NOT TESTED AGAINST A LIVE SUPABASE PROJECT. The database side (0001 to 0004) is tested; see docs/stage-1-2.md.
+import type { PushRules, PushSubscriptionInput } from "../domain/types.ts";
 import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
 import type { AuthApi, DataApi } from "./api.ts";
 import { DataError, isNetworkError, checkHotelPatch } from "./api.ts";
@@ -163,6 +164,12 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
       const r = await run<any>(sb.rpc("my_subscription"));
       return r ? { state: r.state, days_left: r.days_left ?? null, valid_until: r.valid_until ?? null, message: r.message ?? null, grace_days: Number(r.grace_days ?? 14), stopped: !!r.stopped } : null;
     },
+    async pushDeviceSave(d) { await run<any>(sb.rpc("push_device_save", { p_endpoint: d.endpoint, p_p256dh: d.p256dh, p_auth: d.auth })); },
+    async pushDeviceRemove(endpoint) { await run<any>(sb.rpc("push_device_remove", { p_endpoint: endpoint })); },
+    async pushDeviceKnown(endpoint) { return (await run<any>(sb.rpc("push_device_known", { p_endpoint: endpoint }))) === true; },
+    async pushTest() { await run<any>(sb.rpc("push_test")); },
+    async getPushRules() { return (await run<any>(sb.rpc("push_rules_get"))) as PushRules; },
+    async savePushRules(rules) { return (await run<any>(sb.rpc("push_rules_save", { p: rules }))) as PushRules; },
     async getUiEffects() { const r = await run<any>(sb.rpc("ui_effects")); return r && typeof r === "object" ? (r as Record<string, boolean>) : {}; },
     async adminSetUiEffect(key, on) { const r = await run<any>(sb.rpc("admin_set_ui_effect", { p_key: key, p_on: on })); return r && typeof r === "object" ? (r as Record<string, boolean>) : {}; },
     async myFeatures() {

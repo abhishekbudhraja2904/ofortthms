@@ -4,6 +4,7 @@
 
 import { changes, chunk, desired, type JobHotel } from "./ari.ts";
 import { slimRevision } from "./bookings.ts";
+import { noticeJson, sendOne, type PushDevice, type PushKeys } from "./push.ts";
 import { seal, unseal } from "./secretbox.ts";
 import { STAFF_CHUNK, STAFF_CHUNK_ADMIN, ttDeleteChunk, ttDeleteEkey, ttLockList, ttSendEkey, ttSendKey, ttSendStaffChunk, type TtEnv } from "./ttlock.ts";
 
@@ -19,6 +20,13 @@ export interface Env extends TtEnv {
   SUPABASE_ANON_KEY?: string;
   /** Secret. Made once in the SQL editor with channex_new_job_token(); lets the scheduled job ask which hotels are due. */
   CHANNEX_JOB_TOKEN?: string;
+  /** Push notifications. The two keys are made once with tools/vapid-keys.mjs; the private one is a secret and is never pasted anywhere else. */
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  /** Who is sending, as a web address or mailto:. The push services want a way to reach us. */
+  VAPID_SUBJECT?: string;
+  /** Secret. Made once in the SQL editor with push_new_job_token(). */
+  PUSH_JOB_TOKEN?: string;
 }
 
 const json = (status: number, body: unknown): Response =>
@@ -457,6 +465,10 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     try { b = await request.json(); } catch { /* handled by the checks */ }
     return json(200, await ttSendKey(env, { receiver: String(b?.receiver ?? ""), lockId: b?.lockId ? Number(b.lockId) : undefined, hours: Number(b?.hours ?? 2) }));
   }
+  if (path === "/api/push/key") {
+    // The public half of the push key. Anyone may read it; it only lets a phone say "send my notices to this server".
+    return env.VAPID_PUBLIC_KEY ? json(200, { ok: true, key: env.VAPID_PUBLIC_KEY }) : json(200, { ok: false, message: "Notifications are not switched on for this system yet." });
+  }
   if (path === "/api/channex/sync-hotel") {
     if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });
     if (!(await callerIsPlatformAdmin(request, env))) return json(403, { ok: false, message: "Only the platform owner can do this." });
@@ -469,6 +481,34 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     return json(200, { ok: bookings.ok && rooms.ok, message: `${rooms.message} Bookings: ${bookings.message}`, hotels: rooms.hotels, failed: rooms.failed + bookings.failed });
   }
   return json(404, { ok: false, message: "Not found." });
+}
+
+/**
+ * Sends the notices that are waiting. Asks the database for them (with the devices each one is for), sends each, and tells the
+ * database what is finished and which devices the phones have dropped. Does nothing until the push keys and token are set.
+ */
+export async function runPush(env: Env, fetcher: typeof fetch = fetch): Promise<{ ok: boolean; message: string; sent: number; failed: number }> {
+  if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY || !env.PUSH_JOB_TOKEN || !env.SUPABASE_ANON_KEY || !env.SUPABASE_URL) {
+    const missing = [!env.VAPID_PUBLIC_KEY && "VAPID_PUBLIC_KEY", !env.VAPID_PRIVATE_KEY && "VAPID_PRIVATE_KEY", !env.PUSH_JOB_TOKEN && "PUSH_JOB_TOKEN", !env.SUPABASE_ANON_KEY && "SUPABASE_ANON_KEY"].filter(Boolean).join(", ");
+    return { ok: false, message: `Push notifications are not set up yet. Missing in Cloudflare: ${missing}.`, sent: 0, failed: 0 };
+  }
+  const keys: PushKeys = { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT || "https://ofort.co.in" };
+  let items: { id: number; title: string; body: string | null; go: string | null; devices: PushDevice[] }[];
+  try { items = (await jobRpc(env, "push_job_claim", { p_token: env.PUSH_JOB_TOKEN, p_limit: 20 })) ?? []; }
+  catch (e) { return { ok: false, message: `Could not ask the database for notices (${(e as Error).message}). Check PUSH_JOB_TOKEN.`, sent: 0, failed: 0 }; }
+  const finished: number[] = []; const dead: string[] = []; let sent = 0; let failed = 0;
+  for (const n of items) {
+    const payload = noticeJson(n);
+    const results = await Promise.all(n.devices.map((d) => sendOne(keys, d, payload, fetcher)));
+    for (const r of results) { if (r.state === "gone") dead.push(r.id); if (r.state === "sent") sent++; if (r.state === "failed") failed++; }
+    // finished when every device either got it or is gone; otherwise the database offers it again (up to 3 tries)
+    if (results.every((r) => r.state !== "failed")) finished.push(n.id);
+  }
+  if (finished.length || dead.length) {
+    try { await jobRpc(env, "push_job_done", { p_token: env.PUSH_JOB_TOKEN, p_ids: finished, p_dead: dead }); }
+    catch (e) { return { ok: false, message: `Sent ${sent}, but could not tell the database (${(e as Error).message}).`, sent, failed }; }
+  }
+  return { ok: failed === 0, message: items.length === 0 ? "Nothing to send." : `Sent ${sent}${failed ? `, ${failed} could not be delivered and will be tried again` : ""}.`, sent, failed };
 }
 
 export default {
@@ -484,6 +524,11 @@ export default {
       const r = await runJob(env);
       if (!r.ok) console.log("channex job:", r.message);
     };
+    const notices = async () => {
+      const p = await runPush(env);
+      if (!p.ok && p.sent + p.failed > 0) console.log("push:", p.message);
+    };
+    ctx.waitUntil(notices());
     ctx.waitUntil(work());
   },
   async fetch(request: Request, env: Env): Promise<Response> {
