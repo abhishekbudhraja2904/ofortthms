@@ -34,6 +34,7 @@ export function SearchBar({ api, role, act }: { api: DataApi; role: StaffRole | 
   const [bookings, setBookings] = useState<ReservationRow[]>([]);
   const [board, setBoard] = useState<BoardRoom[] | null>(null);
   const [pick, setPick] = useState(0);
+  const [failed, setFailed] = useState("");
   const box = useRef<HTMLDivElement>(null);
   const { on: fx } = useFx();
   const [focused, setFocused] = useState(false);
@@ -64,16 +65,17 @@ export function SearchBar({ api, role, act }: { api: DataApi; role: StaffRole | 
     setBusy(true);
     const t = setTimeout(async () => {
       // Each source is asked on its own, so one that fails (no internet, not allowed for this job) does not hide the others.
+      let bad = "";
       const [g, b, r] = await Promise.all([
-        desk && !roomOnly ? api.listGuests(text).catch(() => []) : Promise.resolve([] as GuestSummary[]),
-        money && !roomOnly ? api.listReservations({ q: text, statuses: ["booked", "checked_in"] }).catch(() => []) : Promise.resolve([] as ReservationRow[]),
+        desk && !roomOnly ? api.listGuests(text).catch((e) => { bad = String(e?.message ?? e); return [] as GuestSummary[]; }) : Promise.resolve([] as GuestSummary[]),
+        money && !roomOnly ? api.listReservations({ q: text, statuses: ["booked", "checked_in"] }).catch((e) => { bad = String(e?.message ?? e); return [] as ReservationRow[]; }) : Promise.resolve([] as ReservationRow[]),
         api.listRoomBoard().catch(() => null),
       ]);
       if (dead) return;
       // Arriving now first, then guests in the house, then later bookings.
       const today = todayIn();
       const rank = (x: ReservationRow) => (x.status === "booked" && x.check_in <= today ? 0 : x.status === "checked_in" ? 1 : 2);
-      setGuests(g.slice(0, 5)); setBookings([...b].sort((x, y) => rank(x) - rank(y) || x.check_in.localeCompare(y.check_in)).slice(0, 8)); if (r) setBoard(r); setBusy(false); setPick(0);
+      setGuests(g.slice(0, 5)); setBookings([...b].sort((x, y) => rank(x) - rank(y) || x.check_in.localeCompare(y.check_in)).slice(0, 8)); if (r) setBoard(r); setFailed(bad); setBusy(false); setPick(0);
     }, 250);
     return () => { dead = true; clearTimeout(t); };
   }, [api, text, desk, money, roomOnly, tooShort]);
@@ -146,7 +148,7 @@ export function SearchBar({ api, role, act }: { api: DataApi; role: StaffRole | 
       </div>
       {showList && (
         <div className="srchlist" id="srch-list" role="listbox">
-          {hits.length === 0 && <p className="sm mute" style={{ padding: "12px 14px" }}>{busy ? "Searching…" : tooShort ? "Keep typing…" : "Nothing found."}</p>}
+          {hits.length === 0 && <p className="sm mute" style={{ padding: "12px 14px" }}>{busy ? "Searching…" : tooShort ? "Keep typing…" : failed ? "Search could not run: " + failed : "Nothing found."}</p>}
           {hits.map((h, i) => (
             <React.Fragment key={h.key}>
               {(i === 0 || hits[i - 1].group !== h.group) && <div className="srchgrp">{h.group}</div>}
