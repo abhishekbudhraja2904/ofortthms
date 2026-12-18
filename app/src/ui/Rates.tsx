@@ -1,7 +1,7 @@
 import React, { useContext, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { RoomType } from "../domain/types.ts";
-import type { Company, Item, Meal, Pricing, Rule } from "../domain/pricing.ts";
+import type { Company, Item, Meal, Pricing, Rule, StayRule } from "../domain/pricing.ts";
 import { readPricing } from "../domain/pricing.ts";
 import { todayIn } from "../domain/availability.ts";
 import { SOURCES } from "../domain/sources.ts";
@@ -63,6 +63,22 @@ export function RatesPage({ api, canEdit, onChanged }: { api: DataApi; canEdit: 
     await save({ ...p, companies: [...(p.companies ?? []), { id: uid(), name: co.name.trim(), gstin: co.gstin } as Company] }, "Company saved");
     setCo({ name: "", gstin: "" });
   };
+  const [stay, setStay] = useState<StayRule | null>(null);
+  const startStay = () => { const t = todayIn(); setStay({ id: uid(), name: "", typeId: null, from: t, to: t }); setError(""); };
+  const describeStay = (r: StayRule) => {
+    const bits = [r.stopSell ? "Stop selling" : "", r.minStay && r.minStay > 1 ? `Minimum ${r.minStay} nights` : "", r.maxStay ? `Longest stay ${r.maxStay} nights` : "", r.noArrival ? "No arrivals" : "", r.noDeparture ? "No departures" : ""].filter(Boolean);
+    return `${fmtDay(r.from)} to ${fmtDay(r.to)} · ${bits.join(", ") || "no limit"} · ${r.typeId ? types.find((t) => t.id === r.typeId)?.name ?? "one room type" : "all room types"}`;
+  };
+  const commitStay = async () => {
+    if (!stay) return;
+    if (!stay.name.trim()) return setError("Give this rule a name, for example Diwali or Closed for repairs.");
+    if (!stay.from || !stay.to || stay.to < stay.from) return setError("The last date must not be before the first date.");
+    if (!stay.stopSell && !(stay.minStay && stay.minStay > 1) && !stay.maxStay && !stay.noArrival && !stay.noDeparture) return setError("Choose what this rule does: a minimum stay, a longest stay, stop selling, no arrivals or no departures.");
+    if (stay.minStay && stay.maxStay && stay.minStay > stay.maxStay) return setError("The minimum stay cannot be longer than the longest stay.");
+    const list = p.stay ?? [];
+    await save({ ...p, stay: list.some((r) => r.id === stay.id) ? list.map((r) => (r.id === stay.id ? stay : r)) : [...list, stay] }, "Stay rule saved");
+    setStay(null);
+  };
   const dis = busy || offline || !canEdit;
   return (
     <>
@@ -117,6 +133,43 @@ export function RatesPage({ api, canEdit, onChanged }: { api: DataApi; canEdit: 
               <div className="field"><label className="f" htmlFor="rt-val">{draft.mode === "fixed" ? "Rate per night (₹)" : draft.mode === "percent" ? "Percent (use minus for less)" : "Rupees (use minus for less)"}</label><input id="rt-val" type="number" value={draft.value} onChange={(e) => setDraft({ ...draft, value: Number(e.target.value) })} /></div>
             </div>
             <div style={{ display: "flex", gap: 8 }}><button className="btn" disabled={busy} onClick={commit}>Save rate</button><button className="btn sec" onClick={() => { setDraft(null); setError(""); }}>Cancel</button></div>
+          </div>
+        )}
+      </div>
+
+      <div className="card" style={{ marginTop: 16 }}>
+        <h3 style={{ marginTop: 0 }}>Stay rules</h3>
+        <p className="sm mute">Limits for some dates: a minimum number of nights, a longest stay, stop selling, or no arrivals or departures. They are sent to Booking.com and the other sites, and your own online booking follows them. Staff can still make a booking by hand.</p>
+        {(p.stay ?? []).length === 0 && <p className="mute">No stay rules. Any stay can be booked.</p>}
+        {(p.stay ?? []).map((r) => (
+          <div key={r.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 0", borderTop: "1px solid var(--line, #e3e6ec)" }}>
+            <div style={{ flex: 1 }}><strong>{r.name}</strong><div className="sm mute">{describeStay(r)}</div></div>
+            <button className="btn sm sec" disabled={dis} onClick={() => { setStay(r); setError(""); }}>Edit</button>
+            <HoldButton className="btn sm sec" disabled={dis} onConfirm={() => save({ ...p, stay: (p.stay ?? []).filter((x) => x.id !== r.id) }, "Stay rule deleted")}>Delete</HoldButton>
+          </div>
+        ))}
+        {!stay && <button className="btn sm" style={{ marginTop: 10 }} disabled={dis} onClick={startStay}>Add a stay rule</button>}
+        {stay && (
+          <div className="card" style={{ marginTop: 12 }}>
+            <div className="row">
+              <div className="field"><label className="f" htmlFor="st-name">Name</label><input id="st-name" value={stay.name} placeholder="Diwali, Closed for repairs…" onChange={(e) => setStay({ ...stay, name: e.target.value })} /></div>
+              <div className="field"><label className="f" htmlFor="st-type">Applies to</label>
+                <select id="st-type" value={stay.typeId ?? ""} onChange={(e) => setStay({ ...stay, typeId: e.target.value || null })}><option value="">All room types</option>{types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></div>
+            </div>
+            <div className="row">
+              <div className="field"><label className="f" htmlFor="st-from">First night</label><input id="st-from" type="date" value={stay.from} onChange={(e) => setStay({ ...stay, from: e.target.value, to: stay.to < e.target.value ? e.target.value : stay.to })} /></div>
+              <div className="field"><label className="f" htmlFor="st-to">Last night</label><input id="st-to" type="date" value={stay.to} min={stay.from} onChange={(e) => setStay({ ...stay, to: e.target.value })} /></div>
+            </div>
+            <div className="row">
+              <div className="field"><label className="f" htmlFor="st-min">Minimum nights (counted from the night the guest arrives)</label><input id="st-min" type="number" min={1} max={60} value={stay.minStay ?? ""} placeholder="No minimum" onChange={(e) => setStay({ ...stay, minStay: e.target.value === "" ? undefined : Math.max(1, Math.floor(Number(e.target.value))) })} /></div>
+              <div className="field"><label className="f" htmlFor="st-max">Longest stay (nights)</label><input id="st-max" type="number" min={1} max={365} value={stay.maxStay ?? ""} placeholder="No limit" onChange={(e) => setStay({ ...stay, maxStay: e.target.value === "" ? undefined : Math.max(1, Math.floor(Number(e.target.value))) })} /></div>
+            </div>
+            <div style={{ display: "grid", gap: 6, margin: "6px 0 12px" }}>
+              <label><input type="checkbox" checked={!!stay.stopSell} onChange={(e) => setStay({ ...stay, stopSell: e.target.checked })} /> Stop selling these nights (no one can book them)</label>
+              <label><input type="checkbox" checked={!!stay.noArrival} onChange={(e) => setStay({ ...stay, noArrival: e.target.checked })} /> No arrivals on these dates</label>
+              <label><input type="checkbox" checked={!!stay.noDeparture} onChange={(e) => setStay({ ...stay, noDeparture: e.target.checked })} /> No departures on these dates (check-out day)</label>
+            </div>
+            <div style={{ display: "flex", gap: 8 }}><button className="btn" disabled={busy} onClick={commitStay}>Save rule</button><button className="btn sec" onClick={() => { setStay(null); setError(""); }}>Cancel</button></div>
           </div>
         )}
       </div>

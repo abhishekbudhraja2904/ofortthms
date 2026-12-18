@@ -691,8 +691,8 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     },
 
     async listRoomTypes(): Promise<RoomType[]> {
-      const rows = await run<any[]>(sb.from("room_types").select("id,name,base_rate").order("sort"));
-      return rows.map((r) => ({ id: r.id, name: r.name, base_rate: num(r.base_rate) }));
+      const rows = await run<any[]>(sb.from("room_types").select("id,name,base_rate,max_adults").order("sort"));
+      return rows.map((r) => ({ id: r.id, name: r.name, base_rate: num(r.base_rate), max_adults: r.max_adults == null ? 2 : Number(r.max_adults) }));
     },
 
     async listRoomBoard(): Promise<BoardRoom[]> {
@@ -1121,6 +1121,20 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     },
     async saveFormC(guestId, data) { await run(sb.rpc("save_form_c", { p_guest: guestId, p: data })); },
     async getPublicSlug() { return run<string>(sb.rpc("ensure_public_slug")); },
+    async getSitesOverview() { return run<any>(sb.rpc("booking_sites_overview")); },
+    async getSiteMoney(from, to) {
+      const rows = await run<any[]>(sb.rpc("site_money", { p_from: from, p_to: to }));
+      return (rows ?? []).map((r) => ({ ...r, bookings: Number(r.bookings ?? 0), cancelled: Number(r.cancelled ?? 0), site_collects: num(r.site_collects), hotel_collects: num(r.hotel_collects), total: num(r.total), commission_pct: num(r.commission_pct), commission: num(r.commission), owed_ever: num(r.owed_ever), paid_ever: num(r.paid_ever), outstanding: num(r.outstanding) }));
+    },
+    async listSitePayouts() { const rows = await run<any[]>(sb.rpc("site_payouts_list")); return (rows ?? []).map((r) => ({ ...r, amount: num(r.amount) })); },
+    async addSitePayout(source, amount, paidOn, note) { await run(sb.rpc("site_payout_add", { p_source: source, p_amount: amount, p_paid_on: paidOn, p_note: note ?? null })); },
+    async deleteSitePayout(id) { await run(sb.rpc("site_payout_delete", { p_id: id })); },
+    async setRoomTypeAdults(typeId, adults) {
+      const m = await mine();
+      if (!m || (m.role !== "owner" && m.role !== "manager")) throw new DataError("NOT_ALLOWED", "Only the owner or manager can change this.");
+      if (!(adults >= 1 && adults <= 10)) throw new DataError("INVALID", "Enter a number from 1 to 10.");
+      await run(sb.from("room_types").update({ max_adults: Math.floor(adults) }).eq("id", typeId));
+    },
     async getBookingEngine() { return run<any>(sb.rpc("booking_engine_get")); },
     async saveBookingEngine(p) { return run<any>(sb.rpc("booking_engine_save", { p })); },
     async listBookingRequests() {

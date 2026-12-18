@@ -179,13 +179,13 @@ function EngineBook({ api, slug, hotel }: { api: PublicApi; slug: string; hotel:
               <div key={o.id} className={"pub-offer" + (chosen ? " on" : "") + (sold ? " sold" : "")}>
                 <div>
                   <b>{o.name}</b>
-                  <div className="sm mute">{sold ? "Sold out for these dates" : o.free <= 3 ? `Only ${o.free} left` : "Available"}</div>
+                  <div className="sm mute">{o.problem ? o.problem : sold ? "Sold out for these dates" : o.free <= 3 ? `Only ${o.free} left` : "Available"}</div>
                 </div>
                 <div style={{ textAlign: "right" }}>
                   <div><b>{rupees(o.total)}</b></div>
                   <div className="sm mute">{rupees(o.avg)} a night</div>
                 </div>
-                <button type="button" className={"btn" + (chosen ? "" : " sec")} disabled={sold} aria-pressed={chosen} onClick={() => { setPick(o); setError(""); }}>{sold ? "Sold out" : chosen ? "Chosen" : "Choose"}</button>
+                <button type="button" className={"btn" + (chosen ? "" : " sec")} disabled={sold} aria-pressed={chosen} onClick={() => { setPick(o); setError(""); }}>{o.problem ? "Not available" : sold ? "Sold out" : chosen ? "Chosen" : "Choose"}</button>
               </div>
             );
           })}

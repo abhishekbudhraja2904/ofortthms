@@ -72,6 +72,8 @@ export interface RoomType {
   id: string;
   name: string;
   base_rate: number;
+  /** Most adults one room of this type holds. Booking sites are told this. Default 2. */
+  max_adults?: number;
 }
 
 export interface BoardRoom {
@@ -635,7 +637,20 @@ export interface PublicEngine { enabled: boolean; confirm_mode: EngineConfirm; p
 export interface BookingEngineSettings extends PublicEngine { slug: string }
 export interface PublicHotel { name: string; city: string | null; phone: string | null; room_types: Array<{ id: string; name: string }>; engine?: PublicEngine }
 /** One room type offered for the chosen dates: how many are free and the price worked out by the server. */
-export interface PublicRoomOffer { id: string; name: string; free: number; nights: number; total: number; avg: number }
+export interface PublicRoomOffer { id: string; name: string; free: number; nights: number; total: number; avg: number; /** Why these dates cannot be booked (a stay rule), if so. */ problem?: string | null }
+
+/** The Booking sites screen: is the hotel connected to Channex, when was it last sent, which sites have sent bookings. */
+export interface SitesOverview {
+  linked: boolean; last_ok_at: string | null; last_error: string | null; pending: boolean;
+  room_types: Array<{ id: string; name: string; linked: boolean; rooms: number; max_adults: number }>;
+  sites: Array<{ source: string; label: string; bookings: number; last_at: string | null }>;
+}
+/** What one booking site has brought in, who collected the money, the commission, and what it still owes. */
+export interface SiteMoneyRow {
+  source: string; label: string; bookings: number; cancelled: number; site_collects: number; hotel_collects: number; total: number;
+  commission_pct: number; commission: number; owed_ever: number; paid_ever: number; outstanding: number;
+}
+export interface SitePayout { id: string; source: string; label: string; amount: number; paid_on: Day; note: string | null }
 export interface PublicBookInput { name: string; phone: string; email?: string; check_in: Day; check_out: Day; adults: number; room_type_id: string; note?: string }
 export interface PublicBookResult { status: "confirmed" | "requested"; total: number; nights: number; code?: string }
 export interface PublicBookRequest { name: string; phone: string; email?: string; check_in: Day; check_out: Day; adults: number; room_type_id?: string; note?: string }

@@ -24,13 +24,34 @@ export interface Meal { id: string; name: string; perNight: number }
 export interface Item { id: string; name: string; category: "food" | "laundry" | "minibar" | "service" | "other"; price: number; gst?: number }
 /** A company the hotel bills, so its name and GSTIN go on the invoice. */
 export interface Company { id: string; name: string; gstin: string }
-export interface Pricing { rules: Rule[]; meals: Meal[]; items?: Item[]; companies?: Company[]; /** Commission percent per booking source, for example { booking_com: 15 }. */ commission?: Record<string, number> }
+/** Stay rules for a set of nights: a minimum stay (counted from the night a guest arrives), a longest stay, stop selling, no arrivals, no departures. */
+export interface StayRule {
+  id: string;
+  name: string;
+  /** Empty or missing = every room type. */
+  typeId?: string | null;
+  /** First and last night, inclusive. */
+  from: Day;
+  to: Day;
+  minStay?: number;
+  maxStay?: number;
+  stopSell?: boolean;
+  /** No guest may arrive on these dates (closed to arrival). */
+  noArrival?: boolean;
+  /** No guest may leave on these dates (closed to departure). The date is the check-out day, as the booking sites count it. */
+  noDeparture?: boolean;
+}
+/** What applies to one night of one room type once every stay rule is put together. */
+export interface StayLimits { minStay: number; maxStay: number; stopSell: boolean; noArrival: boolean; noDeparture: boolean }
+export const NO_LIMITS: StayLimits = { minStay: 1, maxStay: 0, stopSell: false, noArrival: false, noDeparture: false };
+
+export interface Pricing { rules: Rule[]; meals: Meal[]; /** Stay rules, sent to the booking sites and used by the hotel's own online booking. */ stay?: StayRule[]; items?: Item[]; companies?: Company[]; /** Commission percent per booking source, for example { booking_com: 15 }. */ commission?: Record<string, number> }
 
 export const EMPTY_PRICING: Pricing = { rules: [], meals: [], items: [], companies: [] };
 
 export function readPricing(raw: unknown): Pricing {
   const r = (raw ?? {}) as Partial<Pricing>;
-  return { rules: Array.isArray(r.rules) ? r.rules : [], meals: Array.isArray(r.meals) ? r.meals : [], items: Array.isArray(r.items) ? r.items : [], companies: Array.isArray(r.companies) ? r.companies : [], commission: r.commission && typeof r.commission === "object" ? r.commission : {} };
+  return { rules: Array.isArray(r.rules) ? r.rules : [], stay: Array.isArray(r.stay) ? r.stay.filter((x) => x && typeof x.from === "string" && typeof x.to === "string") : [], meals: Array.isArray(r.meals) ? r.meals : [], items: Array.isArray(r.items) ? r.items : [], companies: Array.isArray(r.companies) ? r.companies : [], commission: r.commission && typeof r.commission === "object" ? r.commission : {} };
 }
 
 const weekday = (d: Day) => new Date(d + "T00:00:00Z").getUTCDay();
@@ -58,6 +79,36 @@ export function nightRate(base: number, d: Day, typeId: string, p: Pricing): { r
   const best = (kind: Rule["kind"]) => { const k = hits.filter((r) => r.kind === kind); return k.find((r) => r.typeId) ?? k[0]; };
   const r = best("season") ?? best("weekend");
   return r ? { rate: adjust(base, r), label: r.name } : { rate: Math.round(base), label: "" };
+}
+
+/** Every stay rule that covers this night for this room type, put together: the longest minimum, the shortest limit, and any "no". */
+export function stayFor(d: Day, typeId: string, p: Pricing): StayLimits {
+  const out: StayLimits = { ...NO_LIMITS };
+  for (const r of p.stay ?? []) {
+    if (r.typeId && r.typeId !== typeId) continue;
+    if (d < r.from || d > r.to) continue;
+    if ((r.minStay ?? 0) > out.minStay) out.minStay = Math.floor(r.minStay!);
+    if ((r.maxStay ?? 0) > 0 && (out.maxStay === 0 || r.maxStay! < out.maxStay)) out.maxStay = Math.floor(r.maxStay!);
+    if (r.stopSell) out.stopSell = true;
+    if (r.noArrival) out.noArrival = true;
+    if (r.noDeparture) out.noDeparture = true;
+  }
+  return out;
+}
+
+/** Why a stay cannot be booked under the stay rules, in words for a guest. Empty text means it can. */
+export function stayProblem(checkIn: Day, checkOut: Day, typeId: string, p: Pricing): string {
+  const n = Math.max(0, nightsBetween(checkIn, checkOut));
+  if (n < 1) return "";
+  let stop = false;
+  for (let i = 0; i < n; i++) if (stayFor(addDays(checkIn, i), typeId, p).stopSell) stop = true;
+  if (stop) return "Not available for these dates.";
+  const arr = stayFor(checkIn, typeId, p);
+  if (arr.noArrival) return "Guests cannot arrive on " + checkIn + ".";
+  if (arr.minStay > n) return `Minimum stay is ${arr.minStay} nights for these dates.`;
+  if (arr.maxStay > 0 && n > arr.maxStay) return `Maximum stay is ${arr.maxStay} nights for these dates.`;
+  if (stayFor(checkOut, typeId, p).noDeparture) return "Guests cannot leave on " + checkOut + ".";
+  return "";
 }
 
 export interface Quote {

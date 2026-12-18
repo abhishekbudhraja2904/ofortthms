@@ -1,6 +1,7 @@
 // The Channex server piece (app/worker/index.ts): only the platform owner may use it, the key is never shown, errors are plain.
 import assert from "node:assert/strict";
-import worker, { type Env } from "../worker/index.ts";
+import worker, { setWaiter, type Env } from "../worker/index.ts";
+setWaiter(async () => {});
 
 const t = async (name: string, f: () => unknown | Promise<unknown>) => {
   try { await f(); console.log("ok  ", name); } catch (e) { console.log("FAIL", name, "\n   ", (e as Error).message); process.exitCode = 1; }
@@ -230,7 +231,7 @@ await t("the job sends free rooms then prices, and reports the snapshot back", a
     { property_id: "P", room_type_id: "R1", date_from: "2026-12-08", date_to: "2026-12-09", availability: 2 },
     { property_id: "P", room_type_id: "R1", date_from: "2026-12-10", date_to: "2026-12-10", availability: 1 },
   ]);
-  assert.deepEqual(cx[1].body.values, [{ property_id: "P", rate_plan_id: "RP1", date_from: "2026-12-08", date_to: "2026-12-10", rate: "3000.00" }]);
+  assert.deepEqual(cx[1].body.values, [{ property_id: "P", rate_plan_id: "RP1", date_from: "2026-12-08", date_to: "2026-12-10", rate: "3000.00", min_stay_arrival: 1, max_stay: 0, stop_sell: false, closed_to_arrival: false, closed_to_departure: false }]);
   assert.equal(cx[0].headers["user-api-key"], KEY);
   const done = calls.find((c) => c.fn === "channex_job_done")!;
   assert.equal(done.args.p_token, "job-token");
@@ -252,7 +253,7 @@ await t("when nothing is due nothing is sent", async () => {
 
 await t("only changed nights go out after the first send", async () => {
   const first = dueHotel();
-  const snap = { from: "2026-12-08", a: { t1: [2, 2, 1] }, r: { t1: [3000, 3000, 3000] } };
+  const snap = { from: "2026-12-08", a: { t1: [2, 2, 1] }, r: { t1: [3000, 3000, 3000] }, q: { t1: ["m1|x0|s0|c0|d0", "m1|x0|s0|c0|d0", "m1|x0|s0|c0|d0"] } };
   const calls = fakeJob({ due: [dueHotel({ full: false, snapshot: snap, room_types: [{ ...first.room_types[0], avail: [2, 1, 1] }] })] });
   await runJob(jobEnv());
   const cx = calls.filter((c) => c.fn === "channex");
@@ -274,7 +275,8 @@ await t("Channex being busy (429) stops the run and the other hotels wait", asyn
   const calls = fakeJob({ due: [dueHotel(), dueHotel({ hotel_id: "h2", name: "Second" })], channex: () => new Response("{}", { status: 429 }) });
   const r = await runJob(jobEnv());
   assert.equal(r.failed, 2);
-  assert.equal(calls.filter((c) => c.fn === "channex").length, 1);
+  // the first hotel is tried, waits as Channex asked, tries once more, then the run stops; the second hotel is not tried at all
+  assert.equal(calls.filter((c) => c.fn === "channex").length, 2);
   assert.equal(calls.filter((c) => c.fn === "channex_job_done").length, 2);
 });
 
@@ -455,4 +457,69 @@ await t("run-now brings in bookings and sends rooms and prices", async () => {
   assert.match(body.message, /Bookings: Brought in 1/);
   assert.ok(calls.some((c) => c.kind === "channex_apply_revision"));
   void base;
+});
+
+// ---- the webhook and the sending limits ----
+import { sameSecret, sendValues } from "../worker/index.ts";
+import { Limiter } from "../worker/ari.ts";
+
+const SECRET = "x".repeat(32);
+const hook = (secret: string | null, method = "POST") => new Request("https://hms.test/api/channex/webhook", { method, headers: secret === null ? {} : { "x-channex-webhook-secret": secret }, body: method === "POST" ? "{}" : undefined });
+
+await t("the webhook refuses a wrong or missing secret and never calls Channex", async () => {
+  const calls = fakeNet({});
+  assert.equal((await worker.fetch(hook("nope"), env({ CHANNEX_WEBHOOK_SECRET: SECRET }))).status, 401);
+  assert.equal((await worker.fetch(hook(null), env({ CHANNEX_WEBHOOK_SECRET: SECRET }))).status, 401);
+  assert.equal(calls.length, 0);
+});
+
+await t("the webhook is off until the secret is set", async () => {
+  fakeNet({});
+  assert.equal((await worker.fetch(hook("anything"), env())).status, 503);
+});
+
+await t("only POST is accepted", async () => {
+  fakeNet({});
+  assert.equal((await worker.fetch(hook(SECRET, "GET"), env({ CHANNEX_WEBHOOK_SECRET: SECRET }))).status, 405);
+});
+
+await t("a correct secret wakes the booking pick-up and answers 200 at once", async () => {
+  const calls = fakeNet({ channex: () => new Response(JSON.stringify({ data: [] }), { status: 200 }) });
+  let waited: Promise<unknown> | null = null;
+  const r = await worker.fetch(hook(SECRET), env({ CHANNEX_WEBHOOK_SECRET: SECRET, CHANNEX_JOB_TOKEN: "j", SUPABASE_ANON_KEY: "a" }), { waitUntil: (p: Promise<unknown>) => { waited = p; } } as any);
+  assert.equal(r.status, 200);
+  await waited;
+  assert.ok(calls.some((c) => c.url.includes("/booking_revisions/feed")));
+});
+
+await t("sameSecret compares whole texts", () => {
+  assert.equal(sameSecret("abc", "abc"), true);
+  assert.equal(sameSecret("abc", "abd"), false);
+  assert.equal(sameSecret("abc", "abcd"), false);
+  assert.equal(sameSecret("", ""), true);
+});
+
+await t("a 429 waits as long as Channex asked, then sends the same values again", async () => {
+  let n = 0; const times: number[] = [];
+  globalThis.fetch = (async () => { n++; times.push(n); return n === 1 ? new Response("{}", { status: 429, headers: { "retry-after": "3" } }) : new Response(JSON.stringify({}), { status: 200 }); }) as any;
+  const slept: number[] = [];
+  const lim = new Limiter(() => 0, async (ms) => { slept.push(ms); });
+  const err = await sendValues(env(), lim, "/restrictions", [{ a: 1 }]);
+  assert.equal(err, null);
+  assert.equal(n, 2);
+  assert.deepEqual(slept, [3000]);
+});
+
+await t("a second 429 gives up and says it will try again", async () => {
+  globalThis.fetch = (async () => new Response("{}", { status: 429, headers: { "retry-after": "1" } })) as any;
+  const lim = new Limiter(() => 0, async () => {});
+  assert.match(String(await sendValues(env(), lim, "/availability", [{ a: 1 }])), /try again/);
+});
+
+await t("501 values go in two requests of at most 500", async () => {
+  const sizes: number[] = [];
+  globalThis.fetch = (async (_u: any, init: any) => { sizes.push(JSON.parse(init.body).values.length); return new Response("{}", { status: 200 }); }) as any;
+  const lim = new Limiter(() => 0, async () => {});
+  await sendValues(env(), lim, "/restrictions", Array.from({ length: 501 }, (_, i) => ({ i })));
+  assert.deepEqual(sizes, [500, 1]);
 });

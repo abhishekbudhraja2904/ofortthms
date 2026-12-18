@@ -591,6 +591,12 @@ export class OfflineApi implements DataApi, OfflineControl {
   adminSetAmc(hotelId: string, live: boolean, until: string | null): Promise<void> { return this.needsInternet("adminSetAmc", "The AMC switch", [hotelId, live, until]); }
   listFormC(): Promise<import("../domain/types.ts").FormCRow[]> { return this.needsInternet("listFormC", "Form C", []) as Promise<import("../domain/types.ts").FormCRow[]>; }
   saveFormC(guestId: string, data: import("../domain/types.ts").FormCData): Promise<void> { return this.needsInternet("saveFormC", "Saving Form C details", [guestId, data]); }
+  getSitesOverview(): Promise<import("../domain/types.ts").SitesOverview> { return this.needsInternet("getSitesOverview", "The booking sites screen", []) as Promise<import("../domain/types.ts").SitesOverview>; }
+  getSiteMoney(from: Day, to: Day): Promise<import("../domain/types.ts").SiteMoneyRow[]> { return this.needsInternet("getSiteMoney", "The booking sites money", [from, to]) as Promise<import("../domain/types.ts").SiteMoneyRow[]>; }
+  listSitePayouts(): Promise<import("../domain/types.ts").SitePayout[]> { return this.needsInternet("listSitePayouts", "Payments from booking sites", []) as Promise<import("../domain/types.ts").SitePayout[]>; }
+  addSitePayout(source: string, amount: number, paidOn: Day, note?: string): Promise<void> { return this.needsInternet("addSitePayout", "Saving a payment from a booking site", [source, amount, paidOn, note]) as Promise<void>; }
+  deleteSitePayout(id: string): Promise<void> { return this.needsInternet("deleteSitePayout", "Deleting a payment", [id]) as Promise<void>; }
+  setRoomTypeAdults(typeId: string, adults: number): Promise<void> { return this.needsInternet("setRoomTypeAdults", "Changing adults per room", [typeId, adults]) as Promise<void>; }
   getBookingEngine(): Promise<import("../domain/types.ts").BookingEngineSettings> { return this.needsInternet("getBookingEngine", "Online booking settings", []) as Promise<import("../domain/types.ts").BookingEngineSettings>; }
   saveBookingEngine(p: Omit<import("../domain/types.ts").BookingEngineSettings, "slug">): Promise<import("../domain/types.ts").BookingEngineSettings> { return this.needsInternet("saveBookingEngine", "Saving online booking settings", [p]) as Promise<import("../domain/types.ts").BookingEngineSettings>; }
   getPublicSlug(): Promise<string> { return this.needsInternet("getPublicSlug", "The booking link", []) as Promise<string>; }

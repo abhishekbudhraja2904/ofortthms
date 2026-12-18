@@ -2,7 +2,7 @@
 // It exists so the Channex key never reaches the browser: the key is a Cloudflare secret (CHANNEX_API_KEY),
 // the browser asks this Worker, and the Worker asks Channex. Everything that is not /api/... goes to the app files as before.
 
-import { changes, chunk, desired, type JobHotel } from "./ari.ts";
+import { Limiter, VALUES_PER_REQUEST, changes, chunk, desired, waitSeconds, type JobHotel } from "./ari.ts";
 import { slimRevision } from "./bookings.ts";
 import { noticeJson, sendOne, type PushDevice, type PushKeys } from "./push.ts";
 import { seal, unseal } from "./secretbox.ts";
@@ -27,6 +27,8 @@ export interface Env extends TtEnv {
   VAPID_SUBJECT?: string;
   /** Secret. Made once in the SQL editor with push_new_job_token(). */
   PUSH_JOB_TOKEN?: string;
+  /** Secret. A long random text that Channex sends in the X-Channex-Webhook-Secret header, so only Channex can wake the booking pick-up. */
+  CHANNEX_WEBHOOK_SECRET?: string;
 }
 
 const json = (status: number, body: unknown): Response =>
@@ -113,7 +115,7 @@ async function channexTest(env: Env): Promise<Response> {
 }
 
 /** One call to Channex. Never throws; the key goes only in the request header. */
-async function channex(env: Env, method: string, path: string, body?: unknown): Promise<{ ok: boolean; status: number; json: any }> {
+async function channex(env: Env, method: string, path: string, body?: unknown): Promise<{ ok: boolean; status: number; json: any; retryAfter?: string | null }> {
   const base = (env.CHANNEX_BASE_URL ?? "https://staging.channex.io/api/v1").replace(/\/$/, "");
   try {
     const r = await fetch(base + path, {
@@ -124,7 +126,7 @@ async function channex(env: Env, method: string, path: string, body?: unknown): 
     });
     let json: any = null;
     try { json = await r.json(); } catch { /* no body */ }
-    return { ok: r.ok, status: r.status, json };
+    return { ok: r.ok, status: r.status, json, retryAfter: r.headers.get("retry-after") };
   } catch {
     return { ok: false, status: 0, json: null };
   }
@@ -173,10 +175,11 @@ async function syncHotel(request: Request, env: Env): Promise<Response> {
     let roomId: string | null = t?.channex_room_type_id || null;
     let rateId: string | null = t?.channex_rate_plan_id || null;
     const count = Number(t?.count ?? 0);
+    const adults = Math.min(10, Math.max(1, Math.floor(Number(t?.max_adults ?? 2)) || 2));
     if (!id || !title) continue;
     if (!roomId) {
       if (!(count > 0)) { errors.push(`${title}: no rooms of this type yet, skipped`); out.push({ id, channex_room_type_id: null, channex_rate_plan_id: null }); continue; }
-      const r = await channex(env, "POST", "/room_types", { room_type: { property_id: propertyId, title, count_of_rooms: count, occ_adults: 2, occ_children: 0, occ_infants: 0, default_occupancy: 2, room_kind: "room" } });
+      const r = await channex(env, "POST", "/room_types", { room_type: { property_id: propertyId, title, count_of_rooms: count, occ_adults: adults, occ_children: 0, occ_infants: 0, default_occupancy: Math.min(2, adults), room_kind: "room" } });
       roomId = r.ok ? idOf(r.json) : null;
       if (roomId) created++; else errors.push(`${title}: ${why(r)}`);
     }
@@ -211,15 +214,45 @@ async function jobRpc(env: Env, fn: string, args: Record<string, unknown>): Prom
   return text ? JSON.parse(text) : null;
 }
 
-/** Sends one batch of values to Channex. Returns an error sentence, or null when Channex accepted everything. */
-async function sendValues(env: Env, path: "/availability" | "/restrictions", values: unknown[]): Promise<string | null> {
-  for (const part of chunk(values, 500)) {
-    const r = await channex(env, "POST", path, { values: part });
-    if (r.status === 429) return "Channex is busy (429); will try again";
+let napper = (ms: number) => new Promise<void>((res) => setTimeout(res, ms));
+const nap = (ms: number) => napper(ms);
+/** For tests only: replace the waiting, so a test does not really wait a minute. */
+export function setWaiter(f: (ms: number) => Promise<void>): void { napper = f; }
+
+/**
+ * Sends values to Channex for one hotel. As many values as fit go in each request (500), the hotel's own limit of 10
+ * requests a minute per kind is kept by the limiter, and when Channex says slow down (429) it waits as long as Channex asked, once.
+ * Returns an error sentence, or null when Channex accepted everything.
+ */
+export async function sendValues(env: Env, limiter: Limiter, path: "/availability" | "/restrictions", values: unknown[]): Promise<string | null> {
+  for (const part of chunk(values, VALUES_PER_REQUEST)) {
+    if (!(await limiter.before(path))) return "Channex is busy (429); will try again";
+    let r = await channex(env, "POST", path, { values: part });
+    if (r.status === 429) {
+      const secs = waitSeconds(r.retryAfter, r.json);
+      if (!(await limiter.slowDown(secs))) return "Channex is busy (429); will try again";
+      r = await channex(env, "POST", path, { values: part });
+      if (r.status === 429) return "Channex is busy (429); will try again";
+    }
     if (!r.ok) return why(r);
     // Channex answers 200 even when it rejects some values; the rejected ones are listed as warnings.
     const warnings = r.json?.meta?.warnings;
     if (Array.isArray(warnings) && warnings.length > 0) return `Channex rejected ${warnings.length} value${warnings.length === 1 ? "" : "s"}: ${JSON.stringify(warnings[0]).slice(0, 200)}`;
+  }
+  return null;
+}
+
+/** Tells Channex a room type's room count or adults changed. One request per room type (Channex has no bulk call for this). */
+async function sendRoomTypes(env: Env, values: { channex_room_type_id: string; count_of_rooms?: number; occ_adults?: number }[]): Promise<string | null> {
+  for (const v of values) {
+    // Channex needs at least 1 for both; a hotel with no rooms of this type yet has nothing to tell it (free rooms will say 0).
+    const room_type: Record<string, number> = {};
+    if (v.count_of_rooms !== undefined && v.count_of_rooms >= 1) room_type.count_of_rooms = v.count_of_rooms;
+    if (v.occ_adults !== undefined && v.occ_adults >= 1) room_type.occ_adults = v.occ_adults;
+    if (Object.keys(room_type).length === 0) continue;
+    let r = await channex(env, "PUT", `/room_types/${encodeURIComponent(v.channex_room_type_id)}`, { room_type });
+    if (r.status === 429) { await nap(waitSeconds(r.retryAfter, r.json) * 1000); r = await channex(env, "PUT", `/room_types/${encodeURIComponent(v.channex_room_type_id)}`, { room_type }); }
+    if (!r.ok) return why(r);
   }
   return null;
 }
@@ -244,14 +277,20 @@ export async function runJob(env: Env): Promise<JobResult> {
   let failed = 0;
   const notes: string[] = [];
   let stop = false;
+  let first = true;
   for (const h of due) {
+    // Channex asks for a few seconds between hotels when everything is being sent.
+    if (!first && h.full) await nap(5000);
+    first = false;
     let error: string | null = null;
     let want = null as ReturnType<typeof desired> | null;
     if (stop) error = "Channex is busy; will try again";
     else {
       want = desired(h);
       const c = changes(h, want);
-      error = (await sendValues(env, "/availability", c.availability)) ?? (await sendValues(env, "/restrictions", c.restrictions));
+      const limiter = new Limiter(() => Date.now(), nap);
+      // Room count and adults first (a new room must exist before it can be sold), then free rooms, then prices and stay rules.
+      error = (await sendRoomTypes(env, c.roomTypes)) ?? (await sendValues(env, limiter, "/availability", c.availability)) ?? (await sendValues(env, limiter, "/restrictions", c.restrictions));
       if (error && error.includes("(429)")) stop = true;
     }
     try {
@@ -315,6 +354,29 @@ export async function pollBookings(env: Env): Promise<PollResult> {
   }
   const message = fatal ? fatal : failed > 0 ? `Brought in ${received}, ${failed} failed. ${notes.slice(0, 3).join("; ")}` : received === 0 ? "No new bookings." : `Brought in ${received} booking message${received === 1 ? "" : "s"}.`;
   return { ok: !fatal && failed === 0, message, received, failed };
+}
+
+/** Compares two texts in the same time whatever they hold, so the secret cannot be guessed one letter at a time. */
+export function sameSecret(a: string, b: string): boolean {
+  const x = new TextEncoder().encode(a), y = new TextEncoder().encode(b);
+  let diff = x.length ^ y.length;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
+  return diff === 0;
+}
+
+/**
+ * Channex calls this the moment a booking is made, changed or cancelled. It only wakes the pick-up; it trusts nothing in the message
+ * (the booking itself is fetched from Channex with our own key). Answers quickly with 200 so Channex does not retry.
+ * The message must carry the secret in X-Channex-Webhook-Secret.
+ */
+export async function channexWebhook(request: Request, env: Env, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
+  if (request.method !== "POST") return json(405, { ok: false });
+  const want = env.CHANNEX_WEBHOOK_SECRET ?? "";
+  if (want.length < 20) return json(503, { ok: false, message: "The webhook secret is not set yet." });
+  if (!sameSecret(request.headers.get("x-channex-webhook-secret") ?? "", want)) return json(401, { ok: false });
+  const pick = async () => { const b = await pollBookings(env); if (!b.ok) console.log("channex webhook pick-up:", b.message); };
+  if (ctx) ctx.waitUntil(pick()); else await pick();
+  return json(200, { ok: true });
 }
 
 export async function handleApi(request: Request, env: Env): Promise<Response> {
@@ -531,8 +593,10 @@ export default {
     ctx.waitUntil(notices());
     ctx.waitUntil(work());
   },
-  async fetch(request: Request, env: Env): Promise<Response> {
-    if (new URL(request.url).pathname.startsWith("/api/")) return handleApi(request, env);
+  async fetch(request: Request, env: Env, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
+    const path = new URL(request.url).pathname;
+    if (path === "/api/channex/webhook") return channexWebhook(request, env, ctx);
+    if (path.startsWith("/api/")) return handleApi(request, env);
     return env.ASSETS.fetch(request);
   },
 };

@@ -5,7 +5,7 @@ import type { FreeRoom, ReservationRow, ReservationSource, RoomType } from "../d
 import { PICKABLE, isSite, sourceLabel } from "../domain/sources.ts";
 import { readBookingText, whatWasFound } from "../domain/pasteBooking.ts";
 import { addDays, inr, nightsBetween, todayIn } from "../domain/availability.ts";
-import { quote, quoteSummary, readPricing } from "../domain/pricing.ts";
+import { quote, quoteSummary, readPricing, stayProblem } from "../domain/pricing.ts";
 import { ImportBookings } from "./ImportBookings.tsx";
 import { ChangeDates, GroupSheet, NewGroupSheet } from "./Groups.tsx";
 import type { LockProvider } from "../../../lock/types.ts";
@@ -236,6 +236,7 @@ export function NewBooking({ api, onClose, onSaved, prefill }: { api: DataApi; o
       </div>
       {pricing.meals.length > 0 && <div className="field"><label className="f" htmlFor="nb-meal">Meal plan</label>
         <select id="nb-meal" value={mealId} onChange={(e) => setMealId(e.target.value)}><option value="">No meals</option>{pricing.meals.map((m) => <option key={m.id} value={m.id}>{m.name} (+{inr(m.perNight)} per night)</option>)}</select></div>}
+      {datesOk && stayProblem(checkIn, checkOut, typeId, pricing) && <p className="sm" style={{ margin: "-4px 0 10px", color: "var(--amber, #e0a030)" }}>Stay rule: {stayProblem(checkIn, checkOut, typeId, pricing)} You can still save this booking.</p>}
       {datesOk && special && !rateTouched && <p className="sm mute" style={{ margin: "-4px 0 10px" }}>{quoteSummary(q)}. Rate shown is the average per night.</p>}
       {rateTouched && special && <p className="sm" style={{ margin: "-4px 0 10px" }}>You changed the rate by hand. <button className="btn sm sec" type="button" onClick={() => setRateTouched(false)}>Use the listed rate ({inr(q.average)})</button></p>}
       <div className="field"><label className="f" htmlFor="nb-room">Room {free && <span className="mute" style={{ fontWeight: 400 }}>({free.length} free)</span>}</label>

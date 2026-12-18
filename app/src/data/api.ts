@@ -178,6 +178,13 @@ export interface DataApi {
   saveFormC(guestId: string, data: FormCData): Promise<void>;
   /** The hotel's public booking link name (made the first time it is asked for). Owner and manager. */
   getPublicSlug(): Promise<string>;
+  /** Booking sites (Channex): the owner or manager sees what is connected, what the sites owe, and records what they paid. */
+  getSitesOverview(): Promise<import("../domain/types.ts").SitesOverview>;
+  getSiteMoney(from: Day, to: Day): Promise<import("../domain/types.ts").SiteMoneyRow[]>;
+  listSitePayouts(): Promise<import("../domain/types.ts").SitePayout[]>;
+  addSitePayout(source: string, amount: number, paidOn: Day, note?: string): Promise<void>;
+  deleteSitePayout(id: string): Promise<void>;
+  setRoomTypeAdults(typeId: string, adults: number): Promise<void>;
   getBookingEngine(): Promise<import("../domain/types.ts").BookingEngineSettings>;
   saveBookingEngine(p: Omit<import("../domain/types.ts").BookingEngineSettings, "slug">): Promise<import("../domain/types.ts").BookingEngineSettings>;
   listBookingRequests(): Promise<BookingRequest[]>;

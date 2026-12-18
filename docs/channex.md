@@ -30,12 +30,22 @@ Why Channex: white-label channel manager API for PMS makers. Flat 130 USD/month 
   - Free rooms go back to Channex automatically: the reservation triggers mark the hotel dirty.
   - Not done: Channex webhook (instant delivery) instead of 10-minute polling; money owed by each site and commission tracking (step 4); the room type's `count_of_rooms` update gap.
 
+- Step 4 (migration 0056, tests stage1_52.sql, app/test/ari.test.ts, channex.test.ts, pricing.test.ts): certification readiness, instant bookings, room count and adults, site money, Booking sites screen.
+  - Limits: Channex allows 10 `/restrictions` and 10 `/availability` requests per minute per property. `Limiter` (app/worker/ari.ts) keeps to that (waits when needed, gives up after ~110 s and retries on the next run). A 429 waits for `Retry-After` (else the body's `retry_after`, else 60 s) and retries once. 500 values per request; prices and stay rules go in the same restriction value, so a full send of 500 days is one availability request and one restrictions request.
+  - Full send: at most once every 24 hours (was 23), with 5 seconds between hotels when several are sent in full.
+  - Stay rules (`pricing.stay`, edited on Rates and items): minimum stay (sent as `min_stay_arrival`), longest stay, stop sell, closed to arrival, closed to departure. They go to Channex with the prices, and the hotel's own online booking enforces them (SQL `stay_problem`, same logic as `stayProblem` in domain/pricing.ts). Staff bookings only show a warning.
+  - Room count and adults: `room_types.max_adults` (default 2). `count_of_rooms` and `occ_adults` are kept in the snapshot and sent with `PUT /room_types/{id}` only when they change (min 1 each; `default_occupancy` is deprecated and not sent). Adding rooms later now updates Channex.
+  - Instant bookings: `POST /api/channex/webhook` checks the `X-Channex-Webhook-Secret` header against the Cloudflare secret `CHANNEX_WEBHOOK_SECRET` (min 20 characters) and then runs `pollBookings` at once. The 10-minute poll stays as the backstop. Channex's webhook create endpoint is not in their public docs, so the webhook is added by hand in the Channex site (Organization > Webhooks > Global, event mask `booking`, callback `https://<site>/api/channex/webhook`, header `X-Channex-Webhook-Secret`).
+  - Money: `reservation_site_pay` (per reservation: the site collects or the hotel collects, and the site's total), `site_payouts` (what a site has paid the hotel, entered by owner/manager). `site_money` per site: bookings, who collected, commission (percent from Rates and items) and what the site still owes (checked-out guests the site collected for, less commission, less payments).
+  - Booking sites screen (Rooms > Booking sites, owner and manager): connection state, last send, room types and adults per room, the money table and payments.
+  - Not built: a per-hotel list of connected channels (needs Channex's channels API), tax on site bookings, online payment (Razorpay).
+
 ## Test account (staging.channex.io)
 Property "Moonshine Alaska" with a placeholder room type "hotel" (22 rooms, 50 adults) and rate plan "standard" (2500 INR). Placeholders only; the HMS will create the real ones.
 
 ## Next
-1. DONE (see Built). Open: room type capacity (the HMS has none; every room type is sent as 2 adults) and rate plan occupancy.
+1. DONE (see Built; capacity is now per room type).
 2. DONE (see Built, step 2).
 3. DONE (see Built, step 3).
-4. OTA money: what each OTA owes the hotel, commission per booking.
-5. Channex certification, then a real hotel. Ask Channex support the certification tests and whether MakeMyTrip/Goibibo work for Indian hotels.
+4. DONE (see Built, step 4).
+5. Channex certification (the 14 tests are listed at docs.channex.io; the code now supports them),, then a real hotel. Ask Channex support the certification tests and whether MakeMyTrip/Goibibo work for Indian hotels.
