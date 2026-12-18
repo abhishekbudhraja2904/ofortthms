@@ -782,3 +782,13 @@ html:not([data-theme=dark]) .room,html:not([data-theme=dark]) .room.s-ready,html
 html:not([data-theme=dark]) .room{border-left-color:var(--ac)}
 html:not([data-theme=dark]) .card.svc-amc.live{background:color-mix(in srgb,#86BE5E 26%,#fff)}
 html:not([data-theme=dark]) .card.svc-due{background:color-mix(in srgb,#e0a030 24%,#fff)}
+/* Light theme: the tape chart grid lines and shading were too faint to read. */
+html:not([data-theme=dark]) .tp-row{border-top:1px solid #9FB3D3}
+html:not([data-theme=dark]) .tp-name{border-right:1.5px solid #9FB3D3}
+html:not([data-theme=dark]) .tp-day,html:not([data-theme=dark]) .tp-cell{border-left:1px solid #B4C5E0}
+html:not([data-theme=dark]) .tp-type{background:#DCE6F6;color:#2E3F5E;border-top:1.5px solid #9FB3D3;border-bottom:1px solid #9FB3D3}
+html:not([data-theme=dark]) .tp-day.wkend,html:not([data-theme=dark]) .tp-cell.wkend{background:#EAF0FA}
+html:not([data-theme=dark]) .tp-day.today,html:not([data-theme=dark]) .tp-day.today.wkend{background:#C9DBF8}
+html:not([data-theme=dark]) .tp-cell.today{background:#DCE8FB}
+html:not([data-theme=dark]) .tp-cell:hover:not(:disabled){background:#BFE8D2}
+html:not([data-theme=dark]) .tp-name.ooo{background:#DFE5EF}
