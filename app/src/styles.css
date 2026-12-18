@@ -1,4 +1,4 @@
-:root{--navy:#0A1F44;--navy2:#13306B;--blue:#1D5FD1;--green:#0A7D52;--amber:#B7791F;--red:#B3261E;--bg:#F4F7FC;--ink:#0A1F44;--mute:#5B6B86;--line:#E1E8F3}
+:root{--navy:#0A1F44;--navy2:#13306B;--blue:#1D5FD1;--green:#0A7D52;--amber:#B7791F;--red:#B3261E;--bg:#F4F7FC;--ink:#0A1F44;--mute:#5B6B86;--line:#B0C1DD}
 *{box-sizing:border-box}
 body{margin:0;font-family:Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:15px;line-height:1.45}
 h1,h2,h3,.logo{font-family:'Space Grotesk',Inter,sans-serif;margin:0}
@@ -218,7 +218,7 @@ html[data-theme=dark]{color-scheme:dark;--navy:#0B1426;--navy2:#1C2D52;--blue:#8
 [data-theme=dark] .print-area.rpt .mute,[data-theme=dark] .print-area.rpt .sm.mute{color:var(--mute)}
 [data-theme=dark] .print-area.rpt .sm{color:var(--ink)}
 [data-theme=dark] .print-area.inv{background:#fff!important}
-[data-theme=dark] .print-area.inv [style*="border-top: 1px solid"]{border-top-color:#E1E8F3!important}
+[data-theme=dark] .print-area.inv [style*="border-top: 1px solid"]{border-top-color:#B0C1DD!important}
 [data-theme=dark] [style*="color: rgb(138, 90, 0)"]{color:#F5C86A!important}
 [data-theme=dark] .btn.red{color:var(--red);border-color:var(--red)}
 [data-theme=dark] .btn.sec{border-color:var(--blue)}
@@ -331,17 +331,17 @@ html[data-theme=dark]{--amberText:#F5C86A}
 .navbadge{margin-left:auto;background:#E8A200;color:#1A1A18;border-radius:999px;font-size:11px;font-weight:700;padding:1px 7px}
 /* tape chart */
 .tp-grid{min-width:980px}
-.tp-row{display:flex;border-top:1px solid #E1E8F3}
-.tp-name{flex:none;width:130px;padding:6px 10px;display:flex;align-items:center;gap:6px;position:sticky;left:0;background:var(--card,#fff);z-index:3;border-right:1px solid #E1E8F3}
+.tp-row{display:flex;border-top:1px solid #B0C1DD}
+.tp-name{flex:none;width:130px;padding:6px 10px;display:flex;align-items:center;gap:6px;position:sticky;left:0;background:var(--card,#fff);z-index:3;border-right:1px solid #B0C1DD}
 .tp-name.ooo{background:#EEF1F6;color:#6B7A94}
 .tp-cells{position:relative;flex:1;display:flex}
 .tp-head .tp-name,.tp-free .tp-name{background:var(--card,#fff)}
-.tp-day{flex:1;text-align:center;padding:6px 0;font-size:12px;display:flex;flex-direction:column;border-left:1px solid #E1E8F3}
+.tp-day{flex:1;text-align:center;padding:6px 0;font-size:12px;display:flex;flex-direction:column;border-left:1px solid #B0C1DD}
 .tp-day b{font-size:13px}
 .tp-day.today{background:#E1ECFC;font-weight:700}.tp-day.wkend{background:#F4F6FB}.tp-day.today.wkend{background:#E1ECFC}
 .tp-free .tp-day{padding:4px 0;flex-direction:row;justify-content:center}.tp-free .tp-day.none{color:#B3261E;font-weight:700}
-.tp-type{padding:5px 10px;background:#F0F4FB;font-weight:700;font-size:12.5px;letter-spacing:.04em;text-transform:uppercase;color:#4A5873;border-top:1px solid #E1E8F3;position:sticky;left:0}
-.tp-cell{position:absolute;top:0;bottom:0;background:transparent;border:0;border-left:1px solid #E1E8F3;border-radius:0;padding:0;cursor:pointer}
+.tp-type{padding:5px 10px;background:#F0F4FB;font-weight:700;font-size:12.5px;letter-spacing:.04em;text-transform:uppercase;color:#4A5873;border-top:1px solid #B0C1DD;position:sticky;left:0}
+.tp-cell{position:absolute;top:0;bottom:0;background:transparent;border:0;border-left:1px solid #B0C1DD;border-radius:0;padding:0;cursor:pointer}
 .tp-cell.wkend{background:#F8F9FC}.tp-cell.today{background:#EEF4FD}
 .tp-cell:hover:not(:disabled){background:#DDF3E8}.tp-cell:disabled{cursor:not-allowed;background:repeating-linear-gradient(135deg,#EEF1F6,#EEF1F6 6px,#E4E9F1 6px,#E4E9F1 12px)}
 .tp-bar{position:absolute;z-index:2;border:0;border-radius:8px;color:#fff;text-align:left;padding:2px 8px;display:flex;flex-direction:column;justify-content:center;overflow:hidden;cursor:pointer;line-height:1.1;font-size:12.5px}
@@ -801,3 +801,29 @@ html:not([data-theme=dark]) .swt{background:#7C90B3}
 html:not([data-theme=dark]) .sw input:checked+.swt{background:var(--blue)}
 html:not([data-theme=dark]) .mute,html:not([data-theme=dark]) .sm.mute{color:#46556F}
 html:not([data-theme=dark]) .tog{border-color:#8DA2C6}
+
+/* Light theme, everywhere: every box that looks like a card gets a clear edge and a little shadow, and every thin divider is easier to see.
+   (Dark theme has its own colours and is not touched.) */
+html:not([data-theme=dark]){--line:#B0C1DD}
+html:not([data-theme=dark]) .tile,html:not([data-theme=dark]) .hkcard,html:not([data-theme=dark]) .obox,html:not([data-theme=dark]) .otile,
+html:not([data-theme=dark]) .oshare,html:not([data-theme=dark]) .rt-sum>div,html:not([data-theme=dark]) .srchbox,html:not([data-theme=dark]) .problem,
+html:not([data-theme=dark]) .tchip,html:not([data-theme=dark]) .stepper button,html:not([data-theme=dark]) .pub-offer,html:not([data-theme=dark]) .md,
+html:not([data-theme=dark]) .sheet,html:not([data-theme=dark]) .srchlist{border:1.5px solid #A9BCDB;box-shadow:0 1px 2px rgba(10,31,68,.10),0 6px 16px rgba(10,31,68,.12)}
+html:not([data-theme=dark]) .obox>*{border-color:#B0C1DD}
+html:not([data-theme=dark]) .hrow,html:not([data-theme=dark]) .orow{border-color:#B0C1DD}
+html:not([data-theme=dark]) .tile:hover:not(:disabled){box-shadow:0 10px 22px rgba(10,31,68,.20)}
+html:not([data-theme=dark]) hr{border-color:#B0C1DD}
+html:not([data-theme=dark]) table th,html:not([data-theme=dark]) table td{border-color:#B0C1DD}
+html:not([data-theme=dark]) th{background:#E3EBF8}
+/* Light theme: filter chips, status tags and housekeeping cards. */
+html:not([data-theme=dark]) .hkchip,html:not([data-theme=dark]) .tchip{border:1.5px solid #8DA2C6;background:#fff}
+html:not([data-theme=dark]) .hkchip.on{background:var(--navy);border-color:var(--navy)}
+html:not([data-theme=dark]) .hkcard{border:1.5px solid #A9BCDB;box-shadow:0 1px 2px rgba(10,31,68,.10),0 6px 16px rgba(10,31,68,.12)}
+html:not([data-theme=dark]) .hkcard.urgent{border-color:#E24B4A}
+html:not([data-theme=dark]) .hktag,html:not([data-theme=dark]) .chip{border:1px solid rgba(10,31,68,.22)}
+html:not([data-theme=dark]) .st-ready,html:not([data-theme=dark]) .st-active{background:#CDEBDC}
+html:not([data-theme=dark]) .st-inhouse{background:#CFDDF8}
+html:not([data-theme=dark]) .st-arriving{background:#DCD3F5}
+html:not([data-theme=dark]) .st-cleaning,html:not([data-theme=dark]) .st-progress{background:#FBE3A8}
+html:not([data-theme=dark]) .st-ooo,html:not([data-theme=dark]) .st-cancelled{background:#F8CFCB}
+html:not([data-theme=dark]) .st-expired{background:#DCE2EE}

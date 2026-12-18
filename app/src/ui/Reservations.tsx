@@ -62,7 +62,7 @@ export function Reservations({ api, initial, lock, staff = "" }: { api: DataApi;
               <thead><tr>{["Guest", "Stay", "Room", "Rate", "Advance", ""].map((h) => <th key={h} style={{ textAlign: "left", padding: 10 }}>{h}</th>)}</tr></thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.id} style={{ borderTop: "1px solid #E1E8F3" }}>
+                  <tr key={r.id} style={{ borderTop: "1px solid var(--line, #B0C1DD)" }}>
                     <td style={{ padding: 10 }}><b>{r.guest_name}</b>{r.group_id && <button className="gchip" onClick={() => setGroup(r.group_id!)}>Group: {r.group_name}</button>}<div className="sm mute">{r.guest_phone ?? "no phone"}</div><div className="sm mute">{sourceLabel(r.source)}{r.external_ref ? " · " + r.external_ref : ""}{r.notes?.startsWith("[Paid by") ? " · paid by site" : ""}</div></td>
                     <td style={{ padding: 10 }}>{fmtDay(r.check_in)} to {fmtDay(r.check_out)}<div className="sm mute">{r.nights} night{r.nights > 1 ? "s" : ""} · {r.type_name}</div></td>
                     <td style={{ padding: 10 }}>{r.room_number ?? <span className="mute">Not assigned</span>}</td>

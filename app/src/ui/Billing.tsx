@@ -23,7 +23,7 @@ function HotelHeader() {
   if (!h) return null;
   const place = [h.address, h.city].filter(Boolean).join(", ");
   return (
-    <div style={{ marginBottom: 10, paddingBottom: 8, borderBottom: "1px solid #E1E8F3" }}>
+    <div style={{ marginBottom: 10, paddingBottom: 8, borderBottom: "1px solid var(--line, #B0C1DD)" }}>
       <div style={{ fontWeight: 700, fontSize: 16 }}>{h.name}</div>
       {place && <div className="sm">{place}</div>}
       {(h.phone || h.gstin) && <div className="sm">{[h.phone && "Phone " + h.phone, h.gstin && "GSTIN " + h.gstin].filter(Boolean).join(" · ")}</div>}
@@ -37,9 +37,9 @@ export function InvoiceView({ inv, details, received, balance }: { inv: InvoiceR
   const h = useContext(HotelCtx);
   const place = h ? [h.address, h.city].filter(Boolean).join(", ") : "";
   const th = (right: boolean): React.CSSProperties => ({ background: "transparent", textAlign: right ? "right" : "left", padding: "7px 6px", fontSize: 11, letterSpacing: ".06em", textTransform: "uppercase", borderTop: "1.5px solid #1A2B4C", borderBottom: "1.5px solid #1A2B4C" });
-  const td = (right: boolean): React.CSSProperties => ({ textAlign: right ? "right" : "left", padding: "7px 6px", borderBottom: "1px solid #E1E8F3" });
+  const td = (right: boolean): React.CSSProperties => ({ textAlign: right ? "right" : "left", padding: "7px 6px", borderBottom: "1px solid var(--line, #B0C1DD)" });
   return (
-    <div className="print-area inv" style={{ border: "1px solid #CFDAEC", borderRadius: 12, padding: 22, background: "#fff" }}>
+    <div className="print-area inv" style={{ border: "1px solid var(--line, #B0C1DD)", borderRadius: 12, padding: 22, background: "#fff" }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 16, paddingBottom: 12, borderBottom: "1px solid #1A2B4C" }}>
         <div style={{ fontWeight: 700, fontSize: 20 }}>{h?.name}</div>
         <div className="sm" style={{ textAlign: "right" }}>
@@ -77,7 +77,7 @@ export function InvoiceView({ inv, details, received, balance }: { inv: InvoiceR
         {received?.map((r, i) => <div key={i} className="sm" style={{ display: "flex", justifyContent: "space-between", padding: "2px 0" }}><span>{r.label}</span><span>{money(r.amount)}</span></div>)}
         {balance !== undefined && <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontWeight: 600 }}><span>Balance due</span><span>{money(balance)}</span></div>}
       </div>
-      <div className="sm mute" style={{ marginTop: 22, paddingTop: 8, borderTop: "1px solid #E1E8F3" }}>Thank you for choosing {h?.name ?? "us"}. This is a computer-generated invoice.</div>
+      <div className="sm mute" style={{ marginTop: 22, paddingTop: 8, borderTop: "1px solid var(--line, #B0C1DD)" }}>Thank you for choosing {h?.name ?? "us"}. This is a computer-generated invoice.</div>
     </div>
   );
 }
@@ -92,7 +92,7 @@ export function CreditNoteView({ n }: { n: CreditNote }) {
       <table style={{ width: "100%", borderCollapse: "collapse", margin: "10px 0" }}>
         <thead><tr>{["Item", "Credited", "GST", "Tax"].map((h) => <th key={h} style={{ textAlign: h === "Item" ? "left" : "right", padding: 6 }}>{h}</th>)}</tr></thead>
         <tbody>{n.lines.map((l, i) => (
-          <tr key={i} style={{ borderTop: "1px solid #E1E8F3" }}>
+          <tr key={i} style={{ borderTop: "1px solid var(--line, #B0C1DD)" }}>
             <td style={{ padding: 6 }}>{l.description}</td><td style={{ padding: 6, textAlign: "right" }}>{money(l.amount)}</td>
             <td style={{ padding: 6, textAlign: "right" }}>{l.gst_rate}%</td><td style={{ padding: 6, textAlign: "right" }}>{money(l.tax)}</td>
           </tr>))}</tbody>
@@ -223,7 +223,7 @@ export function BillModal({ api, stayId, onClose, onChanged }: { api: DataApi; s
           {f.charges.map((c) => {
             const away = !!c.billed_to_room && !c.voided;
             return (
-            <tr key={c.id} style={{ borderTop: "1px solid #E1E8F3", opacity: c.voided || away ? .55 : 1 }}>
+            <tr key={c.id} style={{ borderTop: "1px solid var(--line, #B0C1DD)", opacity: c.voided || away ? .55 : 1 }}>
               <td style={{ padding: 6, textDecoration: c.voided ? "line-through" : undefined }}>
                 {c.from_room ? `Room ${c.from_room}: ` : ""}{c.description}
                 {c.voided && <div className="sm mute">Voided: {c.void_reason}</div>}

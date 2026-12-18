@@ -99,7 +99,7 @@ export function BookingSitesPage({ api }: { api: DataApi }) {
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead><tr style={{ textAlign: "left" }}><th>Site</th><th>Bookings</th><th>Site collected</th><th>You collect</th><th>Commission</th><th>Paid to you</th><th>Owes you</th></tr></thead>
               <tbody>{rows.map((r) => (
-                <tr key={r.source} style={{ borderTop: "1px solid var(--line, #e3e6ec)" }}>
+                <tr key={r.source} style={{ borderTop: "1px solid var(--line, #B0C1DD)" }}>
                   <td style={{ padding: "8px 8px 8px 0" }}><b>{r.label}</b>{r.cancelled > 0 && <div className="sm mute">{r.cancelled} cancelled</div>}</td>
                   <td>{r.bookings}</td><td>{money(r.site_collects)}</td><td>{money(r.hotel_collects)}</td>
                   <td>{r.commission_pct > 0 ? `${money(r.commission)} (${r.commission_pct}%)` : <span className="mute">not set</span>}</td>

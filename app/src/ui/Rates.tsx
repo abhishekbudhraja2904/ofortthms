@@ -92,7 +92,7 @@ export function RatesPage({ api, canEdit, onChanged }: { api: DataApi; canEdit: 
         <p className="sm mute">Each room type has its normal rate under Rooms and floors. A season (a date range) wins over a weekend rate. A rate for one room type wins over a rate for all room types.</p>
         {p.rules.length === 0 && <p className="mute">No special rates yet. Every night is charged at the normal rate.</p>}
         {p.rules.map((r) => (
-          <div key={r.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 0", borderTop: "1px solid var(--line, #e3e6ec)" }}>
+          <div key={r.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 0", borderTop: "1px solid var(--line, #B0C1DD)" }}>
             <div style={{ flex: 1 }}><strong>{r.name}</strong> <span className="chip st-ready">{r.kind === "season" ? "Season" : "Weekend"}</span><div className="sm mute">{describe(r, types)}</div></div>
             <button className="btn sm sec" disabled={dis} onClick={() => { setDraft(r); setError(""); }}>Edit</button>
             <HoldButton className="btn sm sec" disabled={dis} onConfirm={() => del(r)}>Delete</HoldButton>
@@ -142,7 +142,7 @@ export function RatesPage({ api, canEdit, onChanged }: { api: DataApi; canEdit: 
         <p className="sm mute">Limits for some dates: a minimum number of nights, a longest stay, stop selling, or no arrivals or departures. They are sent to Booking.com and the other sites, and your own online booking follows them. Staff can still make a booking by hand.</p>
         {(p.stay ?? []).length === 0 && <p className="mute">No stay rules. Any stay can be booked.</p>}
         {(p.stay ?? []).map((r) => (
-          <div key={r.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 0", borderTop: "1px solid var(--line, #e3e6ec)" }}>
+          <div key={r.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 0", borderTop: "1px solid var(--line, #B0C1DD)" }}>
             <div style={{ flex: 1 }}><strong>{r.name}</strong><div className="sm mute">{describeStay(r)}</div></div>
             <button className="btn sm sec" disabled={dis} onClick={() => { setStay(r); setError(""); }}>Edit</button>
             <HoldButton className="btn sm sec" disabled={dis} onConfirm={() => save({ ...p, stay: (p.stay ?? []).filter((x) => x.id !== r.id) }, "Stay rule deleted")}>Delete</HoldButton>
@@ -179,7 +179,7 @@ export function RatesPage({ api, canEdit, onChanged }: { api: DataApi; canEdit: 
         <p className="sm mute">Optional extras added to each night, for example breakfast. Staff pick one on the booking form.</p>
         {p.meals.length === 0 && <p className="mute">No meal plans yet.</p>}
         {p.meals.map((m) => (
-          <div key={m.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 0", borderTop: "1px solid var(--line, #e3e6ec)" }}>
+          <div key={m.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 0", borderTop: "1px solid var(--line, #B0C1DD)" }}>
             <div style={{ flex: 1 }}><strong>{m.name}</strong> <span className="mute">· ₹{m.perNight.toLocaleString("en-IN")} per night</span></div>
             <HoldButton className="btn sm sec" disabled={dis} onConfirm={() => save({ ...p, meals: p.meals.filter((x) => x.id !== m.id) }, "Meal plan deleted")}>Delete</HoldButton>
           </div>
@@ -195,7 +195,7 @@ export function RatesPage({ api, canEdit, onChanged }: { api: DataApi; canEdit: 
         <p className="sm mute">Water, laundry, snacks. They appear as buttons on a guest's bill, so adding one takes a single tap. Leave GST empty to use the hotel's usual rate.</p>
         {(p.items ?? []).length === 0 && <p className="mute">No items yet.</p>}
         {(p.items ?? []).map((it) => (
-          <div key={it.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 0", borderTop: "1px solid var(--line, #e3e6ec)" }}>
+          <div key={it.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 0", borderTop: "1px solid var(--line, #B0C1DD)" }}>
             <div style={{ flex: 1 }}><strong>{it.name}</strong> <span className="mute">· ₹{it.price.toLocaleString("en-IN")} · {it.category}{it.gst !== undefined ? ` · GST ${it.gst}%` : ""}</span></div>
             <HoldButton className="btn sm sec" disabled={dis} onConfirm={() => save({ ...p, items: (p.items ?? []).filter((x) => x.id !== it.id) }, "Item deleted")}>Delete</HoldButton>
           </div>
@@ -226,7 +226,7 @@ export function RatesPage({ api, canEdit, onChanged }: { api: DataApi; canEdit: 
         <p className="sm mute">Companies you bill. On the bill, pick one and the invoice is made out to the company with its GSTIN, so it can claim the tax.</p>
         {(p.companies ?? []).length === 0 && <p className="mute">No companies yet.</p>}
         {(p.companies ?? []).map((c) => (
-          <div key={c.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 0", borderTop: "1px solid var(--line, #e3e6ec)" }}>
+          <div key={c.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 0", borderTop: "1px solid var(--line, #B0C1DD)" }}>
             <div style={{ flex: 1 }}><strong>{c.name}</strong> <span className="mute">· GSTIN {c.gstin}</span></div>
             <HoldButton className="btn sm sec" disabled={dis} onConfirm={() => save({ ...p, companies: (p.companies ?? []).filter((x) => x.id !== c.id) }, "Company deleted")}>Delete</HoldButton>
           </div>

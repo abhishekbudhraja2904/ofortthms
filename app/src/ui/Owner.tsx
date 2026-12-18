@@ -97,7 +97,7 @@ export function CashHandoverPage({ api, role }: { api: DataApi; role: StaffRole 
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead><tr>{["When", "Who", "Expected", "Counted", "Difference", "Note"].map((h) => <th key={h} style={{ textAlign: "left", padding: 8 }}>{h}</th>)}</tr></thead>
             <tbody>{rows.map((r) => (
-              <tr key={r.id} style={{ borderTop: "1px solid #E1E8F3" }}>
+              <tr key={r.id} style={{ borderTop: "1px solid var(--line, #B0C1DD)" }}>
                 <td style={{ padding: 8 }}>{when(r.at)}</td><td style={{ padding: 8 }}>{r.name ?? "You"}</td>
                 <td style={{ padding: 8 }}>{inr(r.expected)}</td><td style={{ padding: 8 }}>{inr(r.counted)}</td>
                 <td style={{ padding: 8, color: r.difference < 0 ? "#B3261E" : undefined }}><b>{r.difference === 0 ? "OK" : (r.difference > 0 ? "+" : "-") + inr(Math.abs(r.difference))}</b></td>

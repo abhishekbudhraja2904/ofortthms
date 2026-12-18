@@ -100,7 +100,7 @@ const CSS = `
 .dm-try{position:fixed;right:14px;bottom:70px;z-index:80;width:min(350px,calc(100vw - 28px));max-height:70vh;overflow:auto;background:#fff;color:#0A1F44;border-radius:14px;padding:14px 14px 8px;box-shadow:0 14px 44px rgba(0,0,0,.38)}
 .dm-try h3{font-family:'Space Grotesk',Inter,sans-serif;font-size:17px;margin:0 0 2px}
 .dm-try .dm-sub{font-size:13px;color:#5B6B86;margin:0 0 8px}
-.dm-try li{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid #E1E8F3;font-size:14px;line-height:1.35}
+.dm-try li{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line, #B0C1DD);font-size:14px;line-height:1.35}
 .dm-try ul{list-style:none;margin:0;padding:0}
 .dm-try li button{flex:none;border-radius:8px;border:2px solid #1D5FD1;background:#fff;color:#1D5FD1;font-weight:600;font-size:13px;padding:5px 10px}
 [data-theme=dark] .dm-card,[data-theme=dark] .dm-tip,[data-theme=dark] .dm-try{background:#1C2D52;color:#F2F5FB}

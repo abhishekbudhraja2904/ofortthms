@@ -139,7 +139,7 @@ export function ReportsPage({ api }: { api: DataApi }) {
                 <table className="mx tl" style={{ width: "100%", borderCollapse: "collapse" }}>
                   <thead><tr>{["Booked through", "Bookings", "Nights", "Value", "Share"].map((h) => <th key={h} style={{ textAlign: "left", padding: 8 }}>{h}</th>)}</tr></thead>
                   <tbody>{sources.map((s) => (
-                    <tr key={s.source} style={{ borderTop: "1px solid #E1E8F3" }}>
+                    <tr key={s.source} style={{ borderTop: "1px solid var(--line, #B0C1DD)" }}>
                       <td style={{ padding: 8 }}><b>{s.label}</b></td><td style={{ padding: 8 }}>{s.bookings}</td><td style={{ padding: 8 }}>{s.nights}</td>
                       <td style={{ padding: 8 }}>{money(s.value)}</td><td style={{ padding: 8 }}>{s.share}%</td>
                     </tr>))}</tbody>
@@ -167,7 +167,7 @@ export function ReportsPage({ api }: { api: DataApi }) {
                   <div style={{ overflowX: "auto" }}>
                     <table className="mx tl" style={{ width: "100%", borderCollapse: "collapse" }}>
                       <thead><tr>{["Room type", "Nights", "Revenue", "Average rate"].map(th)}</tr></thead>
-                      <tbody>{ins.byType.map((t) => <tr key={t.type} style={{ borderTop: "1px solid #E1E8F3" }}><td style={td}><b>{t.type}</b></td><td style={td}>{t.nights}</td><td style={td}>{money(t.revenue)}</td><td style={td}>{money(t.adr)}</td></tr>)}</tbody>
+                      <tbody>{ins.byType.map((t) => <tr key={t.type} style={{ borderTop: "1px solid var(--line, #B0C1DD)" }}><td style={td}><b>{t.type}</b></td><td style={td}>{t.nights}</td><td style={td}>{money(t.revenue)}</td><td style={td}>{money(t.adr)}</td></tr>)}</tbody>
                     </table>
                   </div>)}
                 {ins.byRoom.length > 0 && <p className="sm" style={{ marginBottom: 0 }}><b>Best earning rooms:</b> {ins.byRoom.slice(0, 5).map((r) => `${r.room} (${money(r.revenue)})`).join(", ")}</p>}
@@ -177,8 +177,8 @@ export function ReportsPage({ api }: { api: DataApi }) {
                     <div style={{ overflowX: "auto" }}>
                       <table className="mx tl" style={{ width: "100%", borderCollapse: "collapse" }}>
                         <thead><tr>{["Booked through", "Bookings", "Room revenue", "Commission %", "Commission"].map(th)}</tr></thead>
-                        <tbody>{ins.commission.map((c) => <tr key={c.source} style={{ borderTop: "1px solid #E1E8F3" }}><td style={td}><b>{c.label}</b></td><td style={td}>{c.bookings}</td><td style={td}>{money(c.value)}</td><td style={td}>{c.pct}%</td><td style={td}>{money(c.amount)}</td></tr>)}
-                          <tr style={{ borderTop: "2px solid #E1E8F3" }}><td style={td} colSpan={4}><b>Total</b></td><td style={td}><b>{money(ins.commissionTotal)}</b></td></tr></tbody>
+                        <tbody>{ins.commission.map((c) => <tr key={c.source} style={{ borderTop: "1px solid var(--line, #B0C1DD)" }}><td style={td}><b>{c.label}</b></td><td style={td}>{c.bookings}</td><td style={td}>{money(c.value)}</td><td style={td}>{c.pct}%</td><td style={td}>{money(c.amount)}</td></tr>)}
+                          <tr style={{ borderTop: "2px solid var(--line, #B0C1DD)" }}><td style={td} colSpan={4}><b>Total</b></td><td style={td}><b>{money(ins.commissionTotal)}</b></td></tr></tbody>
                       </table>
                     </div>
                   </>)}
@@ -193,7 +193,7 @@ export function ReportsPage({ api }: { api: DataApi }) {
               <div style={{ overflowX: "auto" }}>
                 <table className="mx tl" style={{ width: "100%", borderCollapse: "collapse" }}>
                   <thead><tr>{["Staff", "Payments", "Received", "Refunded", "Net"].map((h) => <th key={h} style={{ textAlign: "left", padding: 8 }}>{h}</th>)}</tr></thead>
-                  <tbody>{staff.map((s) => <tr key={s.staff} style={{ borderTop: "1px solid #E1E8F3" }}><td style={{ padding: 8 }}><b>{s.staff}</b></td><td style={{ padding: 8 }}>{s.payments}</td><td style={{ padding: 8 }}>{money(s.received)}</td><td style={{ padding: 8 }}>{money(s.refunded)}</td><td style={{ padding: 8 }}>{money(s.net)}</td></tr>)}</tbody>
+                  <tbody>{staff.map((s) => <tr key={s.staff} style={{ borderTop: "1px solid var(--line, #B0C1DD)" }}><td style={{ padding: 8 }}><b>{s.staff}</b></td><td style={{ padding: 8 }}>{s.payments}</td><td style={{ padding: 8 }}>{money(s.received)}</td><td style={{ padding: 8 }}>{money(s.refunded)}</td><td style={{ padding: 8 }}>{money(s.net)}</td></tr>)}</tbody>
                 </table>
               </div>
             </div>
