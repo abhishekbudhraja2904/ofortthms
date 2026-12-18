@@ -17,6 +17,9 @@ import { roomNumber } from "../domain/setup.ts";
 import { buildReport, istDay } from "../domain/report.ts";
 import { emptyServiceState, addMonths, type ServiceState } from "../domain/service.ts";
 import type { Pricing } from "../domain/pricing.ts";
+import { quote as webQuote, readPricing } from "../domain/pricing.ts";
+import { freeForStay, webDatesProblem } from "../domain/booking.ts";
+import type { BookingEngineSettings, PublicRoomOffer, PublicBookInput, PublicBookResult } from "../domain/types.ts";
 import type { ReportData } from "../domain/report.ts";
 import { DataError, checkHotelPatch } from "./api.ts";
 import type { DataApi } from "./api.ts";
@@ -1834,9 +1837,62 @@ export class MemoryDataApi implements DataApi, PublicApi {
     return { token: r.checkinToken, done_at: r.preCheckin?.at ?? null, arrival_time: r.preCheckin?.arrival_time ?? null };
   }
   // the public side
+  private engine: { enabled: boolean; confirm_mode: "instant" | "approve"; pay_mode: "hotel" | "online" | "both"; policy: string | null } = { enabled: false, confirm_mode: "approve", pay_mode: "hotel", policy: null };
+  async getBookingEngine(): Promise<BookingEngineSettings> { this.needHotel(); return { ...this.engine, slug: await this.getPublicSlug() }; }
+  async saveBookingEngine(p: Omit<BookingEngineSettings, "slug">): Promise<BookingEngineSettings> {
+    this.needHotel();
+    if (p.confirm_mode !== "instant" && p.confirm_mode !== "approve") throw new DataError("INVALID", "choose instant or approve");
+    if (p.pay_mode !== "hotel") throw new DataError("INVALID", "Online payment needs a payment gateway, which is not connected yet. Choose pay at the hotel.");
+    if (p.enabled && this.types.length === 0) throw new DataError("INVALID", "Add your room types first.");
+    this.engine = { enabled: !!p.enabled, confirm_mode: p.confirm_mode, pay_mode: p.pay_mode, policy: p.policy?.trim().slice(0, 600) || null };
+    return this.getBookingEngine();
+  }
   async publicHotel(slug: string): Promise<PublicHotel | null> {
     if (!this.hotel || slug.trim().toLowerCase() !== this.publicSlug) return null;
-    return { name: this.hotel.name, city: this.hotel.city ?? null, phone: this.hotel.phone ?? null, room_types: this.types.map((t) => ({ id: t.id, name: t.name })) };
+    return { name: this.hotel.name, city: this.hotel.city ?? null, phone: this.hotel.phone ?? null, room_types: this.types.map((t) => ({ id: t.id, name: t.name })), engine: { ...this.engine } };
+  }
+  private webOpen(slug: string) {
+    if (!this.hotel || slug.trim().toLowerCase() !== this.publicSlug) throw new DataError("INVALID", "This link is not valid.");
+    if (!this.engine.enabled) throw new DataError("INVALID", "Online booking is not open for this hotel.");
+  }
+  private webOffer(t: RoomType, ci: Day, co: Day) {
+    const pr = readPricing(this.hotel!.pricing);
+    const q = webQuote(t.base_rate, ci, co, t.id, pr);
+    const inService = this.rooms.filter((r) => r.typeId === t.id && !r.outOfOrder).length;
+    const free = freeForStay(inService, this.res.filter((r) => r.typeId === t.id).map((r) => ({ status: r.status, check_in: r.checkIn, check_out: r.checkOut })), ci, co);
+    return { id: t.id, name: t.name, free, nights: q.nights.length, total: q.total, avg: q.average };
+  }
+  async publicAvailability(slug: string, checkIn: Day, checkOut: Day, adults: number): Promise<PublicRoomOffer[]> {
+    this.webOpen(slug);
+    const bad = webDatesProblem(this.today(), checkIn, checkOut);
+    if (bad) throw new DataError("INVALID", "Please choose valid dates (up to 30 nights).");
+    if (!(adults >= 1 && adults <= 20)) throw new DataError("INVALID", "Please enter the number of guests.");
+    return [...this.types].sort((a, b) => a.base_rate - b.base_rate || a.name.localeCompare(b.name)).map((t) => this.webOffer(t, checkIn, checkOut));
+  }
+  async publicBook(slug: string, p: PublicBookInput): Promise<PublicBookResult> {
+    this.webOpen(slug);
+    const name = (p.name ?? "").trim(), phone = (p.phone ?? "").trim();
+    if (!name || name.length > 80) throw new DataError("INVALID", "Please enter your name.");
+    if (!/^[0-9+ ()-]{6,20}$/.test(phone)) throw new DataError("INVALID", "Please enter a valid phone number.");
+    if (webDatesProblem(this.today(), p.check_in, p.check_out)) throw new DataError("INVALID", "Please choose valid dates (up to 30 nights).");
+    if (!(p.adults >= 1 && p.adults <= 20)) throw new DataError("INVALID", "Please enter the number of guests.");
+    const type = this.types.find((t) => t.id === p.room_type_id);
+    if (!type) throw new DataError("INVALID", "Please choose a room type.");
+    if (this.guests.some((g) => g.blocked && g.phone === phone)) throw new DataError("INVALID", "We could not take this booking online. Please call the hotel.");
+    const offer = this.webOffer(type, p.check_in, p.check_out);
+    const note = p.note?.trim().slice(0, 500) || null;
+    if (this.engine.confirm_mode === "approve") {
+      this.bookingRequests.push({ id: this.id("breq"), name, phone, email: p.email?.trim() || null, check_in: p.check_in, check_out: p.check_out, adults: p.adults,
+        room_type_id: type.id, type_name: type.name, note: [`Quoted ₹${offer.total} for ${offer.nights} night(s), pay at the hotel`, note].filter(Boolean).join(" · ").slice(0, 500), status: "new", created_at: new Date().toISOString() });
+      return { status: "requested", total: offer.total, nights: offer.nights };
+    }
+    if (offer.free < 1) throw new DataError("INVALID", "Sorry, this room type is no longer free for these dates. Please choose other dates or a different room.");
+    let guest = this.guests.find((g) => g.phone === phone && g.name.toLowerCase() === name.toLowerCase());
+    if (!guest) guest = this.newGuest(name, phone);
+    const code = "WEB-" + Math.random().toString(36).slice(2, 8).toUpperCase();
+    this.addRes({ guestId: guest.id, typeId: type.id, roomId: null, status: "booked", source: "website", checkIn: p.check_in, checkOut: p.check_out, rate: offer.avg, advance: 0,
+      adults: p.adults, notes: ["[Booked on the hotel website, pay at the hotel]", p.email?.trim(), note].filter(Boolean).join(" · ").slice(0, 500), externalRef: code });
+    return { status: "confirmed", total: offer.total, nights: offer.nights, code };
   }
   async submitBookRequest(slug: string, p: PublicBookRequest): Promise<void> {
     if (!this.hotel || slug.trim().toLowerCase() !== this.publicSlug) throw new DataError("INVALID", "This link is not valid.");

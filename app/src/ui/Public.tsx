@@ -2,7 +2,8 @@
 // They talk to the PublicApi only, which can do four things and nothing else. Built for a phone held in one hand:
 // big touch targets, 16px text (so phones do not zoom in), one column, short sections, clear "required" marks.
 import React, { useEffect, useRef, useState } from "react";
-import type { FormCData, GuestIdType, PreCheckinInfo, PublicApi, PublicHotel } from "../domain/types.ts";
+import type { FormCData, GuestIdType, PreCheckinInfo, PublicApi, PublicBookResult, PublicHotel, PublicRoomOffer } from "../domain/types.ts";
+import { webDatesProblem } from "../domain/booking.ts";
 import { ID_TYPES } from "./GuestIds.tsx";
 import { addDays, nightsBetween, todayIn } from "../domain/availability.ts";
 export { parsePublicRoute } from "../domain/guestlinks.ts";
@@ -40,6 +41,7 @@ export function PublicBookPage({ api, slug }: { api: PublicApi; slug: string }) 
 
   if (hotel === undefined) return <Shell title="Loading…"><p className="mute">One moment.</p></Shell>;
   if (hotel === null) return <Shell title="Link not found"><div className="card"><p>This booking link is not valid. Please check it with the hotel.</p></div></Shell>;
+  if (hotel.engine?.enabled) return <EngineBook api={api} slug={slug} hotel={hotel} />;
   const nights = nightsBetween(f.check_in, f.check_out);
   if (sent) return (
     <Shell title="Request sent">
@@ -90,6 +92,120 @@ export function PublicBookPage({ api, slug }: { api: PublicApi; slug: string }) 
         <button className="btn" style={{ width: "100%" }} disabled={busy}>{busy ? "Sending…" : "Send request"}</button>
         <p className="sm mute" style={{ marginTop: 10, textAlign: "center" }}>This sends a request only. Nothing is booked and no payment is taken.</p>
       </form>
+    </Shell>
+  );
+}
+
+// ─────────────────────────── online booking (the booking engine) ───────────────────────────
+const rupees = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
+
+/** Dates, then the rooms that are really free with the real price, then the guest's details, then the booking. */
+function EngineBook({ api, slug, hotel }: { api: PublicApi; slug: string; hotel: PublicHotel }) {
+  const eng = hotel.engine!;
+  const today = todayIn("Asia/Kolkata");
+  const [d, setD] = useState({ check_in: today, check_out: addDays(today, 1), adults: 2 });
+  const [offers, setOffers] = useState<PublicRoomOffer[] | null>(null);
+  const [pick, setPick] = useState<PublicRoomOffer | null>(null);
+  const [f, setF] = useState({ name: "", phone: "", email: "", note: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState<PublicBookResult | null>(null);
+  const nights = nightsBetween(d.check_in, d.check_out);
+  const changeDates = (x: Partial<typeof d>) => { setD({ ...d, ...x }); setOffers(null); setPick(null); setError(""); };
+  const instant = eng.confirm_mode === "instant";
+
+  const search = async (e: React.FormEvent) => {
+    e.preventDefault(); setError("");
+    const bad = webDatesProblem(today, d.check_in, d.check_out);
+    if (bad) return setError(bad);
+    setBusy(true);
+    try { setOffers(await api.publicAvailability(slug, d.check_in, d.check_out, d.adults)); setPick(null); }
+    catch (x) { setError((x as Error).message); } finally { setBusy(false); }
+  };
+  const book = async (e: React.FormEvent) => {
+    e.preventDefault(); setError("");
+    if (!pick) return;
+    if (!f.name.trim()) return setError("Please enter your name.");
+    if (!/^[0-9+ ()-]{6,20}$/.test(f.phone.trim())) return setError("Please enter a phone number we can message, with digits only.");
+    setBusy(true);
+    try { setDone(await api.publicBook(slug, { name: f.name, phone: f.phone.trim(), email: f.email.trim() || undefined, check_in: d.check_in, check_out: d.check_out, adults: d.adults, room_type_id: pick.id, note: f.note.trim() || undefined })); }
+    catch (x) { setError((x as Error).message); } finally { setBusy(false); }
+  };
+
+  if (done) return (
+    <Shell title={done.status === "confirmed" ? "You're booked" : "Request sent"}>
+      <div className="card">
+        <p style={{ marginTop: 0 }}><b>Thank you, {f.name.trim().split(" ")[0]}.</b></p>
+        {done.status === "confirmed" && <p className="pub-code" aria-label="Your booking code">{done.code}</p>}
+        <p>{pick?.name} at {hotel.name} · {fmt(d.check_in)} to {fmt(d.check_out)} ({done.nights} {done.nights === 1 ? "night" : "nights"}) · {d.adults} {d.adults === 1 ? "guest" : "guests"}</p>
+        <p><b>{rupees(done.total)}</b> <span className="mute">before GST. You pay at the hotel.</span></p>
+        {done.status === "confirmed"
+          ? <p className="sm mute">Keep your booking code. Show it at the front desk when you arrive. The hotel has your number {f.phone} if anything changes.</p>
+          : <p className="sm mute">Your room is not booked until the hotel confirms. They will message you on {f.phone}. No payment has been taken.</p>}
+        {eng.policy && <p className="pub-note">{eng.policy}</p>}
+        {hotel.phone && <a className="btn sec" style={{ width: "100%" }} href={`tel:${hotel.phone.replace(/[^0-9+]/g, "")}`}>Call the hotel</a>}
+      </div>
+    </Shell>
+  );
+
+  return (
+    <Shell title={hotel.name} sub={[hotel.city, instant ? "Pick your dates and book your room." : "Pick your dates. The hotel will confirm your booking."].filter(Boolean).join(" · ")}>
+      <form className="card" onSubmit={search} noValidate>
+        <h2 className="pub-h">Your stay</h2>
+        <div className="row">
+          <div className="field"><label className="f" htmlFor="eb-in">Check-in<Req /></label><input id="eb-in" type="date" min={today} value={d.check_in} onChange={(e) => changeDates({ check_in: e.target.value, check_out: e.target.value >= d.check_out ? addDays(e.target.value, 1) : d.check_out })} /></div>
+          <div className="field"><label className="f" htmlFor="eb-out">Check-out<Req /></label><input id="eb-out" type="date" min={addDays(d.check_in, 1)} value={d.check_out} onChange={(e) => changeDates({ check_out: e.target.value })} /></div>
+        </div>
+        {nights > 0 && <p className="pub-sum">{nights} {nights === 1 ? "night" : "nights"}</p>}
+        <div className="field">
+          <label className="f" htmlFor="eb-ad">Guests<Req /></label>
+          <div className="pub-step">
+            <button type="button" className="btn sec" aria-label="Fewer guests" disabled={d.adults <= 1} onClick={() => changeDates({ adults: d.adults - 1 })}>−</button>
+            <output id="eb-ad" aria-live="polite">{d.adults}</output>
+            <button type="button" className="btn sec" aria-label="More guests" disabled={d.adults >= 20} onClick={() => changeDates({ adults: d.adults + 1 })}>+</button>
+          </div>
+        </div>
+        {!offers && <Err text={error} />}
+        <button className="btn" style={{ width: "100%" }} disabled={busy && !offers}>{busy && !offers ? "Looking…" : offers ? "Update rooms" : "See rooms and prices"}</button>
+      </form>
+
+      {offers && (
+        <div className="card" style={{ marginTop: 14 }}>
+          <h2 className="pub-h">Choose a room</h2>
+          {offers.length === 0 && <p className="mute">No rooms to show.</p>}
+          {offers.map((o) => {
+            const sold = o.free < 1, chosen = pick?.id === o.id;
+            return (
+              <div key={o.id} className={"pub-offer" + (chosen ? " on" : "") + (sold ? " sold" : "")}>
+                <div>
+                  <b>{o.name}</b>
+                  <div className="sm mute">{sold ? "Sold out for these dates" : o.free <= 3 ? `Only ${o.free} left` : "Available"}</div>
+                </div>
+                <div style={{ textAlign: "right" }}>
+                  <div><b>{rupees(o.total)}</b></div>
+                  <div className="sm mute">{rupees(o.avg)} a night</div>
+                </div>
+                <button type="button" className={"btn" + (chosen ? "" : " sec")} disabled={sold} aria-pressed={chosen} onClick={() => { setPick(o); setError(""); }}>{sold ? "Sold out" : chosen ? "Chosen" : "Choose"}</button>
+              </div>
+            );
+          })}
+          <p className="sm mute" style={{ marginBottom: 0 }}>Prices are before GST. GST is added at the hotel as it applies.</p>
+        </div>
+      )}
+
+      {pick && (
+        <form className="card" style={{ marginTop: 14 }} onSubmit={book} noValidate>
+          <h2 className="pub-h">How to reach you</h2>
+          <div className="field"><label className="f" htmlFor="eb-nm">Your name<Req /></label><input id="eb-nm" autoComplete="name" required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
+          <div className="field"><label className="f" htmlFor="eb-ph">Phone number<Req /></label><input id="eb-ph" type="tel" inputMode="tel" autoComplete="tel" required value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></div>
+          <div className="field"><label className="f" htmlFor="eb-em">Email <span className="mute">(optional)</span></label><input id="eb-em" type="email" inputMode="email" autoComplete="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></div>
+          <div className="field"><label className="f" htmlFor="eb-no">Anything we should know <span className="mute">(optional)</span></label><input id="eb-no" maxLength={500} placeholder="For example: late arrival" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></div>
+          <div className="pub-note"><b>{pick.name}</b> · {nights} {nights === 1 ? "night" : "nights"} · {rupees(pick.total)} before GST<br />You pay at the hotel. {instant ? "Your booking is confirmed straight away." : "The hotel confirms your booking after you send it."}</div>
+          {eng.policy && <p className="sm mute">{eng.policy}</p>}
+          <Err text={error} />
+          <button className="btn" style={{ width: "100%" }} disabled={busy}>{busy ? "Sending…" : instant ? "Confirm booking" : "Send request"}</button>
+        </form>
+      )}
     </Shell>
   );
 }

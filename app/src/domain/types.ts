@@ -623,13 +623,24 @@ export interface BookingRequest {
 export interface CheckinLink { token: string; done_at: string | null; arrival_time: string | null }
 
 /** What the public pages (no sign-in) can ask for. Separate from DataApi on purpose: it can do only these four things. */
-export interface PublicHotel { name: string; city: string | null; phone: string | null; room_types: Array<{ id: string; name: string }> }
+export type EngineConfirm = "instant" | "approve";
+export type EnginePay = "hotel" | "online" | "both";
+/** How the hotel runs its booking page. */
+export interface PublicEngine { enabled: boolean; confirm_mode: EngineConfirm; pay_mode: EnginePay; policy: string | null }
+export interface BookingEngineSettings extends PublicEngine { slug: string }
+export interface PublicHotel { name: string; city: string | null; phone: string | null; room_types: Array<{ id: string; name: string }>; engine?: PublicEngine }
+/** One room type offered for the chosen dates: how many are free and the price worked out by the server. */
+export interface PublicRoomOffer { id: string; name: string; free: number; nights: number; total: number; avg: number }
+export interface PublicBookInput { name: string; phone: string; email?: string; check_in: Day; check_out: Day; adults: number; room_type_id: string; note?: string }
+export interface PublicBookResult { status: "confirmed" | "requested"; total: number; nights: number; code?: string }
 export interface PublicBookRequest { name: string; phone: string; email?: string; check_in: Day; check_out: Day; adults: number; room_type_id?: string; note?: string }
 export interface PreCheckinInfo { hotel: string; guest: string; check_in: Day; check_out: Day; open: boolean; done_at: string | null }
 export interface PreCheckinInput { id_type: GuestIdType; id_number: string; is_foreign: boolean; nationality?: string; arrival_time?: string; form_c?: FormCData }
 export interface PublicApi {
   publicHotel(slug: string): Promise<PublicHotel | null>;
   submitBookRequest(slug: string, p: PublicBookRequest): Promise<void>;
+  publicAvailability(slug: string, checkIn: Day, checkOut: Day, adults: number): Promise<PublicRoomOffer[]>;
+  publicBook(slug: string, p: PublicBookInput): Promise<PublicBookResult>;
   preCheckinGet(token: string): Promise<PreCheckinInfo | null>;
   preCheckinSave(token: string, p: PreCheckinInput): Promise<void>;
 }

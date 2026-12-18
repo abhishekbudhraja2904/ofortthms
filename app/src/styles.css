@@ -602,6 +602,12 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 .pub-seg{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:6px}
 .pub-seg .tog{min-height:48px;font-size:16px}
 .pub-set{border:0;padding:0;margin:0}
+.pub-code{font-family:'Space Grotesk',Inter,sans-serif;font-size:30px;font-weight:700;letter-spacing:.08em;margin:6px 0 12px;text-align:center;border:2px dashed var(--line);border-radius:12px;padding:12px}
+.pub-offer{display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center;border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.pub-offer .btn{grid-column:1/-1;width:100%;min-height:44px}
+.pub-offer.on{border-color:var(--blue);box-shadow:0 0 0 3px rgba(29,95,209,.14)}
+[data-theme=dark] .pub-offer.on{border-color:#86BE5E;box-shadow:0 0 0 3px rgba(134,190,94,.16)}
+.pub-offer.sold{opacity:.55}
 .pub-note{background:rgba(29,95,209,.08);border-radius:12px;padding:12px 14px;margin:6px 0 4px;font-size:14px}
 [data-theme=dark] .pub-note{background:rgba(134,190,94,.12)}
 

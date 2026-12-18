@@ -3,7 +3,9 @@
 // together, shows how long is left, and gives a copy ready summary to type in. It does not file anything.
 import React, { useCallback, useContext, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
-import type { BookingRequest, BookingRequestStatus, CheckinLink, FormCData, FormCRow, ReservationRow } from "../domain/types.ts";
+import type { BookingEngineSettings, BookingRequest, BookingRequestStatus, CheckinLink, FormCData, FormCRow, ReservationRow } from "../domain/types.ts";
+import { Switch } from "./fx.tsx";
+import { embedSnippet } from "../domain/booking.ts";
 import { HotelCtx, Modal, fmtDay, useAction, useIsOffline, useToast } from "./kit.tsx";
 import { idLabel } from "./GuestIds.tsx";
 // Guest numbers go to WhatsApp exactly as saved (digits only); no +91 is added.
@@ -109,6 +111,50 @@ const ago = (iso: string) => {
   return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : `${Math.floor(m / 1440)} d ago`;
 };
 
+/** Switch the booking page on, choose how bookings are confirmed, and copy the box for the hotel's own website. Owner and manager. */
+function OnlineBookingCard({ api, url }: { api: DataApi; url: string }) {
+  const toast = useToast();
+  const act = useAction();
+  const [s, setS] = useState<BookingEngineSettings | null>(null);
+  const [policy, setPolicy] = useState("");
+  const [noAccess, setNoAccess] = useState(false);
+  useEffect(() => { api.getBookingEngine().then((x) => { setS(x); setPolicy(x.policy ?? ""); }).catch(() => setNoAccess(true)); }, [api]);
+  if (noAccess) return null;
+  if (!s) return <div className="card" style={{ marginBottom: 16 }}><p className="sm mute" style={{ margin: 0 }}>Loading online booking…</p></div>;
+  const save = (patch: Partial<BookingEngineSettings>, said?: string) => act.run(async () => {
+    const x = await api.saveBookingEngine({ enabled: s.enabled, confirm_mode: s.confirm_mode, pay_mode: s.pay_mode, policy: policy.trim() || null, ...patch });
+    setS(x); setPolicy(x.policy ?? ""); if (said) toast(said);
+  });
+  const copy = (text: string, what: string) => navigator.clipboard?.writeText(text).then(() => toast(what + " copied"), () => toast("Could not copy. Select the text and copy it."));
+  return (
+    <div className="card" style={{ marginBottom: 16 }}>
+      <div className="arr" style={{ borderBottom: 0, paddingTop: 0 }}>
+        <div><b>Online booking</b><div className="sm mute">Guests see your free rooms and prices on your booking link, and book without calling.</div></div>
+        <Switch checked={s.enabled} disabled={act.busy} onChange={(on) => save({ enabled: on }, on ? "Online booking is on" : "Online booking is off")}>{s.enabled ? "On" : "Off"}</Switch>
+      </div>
+      <div className="row" style={{ marginTop: 6 }}>
+        <div className="field"><label className="f" htmlFor="ob-cm">When a guest books</label>
+          <select id="ob-cm" value={s.confirm_mode} disabled={act.busy} onChange={(e) => save({ confirm_mode: e.target.value as BookingEngineSettings["confirm_mode"] }, "Saved")}>
+            <option value="instant">Confirm it straight away if a room is free</option>
+            <option value="approve">Send me a request and I confirm it</option>
+          </select></div>
+        <div className="field"><label className="f" htmlFor="ob-pm">How the guest pays</label>
+          <select id="ob-pm" value="hotel" disabled><option value="hotel">At the hotel</option><option value="online" disabled>Online (needs a payment gateway account)</option></select></div>
+      </div>
+      <div className="field"><label className="f" htmlFor="ob-po">Cancellation and other rules shown to the guest <span className="mute">(optional)</span></label>
+        <textarea id="ob-po" rows={2} maxLength={600} style={{ width: "100%" }} value={policy} placeholder="For example: Free cancellation until 24 hours before check-in." onChange={(e) => setPolicy(e.target.value)} onBlur={() => policy.trim() !== (s.policy ?? "") && save({}, "Saved")} /></div>
+      <p className="sm mute" style={{ margin: "0 0 6px" }}>An instant booking goes straight onto your tape chart with no room number. Give the room at check-in, as with any booking. Prices follow your seasons and weekend rates.</p>
+      <b className="sm">Put the booking box on your own website</b>
+      <textarea readOnly aria-label="Website embed code" rows={3} style={{ width: "100%", fontFamily: "monospace", fontSize: 12, marginTop: 4 }} value={embedSnippet(url)} onFocus={(e) => e.target.select()} />
+      <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+        <button className="btn sm" onClick={() => copy(embedSnippet(url), "Website code")}>Copy website code</button>
+        <button className="btn sm sec" onClick={() => copy(url, "Link")}>Copy link</button>
+      </div>
+      {act.error && <div className="banner" role="alert" style={{ marginTop: 10 }}>{act.error}</div>}
+    </div>
+  );
+}
+
 export function BookingRequestsPage({ api }: { api: DataApi }) {
   const offline = useIsOffline();
   const toast = useToast();
@@ -133,7 +179,7 @@ export function BookingRequestsPage({ api }: { api: DataApi }) {
 
   return (
     <>
-      <div className="top"><div><h1>Booking requests{fresh > 0 ? ` (${fresh} new)` : ""}</h1><p className="mute">Guests send their dates from your booking link. Nothing is booked and no money is taken: you reply, then make the booking yourself.</p></div></div>
+      <div className="top"><div><h1>Booking requests{fresh > 0 ? ` (${fresh} new)` : ""}</h1><p className="mute">Share your booking link. With online booking off, guests send their dates and you reply. With it on, they see your free rooms and prices and book themselves. No money is taken either way.</p></div></div>
       {offline && <div className="banner">Booking requests need the internet.</div>}
       {loadError && <div className="banner" role="alert">{loadError} <button className="btn sm sec" onClick={load}>Try again</button></div>}
       <div className="card" style={{ marginBottom: 16 }}>
@@ -151,6 +197,7 @@ export function BookingRequestsPage({ api }: { api: DataApi }) {
         ) : noLink ? <p className="sm mute" style={{ margin: 0 }}>The owner or a manager needs to open this page once to create the link.</p>
           : <p className="sm mute" style={{ margin: 0 }}>{offline ? "Needs the internet." : "Getting your link…"}</p>}
       </div>
+      {slug && !offline && <OnlineBookingCard api={api} url={url} />}
       <div className="card">
         <div className="arr" style={{ marginBottom: 6 }}>
           <h3 style={{ margin: 0 }}>Requests</h3>

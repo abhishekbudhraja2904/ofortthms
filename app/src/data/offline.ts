@@ -590,6 +590,8 @@ export class OfflineApi implements DataApi, OfflineControl {
   adminSetAmc(hotelId: string, live: boolean, until: string | null): Promise<void> { return this.needsInternet("adminSetAmc", "The AMC switch", [hotelId, live, until]); }
   listFormC(): Promise<import("../domain/types.ts").FormCRow[]> { return this.needsInternet("listFormC", "Form C", []) as Promise<import("../domain/types.ts").FormCRow[]>; }
   saveFormC(guestId: string, data: import("../domain/types.ts").FormCData): Promise<void> { return this.needsInternet("saveFormC", "Saving Form C details", [guestId, data]); }
+  getBookingEngine(): Promise<import("../domain/types.ts").BookingEngineSettings> { return this.needsInternet("getBookingEngine", "Online booking settings", []) as Promise<import("../domain/types.ts").BookingEngineSettings>; }
+  saveBookingEngine(p: Omit<import("../domain/types.ts").BookingEngineSettings, "slug">): Promise<import("../domain/types.ts").BookingEngineSettings> { return this.needsInternet("saveBookingEngine", "Saving online booking settings", [p]) as Promise<import("../domain/types.ts").BookingEngineSettings>; }
   getPublicSlug(): Promise<string> { return this.needsInternet("getPublicSlug", "The booking link", []) as Promise<string>; }
   listBookingRequests(): Promise<import("../domain/types.ts").BookingRequest[]> { return this.needsInternet("listBookingRequests", "Booking requests", []) as Promise<import("../domain/types.ts").BookingRequest[]>; }
   setBookingRequestStatus(id: string, status: import("../domain/types.ts").BookingRequestStatus): Promise<void> { return this.needsInternet("setBookingRequestStatus", "Updating a booking request", [id, status]); }

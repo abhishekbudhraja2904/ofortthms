@@ -177,6 +177,8 @@ export interface DataApi {
   saveFormC(guestId: string, data: FormCData): Promise<void>;
   /** The hotel's public booking link name (made the first time it is asked for). Owner and manager. */
   getPublicSlug(): Promise<string>;
+  getBookingEngine(): Promise<import("../domain/types.ts").BookingEngineSettings>;
+  saveBookingEngine(p: Omit<import("../domain/types.ts").BookingEngineSettings, "slug">): Promise<import("../domain/types.ts").BookingEngineSettings>;
   listBookingRequests(): Promise<BookingRequest[]>;
   setBookingRequestStatus(id: string, status: BookingRequestStatus): Promise<void>;
   /** The private check-in link of one booking, and whether the guest has filled it in. */

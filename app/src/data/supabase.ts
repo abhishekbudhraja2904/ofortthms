@@ -1114,6 +1114,8 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     },
     async saveFormC(guestId, data) { await run(sb.rpc("save_form_c", { p_guest: guestId, p: data })); },
     async getPublicSlug() { return run<string>(sb.rpc("ensure_public_slug")); },
+    async getBookingEngine() { return run<any>(sb.rpc("booking_engine_get")); },
+    async saveBookingEngine(p) { return run<any>(sb.rpc("booking_engine_save", { p })); },
     async listBookingRequests() {
       const rows = await run<any[]>(sb.from("booking_requests").select("id,name,phone,email,check_in,check_out,adults,room_type_id,note,status,created_at,room_types(name)").order("created_at", { ascending: false }).limit(200));
       return rows.map((r) => ({ ...r, adults: num(r.adults), type_name: r.room_types?.name ?? null, room_types: undefined }));
@@ -1204,13 +1206,15 @@ export function createSupabasePublicApi(sb: any): import("../domain/types.ts").P
     try { res = await sb.rpc(fn, args); } catch { throw new DataError("OFFLINE", "Could not reach the server. Please check your internet and try again."); }
     if (res.error) {
       const m = String(res.error.message ?? "");
-      throw new DataError("INVALID", /^(Please|This link|Too many)/.test(m) ? m : "Something went wrong. Please try again, or call the hotel.");
+      throw new DataError("INVALID", /^(Please|This link|Too many|Online booking|Sorry|We could not)/.test(m) ? m : "Something went wrong. Please try again, or call the hotel.");
     }
     return res.data;
   };
   return {
     publicHotel: async (slug) => (await call<any>("public_hotel", { p_slug: slug })) ?? null,
     submitBookRequest: async (slug, p) => { await call("public_book_request", { p_slug: slug, p }); },
+    publicAvailability: async (slug, checkIn, checkOut, adults) => (await call<any>("public_availability", { p_slug: slug, p_in: checkIn, p_out: checkOut, p_adults: adults })) ?? [],
+    publicBook: async (slug, p) => call<any>("public_book", { p_slug: slug, p }),
     preCheckinGet: async (token) => (await call<any>("precheckin_get", { p_token: token })) ?? null,
     preCheckinSave: async (token, p) => { await call("precheckin_save", { p_token: token, p }); },
   };
