@@ -155,8 +155,8 @@ export function ReportsPage({ api }: { api: DataApi }) {
             return (
               <div className="card">
                 <h3 style={{ marginTop: 0 }}>Room performance</h3>
-                <p className="sm mute" style={{ marginTop: 0 }}>Stays that happened in this period, before tax. Average rate is room revenue for each room-night sold. Revenue per room counts every room you could have sold.</p>
-                <div style={{ display: "flex", gap: 24, flexWrap: "wrap", marginBottom: 12 }}>
+                <p className="sm mute" style={{ marginTop: 0, marginBottom: 14 }}>Stays that happened in this period, before tax. Average rate is room revenue for each room-night sold. Revenue per room counts every room you could have sold.</p>
+                <div className="kpis">
                   <div><div className="sm mute">Rooms sold (nights)</div><b style={{ fontSize: 22 }}>{ins.roomNights}</b></div>
                   <div><div className="sm mute">Room revenue</div><b style={{ fontSize: 22 }}>{money(ins.roomRevenue)}</b></div>
                   <div><div className="sm mute">Average room rate</div><b style={{ fontSize: 22 }}>{money(ins.adr)}</b></div>

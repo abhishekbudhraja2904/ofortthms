@@ -841,3 +841,10 @@ html:not([data-theme=dark]) .bqtag.cancelled{background:#DCDCD3}
 html:not([data-theme=dark]) .bqadd{border:1.5px solid #A9BCDB;background:#F3F7FE}
 html:not([data-theme=dark]) .bqrow{border-bottom:1px dashed #8DA2C6}
 html:not([data-theme=dark]) .bqrow:hover{background:rgba(29,95,209,.08)}
+
+/* A row of key numbers: equal boxes that wrap neatly, with room above and below. */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:0 0 16px}
+.kpis>div{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;background:#F3F7FE;display:flex;flex-direction:column;gap:4px}
+.kpis>div b{font-family:'Space Grotesk',Inter,system-ui,sans-serif}
+[data-theme=dark] .kpis>div{background:#192C55;border-color:#2A3D66}
+html:not([data-theme=dark]) .kpis>div{border-color:#A9BCDB;box-shadow:0 1px 2px rgba(10,31,68,.08)}
