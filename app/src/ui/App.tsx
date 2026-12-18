@@ -288,6 +288,7 @@ function AppShell({ api, auth, lock: lockIn, offline, demo }: AppProps) {
         <aside className="side">
           <div className="brand"><img src="logo-dark.svg" alt="OFORTT" /><small>HMS</small></div>
           <div className="hotelbox"><span>Hotel</span>{hotel.name}</div>
+          <div className="sidescroll">
           <nav className="nav" ref={navRef}>
             {(admin ? [...NAV, PLATFORM_NAV] : NAV).map((g) => ({ ...g, items: g.items.filter((it) => canSee(role, it.page) && (!(it.page === "restaurant" || it.page === "banquet") || !!feats?.features.includes(it.page)) && (it.page !== "phonekeys" || (canSetLocks && !!feats?.features.includes("phone_keys")))) })).filter((g) => g.items.length > 0).map((g) => (
               <React.Fragment key={g.group}>
@@ -300,7 +301,7 @@ function AppShell({ api, auth, lock: lockIn, offline, demo }: AppProps) {
               </React.Fragment>
             ))}
           </nav>
-          <div className="encbox" style={{ background: "none", padding: 0, marginTop: 10 }}>
+          <div className="encbox" style={{ background: "none", padding: 0, marginTop: 18 }}>
             <button className="themebtn" onClick={flipTheme} aria-label="Switch between light and dark">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d={theme === "dark" ? "M12 3v2 M12 19v2 M3 12h2 M19 12h2 M5.6 5.6l1.4 1.4 M17 17l1.4 1.4 M5.6 18.4L7 17 M17 7l1.4-1.4 M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z" : "M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"} /></svg>
               {theme === "dark" ? "Light theme" : "Dark theme"}
@@ -309,6 +310,7 @@ function AppShell({ api, auth, lock: lockIn, offline, demo }: AppProps) {
             {auth && <button className="btn sec sm" onClick={() => setPwOpen(true)}>Change password</button>}
             {auth && <button className="btn sec sm" onClick={signOut}>Sign out</button>}
             <a className="madeby" href={MAKER.site} target="_blank" rel="noreferrer">Built by {MAKER.name}</a>
+          </div>
           </div>
         </aside>
         <main className="main" key={(net.lastSyncAt ?? "never") + ":" + refresh}>
