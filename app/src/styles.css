@@ -851,3 +851,14 @@ html:not([data-theme=dark]) .kpis>div{border-color:#A9BCDB;box-shadow:0 1px 2px 
 /* Inputs that sit inside a box that already draws the border (the search box) stay plain. */
 html:not([data-theme=dark]) .srchbox input,html:not([data-theme=dark]) .srchbox input:focus{border:0;box-shadow:none;background:transparent;padding:10px 0;border-radius:0}
 html:not([data-theme=dark]) .srchbox kbd{border-color:#8DA2C6;box-shadow:none}
+/* Light theme uses the OFORT logo green as its accent (the dark theme already does), instead of blue. */
+html:not([data-theme=dark]){--blue:#3A8420}
+html:not([data-theme=dark]) .nav button.on,html:not([data-theme=dark]) .nav.glide::before{background:linear-gradient(90deg,#3A8420,#4FA32B);box-shadow:0 4px 12px rgba(58,132,32,.4)}
+html:not([data-theme=dark]) .nav.glide::before{box-shadow:0 4px 12px rgba(58,132,32,.4),0 0 14px rgba(79,163,43,.5)}
+html:not([data-theme=dark]) .tile svg{background:rgba(58,132,32,.14)}
+html:not([data-theme=dark]) .srchbox:focus-within{box-shadow:0 0 0 3px rgba(58,132,32,.18)}
+html:not([data-theme=dark]) .pub-offer.on{box-shadow:0 0 0 3px rgba(58,132,32,.16)}
+html:not([data-theme=dark]) .pub-note{background:rgba(58,132,32,.09)}
+html:not([data-theme=dark]) .rt-tbl.sel{box-shadow:0 0 0 3px rgba(58,132,32,.28)}
+html:not([data-theme=dark]) .rt-quick{background:rgba(58,132,32,.08)}
+html:not([data-theme=dark]) .bqrow:hover{background:rgba(58,132,32,.09)}
