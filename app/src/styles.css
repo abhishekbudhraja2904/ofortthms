@@ -831,3 +831,13 @@ html:not([data-theme=dark]) .hktag.red{background:#F8CFCB}
 html:not([data-theme=dark]) .hktag.amber{background:#FBE3A8}
 html:not([data-theme=dark]) .hktag.grey{background:#DCE2EE}
 html:not([data-theme=dark]) .hktag.plain{background:#CFDDF8}
+/* Light theme: banquet calendar days and tags, and other thin-bordered boxes. */
+html:not([data-theme=dark]) .bqday{border:1.5px solid #9FB3D3;background:#F7FAFE}
+html:not([data-theme=dark]) .bqday.today{border-color:var(--blue);border-width:2.5px;background:#E4EEFD}
+html:not([data-theme=dark]) .bqday.out{opacity:.55;background:#E9EEF7}
+html:not([data-theme=dark]) .bqtag.confirmed{background:#BFE8D6}
+html:not([data-theme=dark]) .bqtag.enquiry{background:#F8DFA9}
+html:not([data-theme=dark]) .bqtag.cancelled{background:#DCDCD3}
+html:not([data-theme=dark]) .bqadd{border:1.5px solid #A9BCDB;background:#F3F7FE}
+html:not([data-theme=dark]) .bqrow{border-bottom:1px dashed #8DA2C6}
+html:not([data-theme=dark]) .bqrow:hover{background:rgba(29,95,209,.08)}
