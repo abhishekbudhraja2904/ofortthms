@@ -792,3 +792,12 @@ html:not([data-theme=dark]) .tp-day.today,html:not([data-theme=dark]) .tp-day.to
 html:not([data-theme=dark]) .tp-cell.today{background:#DCE8FB}
 html:not([data-theme=dark]) .tp-cell:hover:not(:disabled){background:#BFE8D2}
 html:not([data-theme=dark]) .tp-name.ooo{background:#DFE5EF}
+/* Light theme: form fields, the Off switch and grey help text were too faint. */
+html:not([data-theme=dark]) input,html:not([data-theme=dark]) select,html:not([data-theme=dark]) textarea{border:1.5px solid #8DA2C6}
+html:not([data-theme=dark]) textarea{font:inherit;color:var(--ink);background:#fff;border-radius:10px;padding:10px 12px;box-sizing:border-box}
+html:not([data-theme=dark]) textarea::placeholder,html:not([data-theme=dark]) input::placeholder{color:#6F7F9B}
+html:not([data-theme=dark]) select:disabled,html:not([data-theme=dark]) input:disabled{background:#E6ECF7;color:#4A5873;border-color:#A9BCDB}
+html:not([data-theme=dark]) .swt{background:#7C90B3}
+html:not([data-theme=dark]) .sw input:checked+.swt{background:var(--blue)}
+html:not([data-theme=dark]) .mute,html:not([data-theme=dark]) .sm.mute{color:#46556F}
+html:not([data-theme=dark]) .tog{border-color:#8DA2C6}
