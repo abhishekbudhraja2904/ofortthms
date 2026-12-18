@@ -248,6 +248,9 @@ function AppShell({ api, auth, lock: lockIn, offline, demo }: AppProps) {
   const searchAct: SearchActions = {
     checkIn: setSCheckIn, keys: setSKeys, bill: setSBill, checkOut: setSOut, booking: goRes,
     guest: (name) => { setGuestArg(name); setPage("guests"); }, desk: () => setPage("desk"),
+    pages: NAV.flatMap((g) => g.items.flatMap((it) => [{ page: it.page, label: it.label }, ...(TABS[it.page] ?? []).map((t) => ({ page: t.page, label: t.label }))]))
+      .filter((x, i, a) => a.findIndex((y) => y.page === x.page) === i && canSee(role, x.page as Page) && (!(x.page === "restaurant" || x.page === "banquet") || !!feats?.features.includes(x.page))),
+    go: (pg) => setPage(pg as Page),
   };
   const afterSearch = () => setRefresh((n) => n + 1);
 

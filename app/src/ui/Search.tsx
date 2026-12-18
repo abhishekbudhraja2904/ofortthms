@@ -15,9 +15,11 @@ export interface SearchActions {
   booking: (q: string) => void;
   guest: (name: string) => void;
   desk: () => void;
+  pages: { page: string; label: string }[];
+  go: (page: string) => void;
 }
 
-interface Hit { key: string; group: "Guests" | "Bookings" | "Rooms"; title: string; sub: string; acts: { label: string; run: () => void }[] }
+interface Hit { key: string; group: "Pages" | "Guests" | "Bookings" | "Rooms"; title: string; sub: string; acts: { label: string; run: () => void }[] }
 
 const isTyping = (t: EventTarget | null) => {
   const el = t as HTMLElement | null;
@@ -125,7 +127,13 @@ export function SearchBar({ api, role, act }: { api: DataApi; role: StaffRole | 
         out.push({ key: "r" + r.room_id, group: "Rooms", title: `Room ${r.number}`, sub: `${STATUS[r.status].label}${r.guest_name ? " · " + r.guest_name : ""} · ${r.type_name}`, acts });
       }
     }
-    const order = roomOnly ? { Rooms: 0, Bookings: 1, Guests: 2 } : { Bookings: 0, Guests: 1, Rooms: 2 };
+    // Screens of the app: "report" jumps to Reports.
+    if (!roomOnly && text.length >= 2) {
+      const lc = text.toLowerCase();
+      for (const pg of act.pages.filter((x) => x.label.toLowerCase().includes(lc)).slice(0, 5))
+        out.push({ key: "p" + pg.page, group: "Pages", title: pg.label, sub: "Open this screen", acts: [{ label: "Go", run: close(() => act.go(pg.page)) }] });
+    }
+    const order = roomOnly ? { Rooms: 0, Bookings: 1, Guests: 2, Pages: 3 } : { Pages: 0, Bookings: 1, Guests: 2, Rooms: 3 };
     return out.sort((a, b) => order[a.group] - order[b.group]);
   }, [text, bookings, guests, board, act, desk, money, roomOnly]);
 
