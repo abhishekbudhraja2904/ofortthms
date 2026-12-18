@@ -767,3 +767,18 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 /* Magnetic buttons and velocity tilt */
 [data-fx~=magnetic] .btn:not(.sm){transition:transform .12s,filter .12s,box-shadow .12s,translate .22s cubic-bezier(.2,.8,.2,1)}
 .card.tilting{transform:perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .08s linear,box-shadow .2s}
+
+/* Light theme: boxes and the rows inside them were too close to the page colour. Clearer edges and a little more depth. */
+html:not([data-theme=dark]) body{background:linear-gradient(180deg,#D3DFF2 0,#DDE7F5 380px,#DDE7F5 100%);background-attachment:fixed}
+html:not([data-theme=dark]) .card{border:1.5px solid #A9BCDB;box-shadow:0 1px 2px rgba(10,31,68,.10),0 10px 26px rgba(10,31,68,.14)}
+html:not([data-theme=dark]) .stat{border-color:#A9BCDB;box-shadow:0 1px 2px rgba(10,31,68,.10),0 8px 18px rgba(10,31,68,.12)}
+html:not([data-theme=dark]) .arr,html:not([data-theme=dark]) .arr:last-child{background:#E8EFFA;border:1.5px solid #A9BCDB;box-shadow:0 1px 3px rgba(10,31,68,.08)}
+html:not([data-theme=dark]) .task{border:1.5px solid #A9BCDB;box-shadow:0 3px 10px rgba(10,31,68,.16)}
+html:not([data-theme=dark]) .room{border-color:#A9BCDB}
+html:not([data-theme=dark]) .rm{border-color:#9FB3D3}
+/* Light theme: the colour tints on the number tiles and the room cards were barely there. */
+html:not([data-theme=dark]) .stats .stat{background:color-mix(in srgb,var(--tint,var(--blue)) 20%,#fff);border:1.5px solid var(--tint,var(--blue))}
+html:not([data-theme=dark]) .room,html:not([data-theme=dark]) .room.s-ready,html:not([data-theme=dark]) .room.s-inhouse,html:not([data-theme=dark]) .room.s-arriving,html:not([data-theme=dark]) .room.s-cleaning,html:not([data-theme=dark]) .room.s-ooo{background:color-mix(in srgb,var(--ac) 20%,#fff);border-color:color-mix(in srgb,var(--ac) 70%,#fff)}
+html:not([data-theme=dark]) .room{border-left-color:var(--ac)}
+html:not([data-theme=dark]) .card.svc-amc.live{background:color-mix(in srgb,#86BE5E 26%,#fff)}
+html:not([data-theme=dark]) .card.svc-due{background:color-mix(in srgb,#e0a030 24%,#fff)}
