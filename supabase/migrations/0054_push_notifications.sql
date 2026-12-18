@@ -146,6 +146,7 @@ begin
   perform push_enqueue(new.hotel_id, 'booking', 'New booking request',
     concat_ws(' · ', new.name, to_char(new.check_in, 'DD Mon') || ' to ' || to_char(new.check_out, 'DD Mon')), 'bookreq', null);
   return new;
+exception when others then return new; -- a notification problem never stops the booking, task or ticket itself
 end $$;
 create trigger push_booking_request after insert on booking_requests for each row execute function push_t_request();
 
@@ -158,6 +159,7 @@ begin
       concat_ws(' · ', g, to_char(new.check_in, 'DD Mon') || ' to ' || to_char(new.check_out, 'DD Mon'), new.external_ref), 'reservations', null);
   end if;
   return new;
+exception when others then return new; -- a notification problem never stops the booking, task or ticket itself
 end $$;
 create trigger push_website_booking after insert on reservations for each row execute function push_t_website();
 
@@ -165,6 +167,7 @@ create function push_t_approval() returns trigger language plpgsql security defi
 begin
   perform push_enqueue(new.hotel_id, 'approval', 'Approval needed', new.summary, 'approvals', new.requested_by);
   return new;
+exception when others then return new; -- a notification problem never stops the booking, task or ticket itself
 end $$;
 create trigger push_approval after insert on approval_requests for each row execute function push_t_approval();
 
@@ -174,6 +177,7 @@ begin
   select number into n from rooms where id = new.room_id and hotel_id = new.hotel_id;
   perform push_enqueue(new.hotel_id, 'housekeeping', 'Room to clean', concat_ws(' · ', 'Room ' || n, new.note), 'housekeeping', auth.uid());
   return new;
+exception when others then return new; -- a notification problem never stops the booking, task or ticket itself
 end $$;
 create trigger push_cleaning after insert on housekeeping_tasks for each row execute function push_t_clean();
 
@@ -184,6 +188,7 @@ begin
   perform push_enqueue(new.hotel_id, 'maintenance', case when new.priority = 'urgent' then 'Urgent maintenance' else 'New maintenance ticket' end,
     concat_ws(' · ', new.title, coalesce(n, new.place)), 'maintenance', new.created_by);
   return new;
+exception when others then return new; -- a notification problem never stops the booking, task or ticket itself
 end $$;
 create trigger push_ticket after insert on maintenance_tickets for each row execute function push_t_ticket();
 
