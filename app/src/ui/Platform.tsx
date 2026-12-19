@@ -54,6 +54,8 @@ export function PlatformPage({ api }: { api: DataApi }) {
   const [feats, setFeats] = useState<Feature[]>([]);
   const [pw, setPw] = useState("");
   const [q, setQ] = useState("");
+  const [sortBy, setSortBy] = useState("name");
+  const [only, setOnly] = useState("all");
   const addAct = useAction();
   const chx = useAction();
   const tt = useAction();
@@ -171,7 +173,18 @@ export function PlatformPage({ api }: { api: DataApi }) {
     </div>
   );
   const needle = q.trim().toLowerCase();
-  const shown = (rows ?? []).filter((h) => !needle || [h.name, h.city, h.owner_name, h.owner_email].some((x) => (x ?? "").toLowerCase().includes(needle)));
+  const kindOf = (h: PlatformHotel) => (h.status === "suspended" ? "hold" : h.state === "ok" ? "paid" : h.state === "due_soon" ? "soon" : "late");
+  const until = (h: PlatformHotel) => h.valid_until ?? "";
+  const byDate = (dir: 1 | -1) => (a: PlatformHotel, b: PlatformHotel) => (!until(a) ? 1 : !until(b) ? -1 : dir * until(a).localeCompare(until(b)));
+  const SORTS: Record<string, (a: PlatformHotel, b: PlatformHotel) => number> = {
+    name: (a, b) => a.name.localeCompare(b.name),
+    soonest: byDate(1), latest: byDate(-1),
+    rooms_hi: (a, b) => b.rooms - a.rooms, rooms_lo: (a, b) => a.rooms - b.rooms,
+  };
+  const shown = (rows ?? [])
+    .filter((h) => !needle || [h.name, h.city, h.owner_name, h.owner_email].some((x) => (x ?? "").toLowerCase().includes(needle)))
+    .filter((h) => only === "all" || kindOf(h) === only)
+    .sort(SORTS[sortBy] ?? SORTS.name);
   return (
     <>
       <div className="top"><div><h1>All hotels</h1><p className="mute">Record payments, show a reminder on a hotel's screen, or put a hotel on hold. A reminder disappears as soon as you record the payment.</p></div></div>
@@ -328,9 +341,31 @@ export function PlatformPage({ api }: { api: DataApi }) {
       {loadError && <div className="banner" role="alert">{loadError} <button className="btn sm sec" onClick={load}>Try again</button></div>}
       {act.error && open === null && <div className="banner" role="alert">{act.error}</div>}
       <div className="card">
-        <div className="field" style={{ maxWidth: 360 }}>
-          <label className="f" htmlFor="pl-q">Search hotels</label>
-          <input id="pl-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Hotel, city, owner or email" autoComplete="off" />
+        <div className="row" style={{ maxWidth: 820 }}>
+          <div className="field" style={{ flex: 2 }}>
+            <label className="f" htmlFor="pl-q">Search hotels</label>
+            <input id="pl-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Hotel, city, owner or email" autoComplete="off" />
+          </div>
+          <div className="field">
+            <label className="f" htmlFor="pl-sort">Sort by</label>
+            <select id="pl-sort" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+              <option value="name">Name (A to Z)</option>
+              <option value="soonest">Paid until: soonest first</option>
+              <option value="latest">Paid until: latest first</option>
+              <option value="rooms_hi">Most rooms</option>
+              <option value="rooms_lo">Fewest rooms</option>
+            </select>
+          </div>
+          <div className="field">
+            <label className="f" htmlFor="pl-only">Show</label>
+            <select id="pl-only" value={only} onChange={(e) => setOnly(e.target.value)}>
+              <option value="all">All hotels</option>
+              <option value="paid">Paid up</option>
+              <option value="soon">Due soon</option>
+              <option value="late">Overdue</option>
+              <option value="hold">On hold</option>
+            </select>
+          </div>
         </div>
         {rows && rows.length === 0 && <p className="mute">No hotels yet.</p>}
         {rows && rows.length > 0 && shown.length === 0 && <p className="mute">No hotel matches that.</p>}
