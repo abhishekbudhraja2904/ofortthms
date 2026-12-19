@@ -54,6 +54,7 @@ export function PlatformPage({ api }: { api: DataApi }) {
   const [feats, setFeats] = useState<Feature[]>([]);
   const [pw, setPw] = useState("");
   const [q, setQ] = useState("");
+  const [delName, setDelName] = useState("");
   const [sortBy, setSortBy] = useState("name");
   const [only, setOnly] = useState("all");
   const addAct = useAction();
@@ -121,9 +122,14 @@ export function PlatformPage({ api }: { api: DataApi }) {
   }, [api]);
   useEffect(() => { load(); }, [load]);
 
-  const edit = (h: PlatformHotel) => { if (open === h.hotel_id) { setOpen(null); return; } setPayFor(null); setOpen(h.hotel_id); loadAmc(h.hotel_id); setDaysTxt(null); setD(toDraft(h)); setPlan(h.plan_code ?? ""); setFeats(h.features ?? []); setPw(""); act.setError(""); };
+  const edit = (h: PlatformHotel) => { if (open === h.hotel_id) { setOpen(null); return; } setPayFor(null); setOpen(h.hotel_id); loadAmc(h.hotel_id); setDaysTxt(null); setD(toDraft(h)); setPlan(h.plan_code ?? ""); setFeats(h.features ?? []); setPw(""); setDelName(""); act.setError(""); };
   const resetOwner = (h: PlatformHotel) => act.run(async () => {
     await api.resetPassword(h.owner_user_id!, pw); toast(`${h.owner_name ?? "The owner"}'s password is changed`); setPw("");
+  });
+  const deleteHotel = (h: PlatformHotel) => act.run(async () => {
+    if (delName.trim() !== h.name.trim()) throw new Error("Type the hotel's exact name to delete it.");
+    await api.deleteHotel(h.hotel_id, delName);
+    toast(`${h.name} is deleted`); setDelName(""); setOpen(null); await load();
   });
   const patchOf = (x: Draft) => {
     const wd = Number(x.warn_days), gd = Number(x.grace_days);
@@ -477,6 +483,15 @@ export function PlatformPage({ api }: { api: DataApi }) {
                       <button className="btn sm sec" disabled={act.busy || pw.length < 8} onClick={() => resetOwner(h)}>Set new password</button>
                     </div>
                   )}
+                  <div style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--line)" }}>
+                    <b style={{ color: "var(--bad, #b3261e)" }}>Delete this hotel</b>
+                    <p className="sm mute" style={{ margin: "6px 0 8px" }}>Removes {h.name} for good: its rooms, guests, bookings, bills, keys and staff access. This cannot be undone. The owner's login is kept. If the hotel is only behind on payment, use "Put on hold" instead.</p>
+                    <label className="f" htmlFor={"pl-del-" + h.hotel_id}>Type the hotel's name to confirm</label>
+                    <input id={"pl-del-" + h.hotel_id} value={delName} onChange={(e) => setDelName(e.target.value)} placeholder={h.name} autoComplete="off" style={{ maxWidth: 360 }} />
+                    <div style={{ marginTop: 8 }}>
+                      <button className="btn sm red" disabled={act.busy || delName.trim() !== h.name.trim()} onClick={() => deleteHotel(h)}>Delete {h.name} for good</button>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>

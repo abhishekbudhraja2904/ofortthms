@@ -1444,6 +1444,7 @@ export class MemoryDataApi implements DataApi, PublicApi {
   async adminSetPendingTeam(_u: string, _t: ServiceTeamForm): Promise<void> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async adminSetAmc(_h: string, _l: boolean, _u: string | null): Promise<void> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async adminSetFeatures(_h: string, _p: string, _f: Feature[]): Promise<void> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
+  async deleteHotel(_h: string, _n: string): Promise<void> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async getSubscription(): Promise<SubscriptionInfo | null> { return { state: "ok", days_left: null, valid_until: null, message: null, grace_days: 14 }; }
   async isPlatformAdmin(): Promise<boolean> { return false; }
   async channexConnectHotel(_hotelId: string): Promise<ChannexConnectResult> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }

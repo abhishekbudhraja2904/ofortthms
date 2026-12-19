@@ -181,6 +181,7 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     async adminSetTeam(hotelId, t) { await run(sb.rpc("service_set_team", { p_hotel: hotelId, p_sales_name: t.sales_name, p_sales_phone: t.sales_phone, p_service_name: t.service_name, p_service_phone: t.service_phone })); },
     async adminSetPendingTeam(userId, t) { await run(sb.rpc("service_set_pending_team", { p_user: userId, p_sales_name: t.sales_name, p_sales_phone: t.sales_phone, p_service_name: t.service_name, p_service_phone: t.service_phone })); },
     async adminSetAmc(hotelId, live, until) { await run(sb.rpc("service_set_amc", { p_hotel: hotelId, p_live: live, p_until: until })); },
+    async deleteHotel(hotelId, typedName) { await run(sb.rpc("platform_delete_hotel", { p_hotel: hotelId, p_name: typedName })); },
     async adminSetFeatures(hotelId, plan, features) { await run(sb.rpc("admin_set_features", { p_hotel: hotelId, p_plan: plan, p_features: features })); },
     async isPlatformAdmin() { return !!(await run<boolean>(sb.rpc("am_platform_admin"))); },
     async channexConnectHotel(hotelId: string): Promise<ChannexConnectResult> {

@@ -673,6 +673,7 @@ export class OfflineApi implements DataApi, OfflineControl {
   savePushRules(rules: Partial<PushRules>): Promise<PushRules> { return this.needsInternet("savePushRules", "The notification settings", [rules]); }
   adminSetUiEffect(key: string, on: boolean): Promise<Record<string, boolean>> { return this.needsInternet("adminSetUiEffect", "Changing a setting", [key, on]); }
   myFeatures(): Promise<HotelFeatures | null> { return this.needsInternet("myFeatures", "The plan details", []); }
+  deleteHotel(hotelId: string, typedName: string): Promise<void> { return this.needsInternet("deleteHotel", "Deleting a hotel", [hotelId, typedName]); }
   adminSetFeatures(hotelId: string, plan: string, features: Feature[]): Promise<void> { return this.needsInternet("adminSetFeatures", "Changing features", [hotelId, plan, features]); }
   getSubscription(): Promise<SubscriptionInfo | null> { return this.needsInternet("getSubscription", "The subscription status", []); }
   isPlatformAdmin(): Promise<boolean> { return this.needsInternet("isPlatformAdmin", "The platform check", []); }

@@ -291,6 +291,8 @@ export interface DataApi {
   adminSetUiEffect(key: string, on: boolean): Promise<Record<string, boolean>>;
   /** Platform owner: set a hotel's plan name and features. */
   adminSetFeatures(hotelId: string, plan: string, features: Feature[]): Promise<void>;
+  /** Platform owner only. Deletes the hotel and everything in it for good; the exact name must be typed. */
+  deleteHotel(hotelId: string, typedName: string): Promise<void>;
   /** True only for the platform owner's login. */
   isPlatformAdmin(): Promise<boolean>;
   /** Platform owner only. Asks the server piece to read our Channex account (read only). The key stays on the server. */
