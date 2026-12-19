@@ -7,7 +7,7 @@ import { FEATURES, type ChannexBookingsStatus, type ChannexRunResult, type Chann
 import { addDays, nightsBetween, todayIn } from "../domain/availability.ts";
 import { PasswordInput, useAction, useToast, fmtDay } from "./kit.tsx";
 import { money } from "./Billing.tsx";
-import { HoldButton, Switch, useFx } from "./fx.tsx";
+import { ActionButton, HoldButton, Switch, useFx } from "./fx.tsx";
 import { FX_INFO, FX_KEYS, parseFx } from "../domain/fx.ts";
 import type { FxKey } from "../domain/fx.ts";
 
