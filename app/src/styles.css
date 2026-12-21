@@ -862,3 +862,5 @@ html:not([data-theme=dark]) .pub-note{background:rgba(58,132,32,.09)}
 html:not([data-theme=dark]) .rt-tbl.sel{box-shadow:0 0 0 3px rgba(58,132,32,.28)}
 html:not([data-theme=dark]) .rt-quick{background:rgba(58,132,32,.08)}
 html:not([data-theme=dark]) .bqrow:hover{background:rgba(58,132,32,.09)}
+/* The kitchen ticket has no white paper behind it on screen, so in the dark theme its text uses the normal light ink (print stays black on white). */
+[data-theme=dark] .print-area.kot{color:var(--ink)}
