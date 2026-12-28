@@ -480,6 +480,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     const number = cleanCardNumber(String(b?.card_number ?? ""));
     if (!stay) return json(200, { ok: false, message: "No stay given." });
     if (!number) return json(200, { ok: false, message: "Tap the card on the reader, or type its number (digits only)." });
+    if (number.length > 12) return json(200, { ok: false, message: "That is too long for one card. Two cards may have been tapped one after the other. Clear the box and tap just one card." });
     const prep = await callerRpc(request, env, "stay_card_prepare", { p_stay: stay });
     if (!prep.ok) return json(200, { ok: false, message: prep.message });
     const { lock_id, room, start_ms, end_ms } = prep.data;

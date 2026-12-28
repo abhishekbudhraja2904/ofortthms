@@ -185,7 +185,9 @@ export function StayCardBox({ api, stayId, room }: { api: DataApi; stayId: strin
   useEffect(() => { load(); }, [load]);
   const active = cards.filter((c) => c.status === "active");
   const add = () => run(async () => {
-    setMsg(null); const r = await api.issueStayCard(stayId, no.trim()); setMsg({ ok: r.ok, text: r.message });
+    setMsg(null);
+    if (no.replace(/\D/g, "").length > 12) { setMsg({ ok: false, text: "That is too long for one card. Two cards may have been tapped one after the other. Clear the box and tap just one card." }); setNo(""); return; }
+    const r = await api.issueStayCard(stayId, no.trim()); setMsg({ ok: r.ok, text: r.message });
     if (r.ok) { setNo(""); toast("Card added to the lock"); } await load();
   });
   const remove = () => run(async () => { setMsg(null); const r = await api.removeStayCards(stayId); setMsg({ ok: r.ok, text: r.message }); await load(); });
