@@ -875,11 +875,14 @@ html:not([data-theme=dark]) .bqrow:hover{background:rgba(58,132,32,.09)}
 .btn.sm{padding:6px 14px}
 .btn:not(.sm):not(.hkbig){padding-left:20px;padding-right:20px}
 
-/* Card corners: continuous-curvature (G2) squircle corners instead of circular arcs (G1). Chromium browsers draw them; others keep the ordinary rounded corner. */
+/* Card corners: one radius for every card, the same as the capsule buttons (a standard button is 46px tall, so its end radius is 23px. A squircle curve looks tighter than a circle of the same radius, so cards use 32px to look the same).
+   Where the browser can, the corner is a continuous-curvature (G2) squircle instead of a circular arc (G1). */
+:root{--corner:32px}
+.room,.hkcard,.card,.tile,.rchip,.bqrow{border-radius:var(--corner)}
 @supports (corner-shape: squircle) {
   .room,.hkcard,.card,.tile,.rchip,.bqrow{corner-shape:squircle}
-  .room{border-radius:18px}
-  .hkcard{border-radius:20px}
-  .card{border-radius:24px}
-  .tile,.rchip,.bqrow{border-radius:18px}
 }
+
+/* The selected item in the left menu is a capsule too, including the sliding highlight behind it */
+.nav button.on,.nav.glide::before,.nav.glide button{border-radius:999px}
+html:not([data-theme=dark]) .nav.glide button.on{background:transparent;box-shadow:none}
