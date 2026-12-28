@@ -3,7 +3,7 @@ import { emptyServiceState, type ServiceState } from "../domain/service.ts";
 // Takes a supabase-js client (v2) so this file does not need the package itself.
 // NOT TESTED AGAINST A LIVE SUPABASE PROJECT. The database side (0001 to 0004) is tested; see docs/stage-1-2.md.
 import type { PushRules, PushSubscriptionInput } from "../domain/types.ts";
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, StayCardRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
 import type { AuthApi, DataApi } from "./api.ts";
 import { DataError, isNetworkError, checkHotelPatch } from "./api.ts";
 import { roomNumber } from "../domain/setup.ts";
@@ -307,6 +307,12 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     },
     async issuePhoneKey(stayId, receiver) { return workerPost("/api/ttlock/issue", { stay_id: stayId, receiver }); },
     async removePhoneKeys(stayId) { return workerPost("/api/ttlock/remove", { stay_id: stayId }); },
+    async listStayCards(stayId) {
+      const rows = await run<any[]>(sb.from("stay_cards").select("id,card_number,ends_at,status,created_at").eq("stay_id", stayId).order("created_at", { ascending: false }));
+      return rows.map((r) => ({ id: r.id, card_number: String(r.card_number), ends_at: r.ends_at, status: r.status === "removed" ? "removed" as const : "active" as const, created_at: r.created_at }));
+    },
+    async issueStayCard(stayId, cardNumber) { return workerPost("/api/ttlock/card-issue", { stay_id: stayId, card_number: cardNumber }); },
+    async removeStayCards(stayId) { return workerPost("/api/ttlock/card-remove", { stay_id: stayId }); },
     async listStaffPhoneKeys() {
       const rows = await run<any[]>(sb.from("staff_phone_keys").select("batch_id,kind,holder,receiver,floors,deadbolt,ends_at,created_at").eq("status", "active").order("created_at", { ascending: false }));
       const by = new Map<string, StaffKeyBatch>();

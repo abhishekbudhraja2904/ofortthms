@@ -6,7 +6,7 @@ import { Limiter, VALUES_PER_REQUEST, changes, chunk, desired, waitSeconds, type
 import { slimRevision } from "./bookings.ts";
 import { noticeJson, sendOne, type PushDevice, type PushKeys } from "./push.ts";
 import { seal, unseal } from "./secretbox.ts";
-import { STAFF_CHUNK, STAFF_CHUNK_ADMIN, ttAddCard, ttDeleteCard, ttDeleteChunk, ttDeleteEkey, ttLockList, ttSendEkey, ttSendKey, ttSendStaffChunk, type TtEnv } from "./ttlock.ts";
+import { STAFF_CHUNK, STAFF_CHUNK_ADMIN, ttAddCard, ttDeleteCard, cleanCardNumber, ttDeleteChunk, ttDeleteEkey, ttLockList, ttSendEkey, ttSendKey, ttSendStaffChunk, type TtEnv } from "./ttlock.ts";
 
 export interface Env extends TtEnv {
   ASSETS: { fetch(request: Request): Promise<Response> };
@@ -470,6 +470,46 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       else { failed++; why = d.message; }
     }
     return json(200, { ok: failed === 0, removed, failed, message: failed === 0 ? `${removed} phone ${removed === 1 ? "key" : "keys"} removed.` : `${failed} phone ${failed === 1 ? "key" : "keys"} could not be removed. ${why}` });
+  }
+  if (path === "/api/ttlock/card-issue") {
+    if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });
+    const te = await hotelTtEnv(request, env);
+    if (!te.ok) return json(200, { ok: false, message: te.message });
+    let b: any = {}; try { b = await request.json(); } catch { /* checked below */ }
+    const stay = String(b?.stay_id ?? "");
+    const number = cleanCardNumber(String(b?.card_number ?? ""));
+    if (!stay) return json(200, { ok: false, message: "No stay given." });
+    if (!number) return json(200, { ok: false, message: "Tap the card on the reader, or type its number (digits only)." });
+    const prep = await callerRpc(request, env, "stay_card_prepare", { p_stay: stay });
+    if (!prep.ok) return json(200, { ok: false, message: prep.message });
+    const { lock_id, room, start_ms, end_ms } = prep.data;
+    const added = await ttAddCard(te.env, { lockId: Number(lock_id), cardNumber: number, cardName: "Room " + room, startMs: Number(start_ms), endMs: Number(end_ms) });
+    if (!added.ok || !added.cardId) return json(200, { ok: false, message: added.ok ? "TTLock did not confirm the card." : added.message });
+    const rec = await callerRpc(request, env, "stay_card_record", { p_stay: stay, p_lock: Number(lock_id), p_card: added.cardId, p_number: number, p_end_ms: Number(end_ms) });
+    if (!rec.ok) {
+      await ttDeleteCard(te.env, Number(lock_id), added.cardId);      // never leave a card on a lock that we have no record of
+      return json(200, { ok: false, message: "The card could not be recorded, so it was taken off the lock. " + rec.message });
+    }
+    return json(200, { ok: true, message: `Card added to room ${room}. It works until check-out.` });
+  }
+  if (path === "/api/ttlock/card-remove") {
+    if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });
+    const te = await hotelTtEnv(request, env);
+    if (!te.ok) return json(200, { ok: false, message: te.message });
+    let b: any = {}; try { b = await request.json(); } catch { /* checked below */ }
+    const stay = String(b?.stay_id ?? "");
+    if (!stay) return json(200, { ok: false, message: "No stay given." });
+    const list = await callerRpc(request, env, "stay_cards_to_remove", { p_stay: stay });
+    if (!list.ok) return json(200, { ok: false, message: list.message });
+    const cards: { id: string; card_id: number; lock_id: number }[] = Array.isArray(list.data) ? list.data : [];
+    if (cards.length === 0) return json(200, { ok: true, message: "No cards to remove.", removed: 0, failed: 0 });
+    let removed = 0, failed = 0, why = "";
+    for (const c of cards) {
+      const d = await ttDeleteCard(te.env, Number(c.lock_id), Number(c.card_id));
+      if (d.ok) { const m = await callerRpc(request, env, "stay_card_mark_removed", { p_id: c.id }); if (m.ok) removed++; else { failed++; why = m.message; } }
+      else { failed++; why = d.message; }
+    }
+    return json(200, { ok: failed === 0, removed, failed, message: failed === 0 ? `${removed} ${removed === 1 ? "card" : "cards"} removed from the lock.` : `${failed} ${failed === 1 ? "card" : "cards"} could not be removed. ${why}` });
   }
   if (path === "/api/ttlock/staff-issue") {
     if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });

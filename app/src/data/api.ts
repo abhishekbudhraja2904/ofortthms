@@ -2,7 +2,7 @@
 //   MemoryDataApi   (memory.ts)   in-browser, for development and demos, same rules as the database
 //   SupabaseDataApi (supabase.ts) the real thing, a thin layer over the functions in supabase/migrations
 import type { PushRules, PushSubscriptionInput } from "../domain/types.ts";
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, StayCardRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
 import type { ServiceState } from "../domain/service.ts";
 import type { ReportData } from "../domain/report.ts";
@@ -313,6 +313,9 @@ export interface DataApi {
   listPhoneKeys(stayId: string): Promise<PhoneKeyRow[]>;
   issuePhoneKey(stayId: string, receiver: string): Promise<PhoneKeyResult>;
   removePhoneKeys(stayId: string): Promise<PhoneKeyResult>;
+  listStayCards(stayId: string): Promise<StayCardRow[]>;
+  issueStayCard(stayId: string, cardNumber: string): Promise<PhoneKeyResult>;
+  removeStayCards(stayId: string): Promise<PhoneKeyResult>;
   /** Staff phone keys (owner and manager). A key is sent in chunks: call again with the returned next_offset until it is null. */
   listStaffPhoneKeys(): Promise<StaffKeyBatch[]>;
   issueStaffPhoneKeys(input: StaffKeyInput): Promise<StaffKeyStep>;

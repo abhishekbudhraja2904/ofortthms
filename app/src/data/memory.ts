@@ -4,7 +4,7 @@
 import { addDays, isActive, nightsBetween, roomIsFree, todayIn } from "../domain/availability.ts";
 type OrderTypeM = import("../domain/types.ts").OrderType;
 import type { PushRules, PushSubscriptionInput } from "../domain/types.ts";
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceInfo, AdvanceRow, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, StayCardRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceInfo, AdvanceRow, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief } from "../domain/types.ts";
 import type { RestaurantTable, RestaurantTableInput, RestaurantOffer, RestaurantOfferInput, DiscountInput, KitchenLine, KotResult, StockItem, StockItemInput, DishStock, StockReason, RestaurantReport } from "../domain/types.ts";
 import type { Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetSlot, BanquetStatus } from "../domain/types.ts";
 import type {
@@ -1463,6 +1463,9 @@ export class MemoryDataApi implements DataApi, PublicApi {
   async listPhoneKeys(_stayId: string): Promise<PhoneKeyRow[]> { return []; }
   async issuePhoneKey(_stayId: string, _receiver: string): Promise<PhoneKeyResult> { throw new DataError("NOT_ALLOWED", "Phone keys are not part of the demo."); }
   async removePhoneKeys(_stayId: string): Promise<PhoneKeyResult> { return { ok: true, message: "No phone keys to remove.", removed: 0, failed: 0 }; }
+  async listStayCards(_stayId: string): Promise<StayCardRow[]> { return []; }
+  async issueStayCard(_stayId: string, _cardNumber: string): Promise<PhoneKeyResult> { throw new DataError("NOT_ALLOWED", "Room cards through TTLock are not part of the demo."); }
+  async removeStayCards(_stayId: string): Promise<PhoneKeyResult> { return { ok: true, message: "No cards to remove.", removed: 0, failed: 0 }; }
   async listStaffPhoneKeys(): Promise<StaffKeyBatch[]> { return []; }
   async issueStaffPhoneKeys(_input: StaffKeyInput): Promise<StaffKeyStep> { throw new DataError("NOT_ALLOWED", "Phone keys are not part of the demo."); }
   async removeStaffPhoneKeys(_batch: string): Promise<StaffKeyStep> { throw new DataError("NOT_ALLOWED", "Phone keys are not part of the demo."); }

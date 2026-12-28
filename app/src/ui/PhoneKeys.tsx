@@ -1,7 +1,7 @@
 // Phone keys (Bluetooth locks via TTLock). A separate module from the RFID card system; a hotel sees it only when the platform owner switches it on.
 import React, { useCallback, useContext, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
-import type { BoardRoom, HotelTtAccount, HotelTtlock, PhoneKeyRow, PhoneLockRow, PlatformHotel, StaffKeyBatch, StaffKeyKind, StaffKeyStep, TtlockAccountStatus, TtlockTestResult } from "../domain/types.ts";
+import type { BoardRoom, HotelTtAccount, HotelTtlock, PhoneKeyRow, StayCardRow, PhoneLockRow, PlatformHotel, StaffKeyBatch, StaffKeyKind, StaffKeyStep, TtlockAccountStatus, TtlockTestResult } from "../domain/types.ts";
 import { floorLabel } from "../domain/setup.ts";
 import { buildKeyMessage, mailtoLink, whatsappLink, type KeyMessageInput } from "../domain/keymessage.ts";
 import { HotelCtx, useAction, useToast } from "./kit.tsx";
@@ -174,14 +174,54 @@ export function PhoneKeyBox({ api, stayId, guestName, room }: { api: DataApi; st
   );
 }
 
+/** A room card for the stay: tap the card on the USB reader (it types its number) and the HMS adds it to the room's lock through the gateway. */
+export function StayCardBox({ api, stayId, room }: { api: DataApi; stayId: string; room: string }) {
+  const toast = useToast();
+  const { busy, error, run } = useAction();
+  const [cards, setCards] = useState<StayCardRow[]>([]);
+  const [no, setNo] = useState("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const load = useCallback(async () => { try { setCards(await api.listStayCards(stayId)); } catch { /* shown when an action is used */ } }, [api, stayId]);
+  useEffect(() => { load(); }, [load]);
+  const active = cards.filter((c) => c.status === "active");
+  const add = () => run(async () => {
+    setMsg(null); const r = await api.issueStayCard(stayId, no.trim()); setMsg({ ok: r.ok, text: r.message });
+    if (r.ok) { setNo(""); toast("Card added to the lock"); } await load();
+  });
+  const remove = () => run(async () => { setMsg(null); const r = await api.removeStayCards(stayId); setMsg({ ok: r.ok, text: r.message }); await load(); });
+  return (
+    <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--line)" }}>
+      <b>Room card (TTLock)</b>
+      <div className="sm mute">Click in the box, then tap a card on the reader. Its number is typed in for you. Press Add card and the card opens room {room} until check-out. Lost card? Remove it, then add a new one.</div>
+      {cards.map((c) => (
+        <div key={c.id} className="sm" style={{ marginTop: 6 }}>Card ending {c.card_number.slice(-4)} · {c.status === "active" ? `works until ${whenIst(c.ends_at)}` : "removed"}</div>
+      ))}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+        <input aria-label="Card number" style={{ flex: "1 1 200px" }} inputMode="numeric" autoComplete="off" placeholder="Tap the card on the reader" value={no} onChange={(e) => setNo(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !busy && no.trim().length >= 4) { e.preventDefault(); add(); } }} />
+        <button className="btn" disabled={busy || no.trim().length < 4} onClick={add}>{busy ? "Working…" : "Add card"}</button>
+        {active.length > 0 && <HoldButton className="btn sec" disabled={busy} onConfirm={remove}>Remove cards</HoldButton>}
+      </div>
+      {error && <div className="sm" style={bad}>{error}</div>}
+      {msg && <div className="sm" style={{ marginTop: 8, fontWeight: 600, color: msg.ok ? "var(--ok, #1b7a3a)" : "var(--bad, #b3261e)" }}>{msg.text}</div>}
+    </div>
+  );
+}
+
 /** After a check-out: take the guest's phone keys back. Returns a short note for the check-out message, or "" when there was nothing to do. */
 export async function removeKeysAtCheckout(api: DataApi, enabled: boolean, stayId: string): Promise<string> {
   if (!enabled) return "";
+  let note = "";
   try {
     const r = await api.removePhoneKeys(stayId);
-    if (r.ok) return r.removed ? " Phone keys were removed." : "";
-    return " Phone keys could not be removed automatically (" + r.message + ") They still end at the planned check-out time. You can retry from the room's Keys.";
-  } catch { return " Phone keys could not be removed because TTLock could not be reached. They still end at the planned check-out time."; }
+    if (r.ok) note += r.removed ? " Phone keys were removed." : "";
+    else note += " Phone keys could not be removed automatically (" + r.message + ") They still end at the planned check-out time. You can retry from the room's Keys.";
+  } catch { note += " Phone keys could not be removed because TTLock could not be reached. They still end at the planned check-out time."; }
+  try {
+    const c = await api.removeStayCards(stayId);
+    if (c.ok) note += c.removed ? " Room cards were taken off the lock." : "";
+    else note += " Room cards could not be removed automatically (" + c.message + ") They still end at the planned check-out time. You can retry from the room's Keys.";
+  } catch { note += " Room cards could not be removed because TTLock could not be reached. They still end at the planned check-out time."; }
+  return note;
 }
 
 /** Rooms page, owner and manager: master and housekeeping phone keys for staff. */
