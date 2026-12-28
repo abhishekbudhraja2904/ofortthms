@@ -265,7 +265,7 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
       let body: any = null;
       try { body = await r.json(); } catch { /* handled below */ }
       if (!body || typeof body.ok !== "boolean") throw new DataError("UNKNOWN", "The server piece did not answer. It may not be deployed yet.");
-      return { ok: body.ok, message: String(body.message ?? ""), cardId: body.cardId != null ? Number(body.cardId) : undefined, lockId: body.lockId != null ? Number(body.lockId) : undefined };
+      return { ok: body.ok, message: String(body.message ?? ""), cardId: body.cardId != null ? Number(body.cardId) : undefined, lockId: body.lockId != null ? Number(body.lockId) : undefined, locks: Array.isArray(body.locks) ? body.locks.map((x: any) => ({ id: Number(x.id), name: String(x.name ?? x.id) })) : undefined };
     },
     async listPhoneLocks() {
       const rows = await run<any[]>(sb.from("phone_locks").select("room_id,ttlock_lock_id"));
