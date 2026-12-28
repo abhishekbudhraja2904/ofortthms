@@ -122,6 +122,44 @@ export async function ttAuthorizeEkey(env: TtEnv, lockId: number, keyId: number,
   return { ok: true, message: "Authorized." };
 }
 
+export interface TtCard { lockId: number; cardNumber: string; cardName: string; startMs: number; endMs: number }
+
+/** A card number as TTLock shows it: digits only, 4 to 20 of them. */
+export function cleanCardNumber(raw: unknown): string | null {
+  const n = String(raw ?? "").replace(/[\s-]/g, "");
+  return /^[0-9]{4,20}$/.test(n) ? n : null;
+}
+
+/** Adds an IC card to a lock through the gateway (addType 2), so no phone has to stand next to the door. Returns TTLock's card id for removing it later. */
+export async function ttAddCard(env: TtEnv, c: TtCard, deps: TtDeps = real, now: number = Date.now(), token?: string): Promise<{ ok: true; cardId: number } | { ok: false; message: string }> {
+  const number = cleanCardNumber(c.cardNumber);
+  if (!number) return { ok: false, message: "Type the card number using digits only (4 to 20 digits)." };
+  if (!(c.lockId > 0)) return { ok: false, message: "Pick which lock the card is for." };
+  if (!(c.endMs > c.startMs)) return { ok: false, message: "The card must end after it starts." };
+  const t = token ? { ok: true as const, token } : await ttToken(env, deps);
+  if (!t.ok) return { ok: false, message: t.message };
+  const j = await post(deps, base(env) + "/v3/identityCard/addForReversedCardNumber", {
+    clientId: env.TTLOCK_CLIENT_ID!, accessToken: t.token, lockId: c.lockId, cardNumber: number, cardName: c.cardName.slice(0, 40),
+    startDate: c.startMs, endDate: c.endMs, addType: 2, date: now,
+  });
+  if (!j) return { ok: false, message: "Could not reach TTLock. Nothing was added. Try again in a minute." };
+  if (j.errcode) return { ok: false, message: `TTLock did not add the card (code ${Number(j.errcode)})${j.errmsg ? `: ${String(j.errmsg).slice(0, 120)}` : ""}. The gateway must be online and in the same TTLock account as the lock.` };
+  const cardId = Number(j.cardId);
+  if (!Number.isFinite(cardId) || cardId <= 0) return { ok: false, message: "TTLock answered without a card number, so the card was not recorded. Check the lock's card list in the TTLock app, then try again." };
+  return { ok: true, cardId };
+}
+
+/** Takes a card off a lock through the gateway (deleteType 2). */
+export async function ttDeleteCard(env: TtEnv, lockId: number, cardId: number, deps: TtDeps = real, now: number = Date.now(), token?: string): Promise<{ ok: boolean; message: string }> {
+  if (!(lockId > 0) || !(cardId > 0)) return { ok: false, message: "Which card? Add one first." };
+  const t = token ? { ok: true as const, token } : await ttToken(env, deps);
+  if (!t.ok) return { ok: false, message: t.message };
+  const j = await post(deps, base(env) + "/v3/identityCard/delete", { clientId: env.TTLOCK_CLIENT_ID!, accessToken: t.token, lockId, cardId, deleteType: 2, date: now });
+  if (!j) return { ok: false, message: "Could not reach TTLock." };
+  if (j.errcode) return { ok: false, message: `TTLock did not remove the card (code ${Number(j.errcode)})${j.errmsg ? `: ${String(j.errmsg).slice(0, 120)}` : ""}.` };
+  return { ok: true, message: "Card removed from the lock." };
+}
+
 /** One chunk of a staff key: sends a key for each lock in the slice, signing in to TTLock once. Stops at the first failure so nothing is half-hidden. */
 export const STAFF_CHUNK = 25;
 /** With admin rights each lock needs two calls, so a chunk is smaller to stay inside the Worker's call limit. */

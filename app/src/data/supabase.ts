@@ -3,7 +3,7 @@ import { emptyServiceState, type ServiceState } from "../domain/service.ts";
 // Takes a supabase-js client (v2) so this file does not need the package itself.
 // NOT TESTED AGAINST A LIVE SUPABASE PROJECT. The database side (0001 to 0004) is tested; see docs/stage-1-2.md.
 import type { PushRules, PushSubscriptionInput } from "../domain/types.ts";
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
 import type { AuthApi, DataApi } from "./api.ts";
 import { DataError, isNetworkError, checkHotelPatch } from "./api.ts";
 import { roomNumber } from "../domain/setup.ts";
@@ -253,6 +253,19 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
       try { body = await r.json(); } catch { /* handled below */ }
       if (!body || typeof body.ok !== "boolean") throw new DataError("UNKNOWN", "The server piece did not answer. It may not be deployed yet.");
       return { ok: body.ok, message: String(body.message ?? "") };
+    },
+    async ttlockTestCard(input): Promise<TtlockCardResult> {
+      let token = "";
+      try { token = (await sb.auth.getSession())?.data?.session?.access_token ?? ""; } catch { /* handled below */ }
+      if (!token) throw new DataError("NOT_ALLOWED", "Please sign in again.");
+      let r: Response;
+      try {
+        r = await fetch("/api/ttlock/test-card", { method: "POST", headers: { authorization: "Bearer " + token, apikey: sb.supabaseKey ?? "", "content-type": "application/json" }, body: JSON.stringify(input) });
+      } catch { throw new DataError("OFFLINE", "No internet connection."); }
+      let body: any = null;
+      try { body = await r.json(); } catch { /* handled below */ }
+      if (!body || typeof body.ok !== "boolean") throw new DataError("UNKNOWN", "The server piece did not answer. It may not be deployed yet.");
+      return { ok: body.ok, message: String(body.message ?? ""), cardId: body.cardId != null ? Number(body.cardId) : undefined, lockId: body.lockId != null ? Number(body.lockId) : undefined };
     },
     async listPhoneLocks() {
       const rows = await run<any[]>(sb.from("phone_locks").select("room_id,ttlock_lock_id"));

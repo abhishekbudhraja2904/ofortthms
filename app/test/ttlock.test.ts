@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { missingSecrets, ttAuthorizeEkey, ttDeleteChunk, ttSendStaffChunk, ttDeleteEkey, ttLockList, ttSendEkey, ttSendKey, ttToken, type TtDeps } from "../worker/ttlock.ts";
+import { cleanCardNumber, missingSecrets, ttAddCard, ttDeleteCard, ttAuthorizeEkey, ttDeleteChunk, ttSendStaffChunk, ttDeleteEkey, ttLockList, ttSendEkey, ttSendKey, ttToken, type TtDeps } from "../worker/ttlock.ts";
 
 const md5 = async (s: string) => createHash("md5").update(s).digest("hex");
 const env = { TTLOCK_CLIENT_ID: "cid", TTLOCK_CLIENT_SECRET: "csecret", TTLOCK_USERNAME: "me@example.com", TTLOCK_PASSWORD: "Pass1234" };
@@ -141,3 +141,26 @@ function fake(answers: Record<string, unknown>, seen: { url: string; body: strin
   assert.equal((await ttAuthorizeEkey(env, 1, 2, bad)).ok, false);
 }
 console.log("ttlock: ok");
+
+// 9. test cards through the gateway: digits only, goes through addType 2, bad input never reaches TTLock, removal uses deleteType 2
+{
+  assert.equal(cleanCardNumber(" 1234-5678 "), "12345678"); assert.equal(cleanCardNumber("12"), null); assert.equal(cleanCardNumber("AB12CD"), null); assert.equal(cleanCardNumber(""), null);
+  const answers = { "/oauth2/token": { access_token: "t" }, "/v3/identityCard/addForReversedCardNumber": { errcode: 0, cardId: 321 }, "/v3/identityCard/delete": { errcode: 0 } };
+  const seen: { url: string; body: string }[] = [];
+  const ok = await ttAddCard(env, { lockId: 11, cardNumber: "12345678", cardName: "HMS test card", startMs: 1000, endMs: 9000 }, fake(answers, seen), 1700000000000);
+  assert.deepEqual(ok, { ok: true, cardId: 321 });
+  const sent = seen.find((x) => x.url.endsWith("addForReversedCardNumber"))!.body;
+  assert.ok(sent.includes("addType=2") && sent.includes("lockId=11") && sent.includes("cardNumber=12345678") && sent.includes("startDate=1000") && sent.includes("endDate=9000"));
+  for (const bad of [{ lockId: 11, cardNumber: "abc", cardName: "x", startMs: 1, endMs: 2 }, { lockId: 0, cardNumber: "12345678", cardName: "x", startMs: 1, endMs: 2 }, { lockId: 11, cardNumber: "12345678", cardName: "x", startMs: 5, endMs: 5 }]) {
+    const s2: { url: string; body: string }[] = [];
+    assert.equal((await ttAddCard(env, bad, fake(answers, s2))).ok, false); assert.equal(s2.length, 0);
+  }
+  const refused = await ttAddCard(env, { lockId: 11, cardNumber: "12345678", cardName: "x", startMs: 1, endMs: 2 }, fake({ ...answers, "/v3/identityCard/addForReversedCardNumber": { errcode: -3003, errmsg: "gateway offline" } }));
+  assert.equal(refused.ok, false); assert.match(refused.message, /-3003/); assert.match(refused.message, /gateway must be online/);
+  const noId = await ttAddCard(env, { lockId: 11, cardNumber: "12345678", cardName: "x", startMs: 1, endMs: 2 }, fake({ ...answers, "/v3/identityCard/addForReversedCardNumber": { errcode: 0 } }));
+  assert.equal(noId.ok, false);
+  const seen3: { url: string; body: string }[] = [];
+  assert.equal((await ttDeleteCard(env, 11, 321, fake(answers, seen3))).ok, true);
+  assert.ok(seen3.find((x) => x.url.endsWith("/v3/identityCard/delete"))!.body.includes("deleteType=2"));
+  assert.equal((await ttDeleteCard(env, 11, 0, fake(answers))).ok, false);
+}

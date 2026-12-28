@@ -4,7 +4,7 @@
 import { addDays, isActive, nightsBetween, roomIsFree, todayIn } from "../domain/availability.ts";
 type OrderTypeM = import("../domain/types.ts").OrderType;
 import type { PushRules, PushSubscriptionInput } from "../domain/types.ts";
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, AdvanceInfo, AdvanceRow, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceInfo, AdvanceRow, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief } from "../domain/types.ts";
 import type { RestaurantTable, RestaurantTableInput, RestaurantOffer, RestaurantOfferInput, DiscountInput, KitchenLine, KotResult, StockItem, StockItemInput, DishStock, StockReason, RestaurantReport } from "../domain/types.ts";
 import type { Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetSlot, BanquetStatus } from "../domain/types.ts";
 import type {
@@ -1453,6 +1453,7 @@ export class MemoryDataApi implements DataApi, PublicApi {
   async channexRunNow(): Promise<ChannexRunResult> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async channexTest(): Promise<ChannexTestResult> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async ttlockSendTestKey(_receiver: string, _hours: number, _lockId?: number): Promise<TtlockSendResult> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
+  async ttlockTestCard(_i: { action: "add" | "remove"; cardNumber?: string; hours?: number; lockId?: number; cardId?: number }): Promise<TtlockCardResult> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async listPhoneLocks(): Promise<PhoneLockRow[]> { return []; }
   async setPhoneLock(_roomId: string, _lockId: number | null): Promise<void> { throw new DataError("NOT_ALLOWED", "Phone keys are not part of the demo."); }
   async ttlockAccountStatus(): Promise<TtlockAccountStatus> { return { connected: false, username: null }; }

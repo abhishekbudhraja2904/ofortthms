@@ -6,7 +6,7 @@ import { Limiter, VALUES_PER_REQUEST, changes, chunk, desired, waitSeconds, type
 import { slimRevision } from "./bookings.ts";
 import { noticeJson, sendOne, type PushDevice, type PushKeys } from "./push.ts";
 import { seal, unseal } from "./secretbox.ts";
-import { STAFF_CHUNK, STAFF_CHUNK_ADMIN, ttDeleteChunk, ttDeleteEkey, ttLockList, ttSendEkey, ttSendKey, ttSendStaffChunk, type TtEnv } from "./ttlock.ts";
+import { STAFF_CHUNK, STAFF_CHUNK_ADMIN, ttAddCard, ttDeleteCard, ttDeleteChunk, ttDeleteEkey, ttLockList, ttSendEkey, ttSendKey, ttSendStaffChunk, type TtEnv } from "./ttlock.ts";
 
 export interface Env extends TtEnv {
   ASSETS: { fetch(request: Request): Promise<Response> };
@@ -526,6 +526,31 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     let b: any = {};
     try { b = await request.json(); } catch { /* handled by the checks */ }
     return json(200, await ttSendKey(env, { receiver: String(b?.receiver ?? ""), lockId: b?.lockId ? Number(b.lockId) : undefined, hours: Number(b?.hours ?? 2) }));
+  }
+  if (path === "/api/ttlock/test-card") {
+    // Platform owner only: adds (or removes) one test IC card through the gateway, to prove the card route before the HMS uses it for guests.
+    if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });
+    if (!(await callerIsPlatformAdmin(request, env))) return json(403, { ok: false, message: "Only the platform owner can do this." });
+    let b: any = {};
+    try { b = await request.json(); } catch { /* handled by the checks */ }
+    let lockId = Number(b?.lockId ?? 0);
+    if (!lockId) {
+      const l = await ttLockList(env);
+      if (!l.ok) return json(200, { ok: false, message: l.message });
+      if (!l.locks || l.locks.length !== 1) return json(200, { ok: false, message: "There is more than one lock in the account. Pick which lock first." });
+      lockId = l.locks[0].id;
+    }
+    if (b?.action === "remove") {
+      const r = await ttDeleteCard(env, lockId, Number(b?.cardId ?? 0));
+      return json(200, { ok: r.ok, message: r.message });
+    }
+    const hours = Number(b?.hours ?? 2);
+    if (!Number.isFinite(hours) || hours < 1 || hours > 72) return json(200, { ok: false, message: "The card can last between 1 and 72 hours." });
+    const now = Date.now();
+    const r = await ttAddCard(env, { lockId, cardNumber: String(b?.cardNumber ?? ""), cardName: "HMS test card", startMs: now, endMs: now + Math.round(hours * 3600000) });
+    return json(200, r.ok
+      ? { ok: true, message: `Card added to the lock for ${hours} ${hours === 1 ? "hour" : "hours"}. Try it on the door now.`, cardId: r.cardId, lockId }
+      : { ok: false, message: r.message });
   }
   if (path === "/api/push/key") {
     // The public half of the push key. Anyone may read it; it only lets a phone say "send my notices to this server".

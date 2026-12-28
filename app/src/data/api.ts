@@ -2,7 +2,7 @@
 //   MemoryDataApi   (memory.ts)   in-browser, for development and demos, same rules as the database
 //   SupabaseDataApi (supabase.ts) the real thing, a thin layer over the functions in supabase/migrations
 import type { PushRules, PushSubscriptionInput } from "../domain/types.ts";
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
 import type { ServiceState } from "../domain/service.ts";
 import type { ReportData } from "../domain/report.ts";
@@ -327,6 +327,8 @@ export interface DataApi {
   adminRemoveTtAccount(hotelId: string): Promise<void>;
   /** Platform owner only. Sends a real time-limited phone key from our TTLock account to another TTLock account. */
   ttlockSendTestKey(receiver: string, hours: number, lockId?: number): Promise<TtlockSendResult>;
+  /** Platform owner only: adds one test IC card to a lock through the gateway, or takes it off again. */
+  ttlockTestCard(input: { action: "add" | "remove"; cardNumber?: string; hours?: number; lockId?: number; cardId?: number }): Promise<TtlockCardResult>;
   /** Platform owner only. Creates the hotel, its room types and rate plans at Channex and saves the links. Safe to run again: it only fills gaps. */
   channexConnectHotel(hotelId: string): Promise<ChannexConnectResult>;
   /** Platform owner only. Each connected hotel: when Channex was last updated, and any error. */

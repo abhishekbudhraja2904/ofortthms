@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import { PhoneLocksAdmin } from "./PhoneKeys.tsx";
-import { FEATURES, type ChannexBookingsStatus, type ChannexRunResult, type ChannexSyncRow, type ChannexTestResult, type TtlockTestResult, type ServiceTeamForm, type TtlockSendResult, type Feature, type PlatformHotel, type SubPaymentSummary, type SubscriptionState } from "../domain/types.ts";
+import { FEATURES, type ChannexBookingsStatus, type ChannexRunResult, type ChannexSyncRow, type ChannexTestResult, type TtlockTestResult, type ServiceTeamForm, type TtlockSendResult, TtlockCardResult, type Feature, type PlatformHotel, type SubPaymentSummary, type SubscriptionState } from "../domain/types.ts";
 import { addDays, nightsBetween, todayIn } from "../domain/availability.ts";
 import { PasswordInput, useAction, useToast, fmtDay } from "./kit.tsx";
 import { money } from "./Billing.tsx";
@@ -66,6 +66,14 @@ export function PlatformPage({ api }: { api: DataApi }) {
   const [ttHours, setTtHours] = useState("2");
   const [ttLock, setTtLock] = useState("");
   const [ttSendRes, setTtSendRes] = useState<TtlockSendResult | null>(null);
+  const cardAct = useAction();
+  const [cardNo, setCardNo] = useState("");
+  const [cardHours, setCardHours] = useState("2");
+  const [cardLock, setCardLock] = useState("");
+  const [cardRes, setCardRes] = useState<TtlockCardResult | null>(null);
+  const [cardSaved, setCardSaved] = useState<{ cardId: number; lockId: number } | null>(null);
+  const addTestCard = () => cardAct.run(async () => { setCardRes(null); const r = await api.ttlockTestCard({ action: "add", cardNumber: cardNo, hours: Number(cardHours), lockId: cardLock ? Number(cardLock) : undefined }); setCardRes(r); if (r.ok && r.cardId && r.lockId) setCardSaved({ cardId: r.cardId, lockId: r.lockId }); });
+  const removeTestCard = () => cardAct.run(async () => { if (!cardSaved) return; const r = await api.ttlockTestCard({ action: "remove", cardId: cardSaved.cardId, lockId: cardSaved.lockId }); setCardRes(r); if (r.ok) setCardSaved(null); });
   const [chxRes, setChxRes] = useState<ChannexTestResult | null>(null);
   const runAct = useAction();
   const [runRes, setRunRes] = useState<ChannexRunResult | null>(null);
@@ -261,6 +269,19 @@ export function PlatformPage({ api }: { api: DataApi }) {
           </div>
           {ttSend.error && <div className="sm" style={{ marginTop: 8, color: "var(--bad, #b3261e)" }}>{ttSend.error}</div>}
           {ttSendRes && <div className="sm" style={{ marginTop: 8, fontWeight: 600, color: ttSendRes.ok ? "var(--ok, #1b7a3a)" : "var(--bad, #b3261e)" }}>{ttSendRes.message}</div>}
+        </div>
+        <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--line)" }}>
+          <b>Send a test card</b>
+          <div className="sm mute">Adds one RFID card to a lock through the gateway, for a limited time. The gateway must be online and in the same TTLock account as the lock. Type the card's number with digits only.</div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8, alignItems: "center" }}>
+            <input style={{ flex: "1 1 220px" }} inputMode="numeric" placeholder="Card number (digits only)" value={cardNo} onChange={(e) => setCardNo(e.target.value)} />
+            {ttRes?.locks && ttRes.locks.length > 1 && <select value={cardLock} onChange={(e) => setCardLock(e.target.value)}><option value="">Pick a lock</option>{ttRes.locks.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>}
+            <select value={cardHours} onChange={(e) => setCardHours(e.target.value)}>{[1, 2, 6, 24].map((h) => <option key={h} value={h}>{h} {h === 1 ? "hour" : "hours"}</option>)}</select>
+            <button className="btn" disabled={cardAct.busy || cardNo.trim().length < 4} onClick={addTestCard}>{cardAct.busy ? "Working…" : "Add card"}</button>
+            {cardSaved && <button className="btn sec" disabled={cardAct.busy} onClick={removeTestCard}>Remove this card</button>}
+          </div>
+          {cardAct.error && <div className="sm" style={{ marginTop: 8, color: "var(--bad, #b3261e)" }}>{cardAct.error}</div>}
+          {cardRes && <div className="sm" style={{ marginTop: 8, fontWeight: 600, color: cardRes.ok ? "var(--ok, #1b7a3a)" : "var(--bad, #b3261e)" }}>{cardRes.message}</div>}
         </div>
       </div>
       <div className="card" style={{ marginBottom: 16 }}>
