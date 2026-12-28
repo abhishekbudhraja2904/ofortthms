@@ -592,7 +592,7 @@ export interface StaffKeyStep { ok: boolean; message: string; sent?: number; tot
 
 /** Result of sending a test phone key. */
 export interface TtlockSendResult { ok: boolean; message: string }
-export interface TtlockCardResult { ok: boolean; message: string; cardId?: number; lockId?: number }
+export interface TtlockCardResult { ok: boolean; message: string; cardId?: number; lockId?: number; locks?: { id: number; name: string }[] }
 
 /** Result of the read-only check that the HMS can reach our TTLock account. */
 export interface TtlockTestResult { ok: boolean; message: string; locks?: { id: number; name: string; battery: number | null }[] }

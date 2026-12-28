@@ -533,22 +533,26 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     if (!(await callerIsPlatformAdmin(request, env))) return json(403, { ok: false, message: "Only the platform owner can do this." });
     let b: any = {};
     try { b = await request.json(); } catch { /* handled by the checks */ }
+    // Use the TTLock login saved for the platform owner's own hotel (Phone keys tab), else the shared one.
+    const te = await hotelTtEnv(request, env);
+    if (!te.ok) return json(200, { ok: false, message: te.message });
+    const tenv = te.env;
     let lockId = Number(b?.lockId ?? 0);
     if (!lockId) {
-      const l = await ttLockList(env);
+      const l = await ttLockList(tenv);
       if (!l.ok) return json(200, { ok: false, message: l.message });
-      if (!l.locks || l.locks.length === 0) return json(200, { ok: false, message: "The TTLock account the HMS is connected to has no locks in it. The lock and gateway must be added in that same TTLock account." });
-      if (l.locks.length !== 1) return json(200, { ok: false, message: "There is more than one lock in the account. Press Test TTLock connection, then pick which lock." });
+      if (!l.locks || l.locks.length === 0) return json(200, { ok: false, message: `The TTLock account ${te.own ? "saved in the Phone keys tab" : "the HMS is connected to"} has no locks in it. The lock and gateway must be added in that same TTLock account.` });
+      if (l.locks.length !== 1) return json(200, { ok: false, message: "There is more than one lock in the account. Pick which lock below, then press Add card again.", locks: l.locks.map((x) => ({ id: x.id, name: x.name })) });
       lockId = l.locks[0].id;
     }
     if (b?.action === "remove") {
-      const r = await ttDeleteCard(env, lockId, Number(b?.cardId ?? 0));
+      const r = await ttDeleteCard(tenv, lockId, Number(b?.cardId ?? 0));
       return json(200, { ok: r.ok, message: r.message });
     }
     const hours = Number(b?.hours ?? 2);
     if (!Number.isFinite(hours) || hours < 1 || hours > 72) return json(200, { ok: false, message: "The card can last between 1 and 72 hours." });
     const now = Date.now();
-    const r = await ttAddCard(env, { lockId, cardNumber: String(b?.cardNumber ?? ""), cardName: "HMS test card", startMs: now, endMs: now + Math.round(hours * 3600000) });
+    const r = await ttAddCard(tenv, { lockId, cardNumber: String(b?.cardNumber ?? ""), cardName: "HMS test card", startMs: now, endMs: now + Math.round(hours * 3600000) });
     return json(200, r.ok
       ? { ok: true, message: `Card added to the lock for ${hours} ${hours === 1 ? "hour" : "hours"}. Try it on the door now.`, cardId: r.cardId, lockId }
       : { ok: false, message: r.message });

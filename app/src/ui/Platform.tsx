@@ -275,7 +275,7 @@ export function PlatformPage({ api }: { api: DataApi }) {
           <div className="sm mute">Adds one RFID card to a lock through the gateway, for a limited time. The gateway must be online and in the same TTLock account as the lock. Type the card's number with digits only.</div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8, alignItems: "center" }}>
             <input style={{ flex: "1 1 220px" }} inputMode="numeric" placeholder="Card number (digits only)" value={cardNo} onChange={(e) => setCardNo(e.target.value)} />
-            {ttRes?.locks && ttRes.locks.length > 1 && <select value={cardLock} onChange={(e) => setCardLock(e.target.value)}><option value="">Pick a lock</option>{ttRes.locks.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>}
+            {(cardRes?.locks ?? ttRes?.locks ?? []).length > 1 && <select value={cardLock} onChange={(e) => setCardLock(e.target.value)}><option value="">Pick a lock</option>{(cardRes?.locks ?? ttRes?.locks ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>}
             <select value={cardHours} onChange={(e) => setCardHours(e.target.value)}>{[1, 2, 6, 24].map((h) => <option key={h} value={h}>{h} {h === 1 ? "hour" : "hours"}</option>)}</select>
             <button className="btn" disabled={cardAct.busy || cardNo.trim().length < 4} onClick={addTestCard}>{cardAct.busy ? "Working…" : "Add card"}</button>
             {cardSaved && <button className="btn sec" disabled={cardAct.busy} onClick={removeTestCard}>Remove this card</button>}
