@@ -163,4 +163,7 @@ console.log("ttlock: ok");
   assert.equal((await ttDeleteCard(env, 11, 321, fake(answers, seen3))).ok, true);
   assert.ok(seen3.find((x) => x.url.endsWith("/v3/identityCard/delete"))!.body.includes("deleteType=2"));
   assert.equal((await ttDeleteCard(env, 11, 0, fake(answers))).ok, false);
+  const gone = await ttDeleteCard(env, 11, 321, fake({ ...answers, "/v3/identityCard/delete": { errcode: -1021, errmsg: "This IC Card does not exist." } }));
+  assert.equal(gone.ok, true); assert.match(gone.message, /already gone/);
+  assert.equal((await ttDeleteCard(env, 11, 321, fake({ ...answers, "/v3/identityCard/delete": { errcode: -3003, errmsg: "x" } }))).ok, false);
 }

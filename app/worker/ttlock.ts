@@ -156,6 +156,7 @@ export async function ttDeleteCard(env: TtEnv, lockId: number, cardId: number, d
   if (!t.ok) return { ok: false, message: t.message };
   const j = await post(deps, base(env) + "/v3/identityCard/delete", { clientId: env.TTLOCK_CLIENT_ID!, accessToken: t.token, lockId, cardId, deleteType: 2, date: now });
   if (!j) return { ok: false, message: "Could not reach TTLock." };
+  if (Number(j.errcode) === -1021) return { ok: true, message: "That card was already gone from the lock." };   // deleted in the TTLock app already: nothing left to remove
   if (j.errcode) return { ok: false, message: `TTLock did not remove the card (code ${Number(j.errcode)})${j.errmsg ? `: ${String(j.errmsg).slice(0, 120)}` : ""}.` };
   return { ok: true, message: "Card removed from the lock." };
 }
