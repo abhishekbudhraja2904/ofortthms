@@ -542,7 +542,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       const l = await ttLockList(tenv);
       if (!l.ok) return json(200, { ok: false, message: l.message });
       if (!l.locks || l.locks.length === 0) return json(200, { ok: false, message: `The TTLock account ${te.own ? "saved in the Phone keys tab" : "the HMS is connected to"} has no locks in it. The lock and gateway must be added in that same TTLock account.` });
-      if (l.locks.length !== 1) return json(200, { ok: false, message: "There is more than one lock in the account. Pick which lock below, then press Add card again.", locks: l.locks.map((x) => ({ id: x.id, name: x.name })) });
+      if (l.locks.length !== 1) return json(200, { ok: false, message: "There is more than one lock in the account. Type the number of the lock you want in the Lock number box, then press Add card again. Locks: " + l.locks.map((x) => `${x.name} = ${x.id}`).join(" · "), locks: l.locks.map((x) => ({ id: x.id, name: x.name })) });
       lockId = l.locks[0].id;
     }
     if (b?.action === "remove") {
