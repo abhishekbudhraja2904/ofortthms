@@ -864,3 +864,8 @@ html:not([data-theme=dark]) .rt-quick{background:rgba(58,132,32,.08)}
 html:not([data-theme=dark]) .bqrow:hover{background:rgba(58,132,32,.09)}
 /* The kitchen ticket has no white paper behind it on screen, so in the dark theme its text uses the normal light ink (print stays black on white). */
 [data-theme=dark] .print-area.kot{color:var(--ink)}
+
+/* Housekeeping: "Start cleaning" is amber (the cleaning colour) and "Room is ready" is green (the ready colour), so the two buttons are told apart at a glance */
+.btn.amber{background:var(--amber);border-color:var(--amber);color:#fff}
+[data-theme=dark] .btn.amber{color:#2A1A00}
+.btn.amber:hover:not(:disabled){filter:brightness(1.06)}

@@ -116,7 +116,7 @@ export function HousekeepingPage({ api, role, onChanged }: { api: DataApi; role?
               {!isHk && t.assigned_name && <div className="sm" style={{ marginTop: 2 }}>Given to <b>{t.assigned_name}</b></div>}
               {working
                 ? <button className="btn green hkbig" disabled={busy} onClick={() => finish(t)}>Room is ready</button>
-                : <button className={"btn hkbig" + (n.rank === 2 ? " sec" : "")} disabled={busy} onClick={() => start(t)}>Start cleaning</button>}
+                : <button className={"btn hkbig" + (n.rank === 2 ? " sec" : " amber")} disabled={busy} onClick={() => start(t)}>Start cleaning</button>}
               <div className="hklinks">
                 <button className="linkbtn" onClick={() => setProblem(t)}>Report a problem</button>
                 <button className="linkbtn" onClick={() => setFound(t)}>Found something</button>
