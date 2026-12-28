@@ -193,7 +193,7 @@ export function StayCardBox({ api, stayId, room }: { api: DataApi; stayId: strin
   const remove = () => run(async () => { setMsg(null); const r = await api.removeStayCards(stayId); setMsg({ ok: r.ok, text: r.message }); await load(); });
   return (
     <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--line)" }}>
-      <b>Room card (TTLock)</b>
+      <b>Room card</b>
       <div className="sm mute">Click in the box, then tap a card on the reader. Its number is typed in for you. Press Add card and the card opens room {room} until check-out. Lost card? Remove it, then add a new one.</div>
       {cards.map((c) => (
         <div key={c.id} className="sm" style={{ marginTop: 6 }}>Card ending {c.card_number.slice(-4)} · {c.status === "active" ? `works until ${whenIst(c.ends_at)}` : "removed"}</div>
