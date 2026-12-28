@@ -874,3 +874,12 @@ html:not([data-theme=dark]) .bqrow:hover{background:rgba(58,132,32,.09)}
 .btn,.btn.sm,.hkbig,.themebtn,.nav button,.stepper button{border-radius:999px}
 .btn.sm{padding:6px 14px}
 .btn:not(.sm):not(.hkbig){padding-left:20px;padding-right:20px}
+
+/* Card corners: continuous-curvature (G2) squircle corners instead of circular arcs (G1). Chromium browsers draw them; others keep the ordinary rounded corner. */
+@supports (corner-shape: squircle) {
+  .room,.hkcard,.card,.tile,.rchip,.bqrow{corner-shape:squircle}
+  .room{border-radius:18px}
+  .hkcard{border-radius:20px}
+  .card{border-radius:24px}
+  .tile,.rchip,.bqrow{border-radius:18px}
+}
