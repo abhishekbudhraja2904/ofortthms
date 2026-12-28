@@ -869,3 +869,8 @@ html:not([data-theme=dark]) .bqrow:hover{background:rgba(58,132,32,.09)}
 .btn.amber{background:var(--amber);border-color:var(--amber);color:#fff}
 [data-theme=dark] .btn.amber{color:#2A1A00}
 .btn.amber:hover:not(:disabled){filter:brightness(1.06)}
+
+/* Capsule buttons everywhere */
+.btn,.btn.sm,.hkbig,.themebtn,.nav button,.stepper button{border-radius:999px}
+.btn.sm{padding:6px 14px}
+.btn:not(.sm):not(.hkbig){padding-left:20px;padding-right:20px}
