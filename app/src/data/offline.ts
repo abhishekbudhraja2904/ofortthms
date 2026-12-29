@@ -10,6 +10,7 @@
 //    example, another PC booked the same room) is put on a "needs attention" list and is never lost.
 //  * A bill printed offline is a PROVISIONAL bill. The real GST invoice is numbered by the server when
 //    the PC reconnects, so invoice numbers stay in sequence. The list of provisional-to-real numbers is kept.
+import type { Attendance, AttStatus, EmpStatus, HrData, HrSettings, LeaveKind, NewEmployee } from "../domain/hr.ts";
 import type { GuestMark, GuestNote, GuestProfile, NoteKind, PrepTask, Team } from "../domain/guestProfile.ts";
 import type { PushRules, PushSubscriptionInput } from "../domain/types.ts";
 import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, StayCardRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
@@ -574,6 +575,18 @@ export class OfflineApi implements DataApi, OfflineControl {
   setGuestNoteDone(noteId: string, done: boolean, resolution?: string): Promise<void> { return this.needsInternet("setGuestNoteDone", "Updating a guest note", [noteId, done, resolution]) as Promise<void>; }
   guestMarks(guestIds: string[]): Promise<Record<string, GuestMark>> { return this.needsInternet("guestMarks", "Guest profiles", [guestIds]) as Promise<Record<string, GuestMark>>; }
   listPrepTasks(team?: Team): Promise<PrepTask[]> { return this.needsInternet("listPrepTasks", "Guest preparation tasks", [team]) as Promise<PrepTask[]>; }
+  getHr(from: string, to: string): Promise<HrData> { return this.needsInternet("getHr", "People and HR", [from, to]) as Promise<HrData>; }
+  saveEmployee(e: NewEmployee): Promise<string> { return this.needsInternet("saveEmployee", "Saving an employee", [e]) as Promise<string>; }
+  setEmployeeStatus(id: string, status: EmpStatus, leftOn?: string): Promise<void> { return this.needsInternet("setEmployeeStatus", "Changing an employee's status", [id, status, leftOn]) as Promise<void>; }
+  saveShift(s: { id?: string; name: string; starts: string; ends: string; department?: string | null }): Promise<string> { return this.needsInternet("saveShift", "Saving a shift", [s]) as Promise<string>; }
+  deleteShift(id: string): Promise<void> { return this.needsInternet("deleteShift", "Deleting a shift", [id]) as Promise<void>; }
+  setRoster(cells: { employee_id: string; day: string; shift_id: string | null; off: boolean }[]): Promise<number> { return this.needsInternet("setRoster", "Saving the roster", [cells]) as Promise<number>; }
+  hrClock(action: "in" | "out"): Promise<void> { return this.needsInternet("hrClock", "Clocking in", [action]) as Promise<void>; }
+  markAttendance(employeeId: string, day: string, status: AttStatus | "clear", clockIn?: string, clockOut?: string, note?: string): Promise<void> { return this.needsInternet("markAttendance", "Marking attendance", [employeeId, day, status, clockIn, clockOut, note]) as Promise<void>; }
+  requestLeave(r: { employee_id?: string | null; kind: LeaveKind; from: string; to: string; half: boolean; reason?: string }): Promise<string> { return this.needsInternet("requestLeave", "Asking for leave", [r]) as Promise<string>; }
+  decideLeave(id: string, approve: boolean, note?: string): Promise<void> { return this.needsInternet("decideLeave", "Deciding on leave", [id, approve, note]) as Promise<void>; }
+  cancelLeave(id: string): Promise<void> { return this.needsInternet("cancelLeave", "Cancelling leave", [id]) as Promise<void>; }
+  saveHrSettings(s: HrSettings): Promise<void> { return this.needsInternet("saveHrSettings", "Saving HR settings", [s]) as Promise<void>; }
   getExport(from: Day, to: Day): Promise<ExportData> { return this.needsInternet("getExport", "Downloading CSV files", [from, to]); }
   listStaffCards(): Promise<StaffCard[]> { return this.needsInternet("listStaffCards", "The staff card register", []); }
   addStaffCard(input: NewStaffCard): Promise<string> { return this.needsInternet("addStaffCard", "Adding a staff card", [input]); }

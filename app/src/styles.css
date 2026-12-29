@@ -886,3 +886,28 @@ html:not([data-theme=dark]) .bqrow:hover{background:rgba(58,132,32,.09)}
 /* The selected item in the left menu is a capsule too, including the sliding highlight behind it */
 .nav button.on,.nav.glide::before,.nav.glide button{border-radius:999px}
 html:not([data-theme=dark]) .nav.glide button.on{background:transparent;box-shadow:none}
+
+/* people and HR */
+.hrgrid table{border-collapse:separate;border-spacing:0}
+.hrgrid th,.hrgrid td{padding:6px 8px;font-size:13px}
+.hrgrid td:first-child,.hrgrid th:first-child{min-width:170px;z-index:2}
+.hrgrid .hr-dept td{background:#E8EFFA;font-weight:700;font-size:12.5px;text-transform:uppercase;letter-spacing:.04em;text-align:left;position:static}
+.hrgrid .hr-foot td{background:#F1F5FB;border-top:2px solid var(--line)}
+.hr-c select{min-width:104px;padding:6px 8px;font-size:13px}
+.hr-c.on{background:rgba(29,95,209,.08)}.hr-c.off{background:rgba(120,130,150,.14)}.hr-c.lv{background:rgba(255,176,32,.2)}
+.hr-lv{color:#7A5200;font-weight:600}
+.hr-d{min-width:30px;padding:4px 2px!important;text-align:center}
+.hr-cellbtn{all:unset;cursor:pointer;display:block;min-width:28px;padding:5px 2px;border-radius:6px;font-weight:700;font-size:12.5px;text-align:center}
+.hr-cellbtn:hover{outline:2px solid var(--blue)}
+.hr-s-present .hr-cellbtn{color:#0A5C3D;background:rgba(48,160,110,.16)}.hr-s-half .hr-cellbtn{color:#7A5200;background:rgba(255,176,32,.28)}
+.hr-s-absent .hr-cellbtn{color:#7A1712;background:rgba(220,60,50,.18)}.hr-s-leave .hr-cellbtn{color:#244E9A;background:rgba(29,95,209,.16)}
+.hr-s-off .hr-cellbtn{color:#6B7690;background:rgba(120,130,150,.12)}
+.hrgrid th.hr-today,.hrgrid td.hr-today{box-shadow:inset 0 -3px 0 var(--blue)}
+[data-theme=dark] .hrgrid .hr-dept td{background:#1D325E}[data-theme=dark] .hrgrid .hr-foot td{background:#192C55}
+[data-theme=dark] .hr-s-present .hr-cellbtn{color:#8FE0B6}[data-theme=dark] .hr-s-half .hr-cellbtn{color:#FFD98A}[data-theme=dark] .hr-s-absent .hr-cellbtn{color:#FFA9A3}[data-theme=dark] .hr-s-leave .hr-cellbtn{color:#A9C8FF}[data-theme=dark] .hr-s-off .hr-cellbtn{color:#9AA7C4}
+[data-theme=dark] .hr-lv{color:#FFD98A}
+.hr-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.hr-row.bt{border-top:1px solid var(--line);padding:9px 0}
+.mx.hr-tbl{border:0}.mx.hr-tbl th,.mx.hr-tbl td{text-align:left}
+.mx.hr-tbl th:first-child,.mx.hr-tbl td:first-child{position:static;background:transparent}
+.mx.hr-tbl th{background:#F1F5FB}[data-theme=dark] .mx.hr-tbl th{background:#1D325E}

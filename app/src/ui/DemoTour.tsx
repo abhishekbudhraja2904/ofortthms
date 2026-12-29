@@ -60,6 +60,11 @@ const STEPS: Step[] = [
   { nav: "Revenue", tab: "Rate suggestions", find: pageTop, title: "Revenue: rate suggestions", body: "For each night and room type the HMS suggests a rate, says why, and the owner accepts it with one tap. It uses how full you are, the day of the week, events and nearby hotels." },
   { nav: "Revenue", tab: "Revenue report", find: pageTop, title: "Revenue report", body: "Revenue by booking channel, commission, performance against the period before, and plain suggestions on what to do." },
   { nav: "Billing", tab: "Tally export", find: pageTop, title: "Export to Tally", body: "Download your sales and payments as one file your accountant imports into Tally. Pick a date range and set the ledger names once." },
+  { nav: "People", tab: "Employees", find: pageTop, title: "People", body: "Everyone who works at the hotel, with their job, their papers on file and a warning before a paper runs out. Link a person's HMS login so they can clock in themselves." },
+  { nav: "People", tab: "Roster", find: pageTop, title: "Roster", body: "Plan the week: pick a shift or a week-off in each box and it saves. It warns you if someone is rostered on a day they have approved leave, and copies last week with one press." },
+  { nav: "People", tab: "Attendance", find: pageTop, title: "Attendance", body: "Staff clock in and out from their own phone. You see the month at a glance, who was late, who was absent and the overtime, and you can fix any day. Download it as a sheet for salary." },
+  { nav: "People", tab: "Leave", find: pageTop, title: "Leave", body: "Requests wait for you to approve or decline, with each person's balance of casual, sick and earned leave. Week-offs are not counted as leave days." },
+  { nav: "My work", find: pageTop, title: "My work", body: "What each staff member sees: their shift today, a Clock in button, their week, their leave balance and a form to ask for leave." },
   { nav: "Reports", find: pageTop, title: "Reports for the owner", body: "How the hotel is doing, in numbers you can print or save." },
   { find: () => null, end: true, title: "That is the tour", body: "Everything you saw works on real hotel data too. You are now free to click around. Nothing here is saved, and Reset puts it all back." },
 ];
@@ -78,6 +83,10 @@ const TRY: { text: string; go: [string, string?] }[] = [
   { text: "Look at the rate suggestions and accept one", go: ["Revenue", "Rate suggestions"] },
   { text: "Read the revenue report with its suggestions", go: ["Revenue", "Revenue report"] },
   { text: "Open the Tally export", go: ["Billing", "Tally export"] },
+  { text: "Clock yourself in under My work, then ask for a day of leave", go: ["My work"] },
+  { text: "Approve a leave request and see the balance change", go: ["People", "Leave"] },
+  { text: "Change someone's shift on the roster", go: ["People", "Roster"] },
+  { text: "Fix a day on the attendance sheet and download it", go: ["People", "Attendance"] },
   { text: "Switch the small animations on or off and see the demo change", go: ["Look and feel"] },
   { text: "Switch to the dark theme (bottom of the menu)", go: ["Today"] },
 ];

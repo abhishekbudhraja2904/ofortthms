@@ -25,6 +25,7 @@ import { FeaturesCtx, HotelCtx, Modal, OfflineCtx, PasswordInput, ToastProvider,
 import { HotelStaffPage } from "./HotelStaff.tsx";
 import { GuestsPage } from "./Guests.tsx";
 import { PlatformPage, LookAndFeel } from "./Platform.tsx";
+import { PeoplePage, RosterPage, AttendancePage, LeavePage, HrSettingsPage, MyWorkPage } from "./People.tsx";
 import { OfflineBar, useOfflineStatus } from "./OfflineBar.tsx";
 import type { OfflineControl } from "../data/offline.ts";
 import { Wizard } from "./Wizard.tsx";
@@ -53,7 +54,7 @@ import type { BoardRoom, ReservationRow } from "../domain/types.ts";
 import { NotificationsModal } from "./Notifications.tsx";
 import { goPage } from "../domain/push.ts";
 
-type Page = "revreport" | "tally" | "revenue" | "revsuggest" | "revcal" | "revrules" | "lockreport" | "sites" | "home" | "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "rates" | "maintenance" | "lostfound" | "platform" | "restaurant" | "banquet" | "service" | "lockcare" | "svcguides" | "svcrooms" | "svcyearly" | "svcrefer" | "formc" | "bookreq" | "phonekeys" | "guide" | "lookfeel";
+type Page = "revreport" | "tally" | "revenue" | "revsuggest" | "revcal" | "revrules" | "lockreport" | "sites" | "home" | "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "rates" | "maintenance" | "lostfound" | "platform" | "restaurant" | "banquet" | "service" | "lockcare" | "svcguides" | "svcrooms" | "svcyearly" | "svcrefer" | "formc" | "bookreq" | "phonekeys" | "guide" | "lookfeel" | "people" | "hrroster" | "hrattend" | "hrleave" | "hrsettings" | "mywork";
 
 /** Menu entries that hold several pages show them as tabs at the top, so the menu stays short. The first page is where the entry opens. */
 const TABS: Partial<Record<Page, { page: Page; label: string }[]>> = {
@@ -65,6 +66,7 @@ const TABS: Partial<Record<Page, { page: Page; label: string }[]>> = {
   billing: [{ page: "billing", label: "Bills" }, { page: "invoices", label: "Invoices" }, { page: "tally", label: "Tally export" }],
   dayclose: [{ page: "dayclose", label: "Day close" }, { page: "cashhand", label: "Cash handover" }, { page: "approvals", label: "Approvals" }],
   service: [{ page: "service", label: "Report a problem" }, { page: "lockcare", label: "Lock care" }, { page: "svcguides", label: "Guides" }, { page: "svcrooms", label: "Room register" }, { page: "svcyearly", label: "Yearly report" }, { page: "svcrefer", label: "Refer a hotel" }],
+  people: [{ page: "people", label: "Employees" }, { page: "hrroster", label: "Roster" }, { page: "hrattend", label: "Attendance" }, { page: "hrleave", label: "Leave" }, { page: "hrsettings", label: "Shifts and settings" }],
   rooms: [{ page: "rooms", label: "Rooms and floors" }, { page: "rates", label: "Rates and items" }, { page: "sites", label: "Booking sites" }, { page: "hotelstaff", label: "Hotel and staff" }],
 };
 const labelOf = (p: Page): string => { for (const g of NAV) for (const it of g.items) { if (it.page === p) return it.label; for (const t of TABS[it.page] ?? []) if (t.page === p) return t.label; } for (const k of Object.keys(TABS) as Page[]) for (const t of TABS[k]!) if (t.page === p) return t.label; return ""; };
@@ -76,6 +78,7 @@ const NAV: { group: string; items: { page: Page; label: string; icon: string }[]
     { page: "desk", label: "Front desk", icon: "M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z" },
     { page: "keys", label: "Keys and cards", icon: "M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8z m0 0L15.5 7.5m0 0l3 3L22 7l-3-3" },
     { page: "guests", label: "Guests", icon: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M23 21v-2a4 4 0 0 0-3-3.9 M16 3.1a4 4 0 0 1 0 7.8" },
+    { page: "mywork", label: "My work", icon: "M12 8v4l3 2 M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z" },
     { page: "housekeeping", label: "Housekeeping", icon: "M22 11.1V12a10 10 0 1 1-5.9-9.1 M22 4L12 14l-3-3" },
     { page: "restaurant", label: "Restaurant", icon: "M7 2v20 M4 2v6a3 3 0 0 0 6 0V2 M17 2c-2 0-3 3-3 7s1 5 3 5v8" },
     { page: "banquet", label: "Banquet", icon: "M3 4h18v18H3z M3 10h18 M8 2v4 M16 2v4" },
@@ -88,6 +91,7 @@ const NAV: { group: string; items: { page: Page; label: string; icon: string }[]
   ] },
   { group: "Setup", items: [
     { page: "rooms", label: "Hotel setup", icon: "M3 21h18 M5 21V7l7-4 7 4v14 M9 21v-6h6v6" },
+    { page: "people", label: "People", icon: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M23 21v-2a4 4 0 0 0-3-3.9 M16 3.1a4 4 0 0 1 0 7.8" },
     { page: "phonekeys", label: "Phone keys", icon: "M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z M11 18h2" },
     { page: "service", label: "Service", icon: "M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.2-.6-.6-2.2z" },
     { page: "help", label: "Help and support", icon: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3 M12 17h.01" },
@@ -100,12 +104,12 @@ const PLATFORM_NAV = { group: "Platform", items: [{ page: "platform" as Page, la
 /** Which menu pages each job sees. This only tidies the menu; the database enforces the real rules. */
 const ROLE_PAGES: Record<StaffRole, Page[] | "all"> = {
   owner: "all",
-  manager: ["tally", "home", "desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "reports", "rooms", "guestids", "staffcards", "hotelstaff", "sites", "restaurant", "banquet", "service", "lockcare", "svcguides", "svcrooms", "svcyearly", "svcrefer", "formc", "bookreq", "phonekeys", "lockreport"],
+  manager: ["people", "hrroster", "hrattend", "hrleave", "hrsettings", "tally", "home", "desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "reports", "rooms", "guestids", "staffcards", "hotelstaff", "sites", "restaurant", "banquet", "service", "lockcare", "svcguides", "svcrooms", "svcyearly", "svcrefer", "formc", "bookreq", "phonekeys", "lockreport"],
   front_desk: ["home", "desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "guestids", "restaurant", "banquet", "service", "lockcare", "svcguides", "svcrooms", "svcyearly", "svcrefer", "formc", "bookreq", "lockreport"],
   housekeeping: ["housekeeping", "maintenance", "lostfound"],
   accountant: ["billing", "invoices", "tally", "dayclose", "reports"],
 };
-const canSee = (role: StaffRole | null, page: Page) => { if (page === "platform" || page === "help") return true; if (page === "guide") return !role || role === "owner" || role === "manager"; if (page === "rates" || page === "revenue" || page === "revsuggest" || page === "revcal" || page === "revrules" || page === "revreport") return !role || role === "owner"; if (page === "today") return !role || role === "owner"; if (page === "cashhand") return !role || role !== "housekeeping"; if (page === "approvals") return !role || role !== "housekeeping"; if (!role) return true; const p = ROLE_PAGES[role]; return p === "all" || p.includes(page); };
+const canSee = (role: StaffRole | null, page: Page) => { if (page === "platform" || page === "help" || page === "mywork") return true; if (page === "guide") return !role || role === "owner" || role === "manager"; if (page === "rates" || page === "revenue" || page === "revsuggest" || page === "revcal" || page === "revrules" || page === "revreport") return !role || role === "owner"; if (page === "today") return !role || role === "owner"; if (page === "cashhand") return !role || role !== "housekeeping"; if (page === "approvals") return !role || role !== "housekeeping"; if (!role) return true; const p = ROLE_PAGES[role]; return p === "all" || p.includes(page); };
 
 /** The page each job opens on. */
 const homeOf = (role: StaffRole | null): Page =>
@@ -181,6 +185,7 @@ function AppShell({ api, auth, lock: lockIn, offline, demo, showLockReport, show
   const [notifOpen, setNotifOpen] = useState(false);
   const [mustChange, setMustChange] = useState(false);
   const [admin, setAdmin] = useState<boolean | undefined>(undefined);
+  const [hasEmp, setHasEmp] = useState(false);
   const [page, setPage] = useState<Page>(() => { try { return homeOf((localStorage.getItem("ofortt.role") as StaffRole | null) || null); } catch { return "home"; } });
   const [approvalTick, setApprovalTick] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
@@ -238,6 +243,8 @@ function AppShell({ api, auth, lock: lockIn, offline, demo, showLockReport, show
     // Only owners are forced to choose their own password. (A login with no hotel yet is a new owner about to set one up.)
     Promise.all([api.mustChangePassword(), api.getMyRole()]).then(([m, r]) => setMustChange(m && (r === null || r === "owner"))).catch(() => { /* offline: ask again next time */ });
     api.isPlatformAdmin().then(setAdmin).catch(() => setAdmin(false));
+    const t = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    api.getHr(t, t).then((h) => setHasEmp(!!h.me.employee_id)).catch(() => setHasEmp(false));
   }, [api]);
   // The owner's menu shows how many requests are waiting.
   useEffect(() => {
@@ -302,7 +309,7 @@ function AppShell({ api, auth, lock: lockIn, offline, demo, showLockReport, show
           <div className="hotelbox"><span>Hotel</span>{hotel.name}</div>
           <div className="sidescroll">
           <nav className="nav" ref={navRef}>
-            {(admin ? [...NAV, PLATFORM_NAV] : NAV).map((g) => ({ ...g, items: g.items.filter((it) => canSee(role, it.page) && (!(it.page === "restaurant" || it.page === "banquet") || !!feats?.features.includes(it.page)) && (it.page !== "phonekeys" || (canSetLocks && !!feats?.features.includes("phone_keys"))) && (it.page !== "lookfeel" || !!showLookAndFeel)) })).filter((g) => g.items.length > 0).map((g) => (
+            {(admin ? [...NAV, PLATFORM_NAV] : NAV).map((g) => ({ ...g, items: g.items.filter((it) => canSee(role, it.page) && (!(it.page === "restaurant" || it.page === "banquet") || !!feats?.features.includes(it.page)) && (it.page !== "phonekeys" || (canSetLocks && !!feats?.features.includes("phone_keys"))) && (it.page !== "lookfeel" || !!showLookAndFeel) && (it.page !== "mywork" || hasEmp)) })).filter((g) => g.items.length > 0).map((g) => (
               <React.Fragment key={g.group}>
                 <div className="grp">{g.group}</div>
                 {g.items.map((it) => (
@@ -378,6 +385,12 @@ function AppShell({ api, auth, lock: lockIn, offline, demo, showLockReport, show
           {page === "sites" && <BookingSitesPage api={api} />}
           {(page === "revenue" || page === "revsuggest" || page === "revcal" || page === "revrules") && <RevenuePage api={api} view={page === "revenue" ? "dashboard" : page === "revsuggest" ? "suggest" : page === "revcal" ? "calendar" : "rules"} canEdit={role === "owner" || role === null} onChanged={loadHotel} />}
           {page === "revreport" && <RevenueReportPage api={api} />}
+          {page === "people" && <PeoplePage api={api} />}
+          {page === "hrroster" && <RosterPage api={api} />}
+          {page === "hrattend" && <AttendancePage api={api} />}
+          {page === "hrleave" && <LeavePage api={api} />}
+          {page === "hrsettings" && <HrSettingsPage api={api} />}
+          {page === "mywork" && <MyWorkPage api={api} />}
           {page === "tally" && <TallyPage api={api} canEdit={role === "owner" || role === null} onChanged={loadHotel} />}
           {page === "rates" && <RatesPage api={api} canEdit={role === "owner" || role === null} onChanged={loadHotel} />}
           {page === "hotelstaff" && <HotelStaffPage api={api} canEdit={role === "owner" || role === null} onHotelChanged={loadHotel} goHelp={() => setPage("help")} />}

@@ -4,6 +4,7 @@
 import type { PushRules, PushSubscriptionInput } from "../domain/types.ts";
 import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, StayCardRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
+import type { Attendance, AttStatus, EmpStatus, HrData, HrSettings, LeaveKind, NewEmployee, Shift } from "../domain/hr.ts";
 import type { GuestMark, GuestNote, GuestProfile, NoteKind, PrepTask, Team } from "../domain/guestProfile.ts";
 import type { ServiceState } from "../domain/service.ts";
 import type { ReportData } from "../domain/report.ts";
@@ -405,6 +406,25 @@ export interface DataApi {
   listPrepTasks(team?: Team): Promise<PrepTask[]>;
   /** Owner or manager. Clears IDs past their retention date. Returns how many guests. */
   purgeExpiredIds(): Promise<number>;
+
+  // ---- People and HR (SQL 0061) ----
+  /** Everything for a date range: employees, shifts, roster, attendance and leave. Owner and manager see all; the accountant sees names and attendance; everyone else only themselves. */
+  getHr(from: string, to: string): Promise<HrData>;
+  saveEmployee(e: NewEmployee): Promise<string>;
+  setEmployeeStatus(id: string, status: EmpStatus, leftOn?: string): Promise<void>;
+  saveShift(s: { id?: string; name: string; starts: string; ends: string; department?: string | null }): Promise<string>;
+  deleteShift(id: string): Promise<void>;
+  /** Sets or clears roster cells. A cell with no shift and not off is cleared. */
+  setRoster(cells: { employee_id: string; day: string; shift_id: string | null; off: boolean }[]): Promise<number>;
+  /** Clock the signed-in person in or out. Needs their login to be linked to an employee. */
+  hrClock(action: "in" | "out"): Promise<void>;
+  /** A manager marks or corrects a day (times are HH:MM). "clear" removes the mark. */
+  markAttendance(employeeId: string, day: string, status: AttStatus | "clear", clockIn?: string, clockOut?: string, note?: string): Promise<void>;
+  /** A person asks for their own leave. A manager can enter it for someone else. */
+  requestLeave(r: { employee_id?: string | null; kind: LeaveKind; from: string; to: string; half: boolean; reason?: string }): Promise<string>;
+  decideLeave(id: string, approve: boolean, note?: string): Promise<void>;
+  cancelLeave(id: string): Promise<void>;
+  saveHrSettings(s: HrSettings): Promise<void>;
 }
 
 export interface AuthApi {

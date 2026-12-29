@@ -3,6 +3,7 @@ import { emptyServiceState, type ServiceState } from "../domain/service.ts";
 // Takes a supabase-js client (v2) so this file does not need the package itself.
 // NOT TESTED AGAINST A LIVE SUPABASE PROJECT. The database side (0001 to 0004) is tested; see docs/stage-1-2.md.
 import { readNotes, readProfile, type PrepTask } from "../domain/guestProfile.ts";
+import { readHr } from "../domain/hr.ts";
 import type { PushRules, PushSubscriptionInput } from "../domain/types.ts";
 import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, StayCardRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
 import type { AuthApi, DataApi } from "./api.ts";
@@ -702,6 +703,20 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     async setGuestNoteDone(noteId, done, resolution) { await run(sb.rpc("guest_note_done", { p_note: noteId, p_done: done, p_resolution: resolution ?? null })); },
     async guestMarks(ids) { return ids.length ? ((await run<any>(sb.rpc("guest_marks", { p_guests: ids }))) ?? {}) : {}; },
     async listPrepTasks(team) { return ((await run<any[]>(sb.rpc("guest_prep_tasks", { p_team: team ?? null }))) ?? []) as PrepTask[]; },
+    async getHr(from, to) { return readHr(await run<any>(sb.rpc("hr_get", { p_from: from, p_to: to }))); },
+    async saveEmployee(e) {
+      return await run<string>(sb.rpc("hr_employee_save", { p: { id: e.id ?? null, name: e.name, phone: e.phone ?? "", email: e.email ?? "", address: e.address ?? "", emergency_name: e.emergency_name ?? "", emergency_phone: e.emergency_phone ?? "", title: e.title ?? "", department: e.department, employment: e.employment, joined_on: e.joined_on ?? "", user_id: e.user_id ?? "", docs: e.docs ?? [], notes: e.notes ?? "" } }));
+    },
+    async setEmployeeStatus(id, status, leftOn) { await run(sb.rpc("hr_employee_status", { p_id: id, p_status: status, p_left_on: leftOn ?? null })); },
+    async saveShift(s) { return await run<string>(sb.rpc("hr_shift_save", { p: { id: s.id ?? null, name: s.name, starts: s.starts, ends: s.ends, department: s.department ?? "" } })); },
+    async deleteShift(id) { await run(sb.rpc("hr_shift_delete", { p_id: id })); },
+    async setRoster(cells) { return cells.length ? ((await run<number>(sb.rpc("hr_roster_set", { p: cells }))) ?? 0) : 0; },
+    async hrClock(action) { await run(sb.rpc("hr_clock", { p_action: action })); },
+    async markAttendance(employeeId, day, status, clockIn, clockOut, note) { await run(sb.rpc("hr_attendance_mark", { p_employee: employeeId, p_day: day, p_status: status, p_in: clockIn ?? null, p_out: clockOut ?? null, p_note: note ?? null })); },
+    async requestLeave(r) { return await run<string>(sb.rpc("hr_leave_request", { p_employee: r.employee_id ?? null, p_kind: r.kind, p_from: r.from, p_to: r.to, p_half: r.half, p_reason: r.reason ?? null })); },
+    async decideLeave(id, approve, note) { await run(sb.rpc("hr_leave_decide", { p_id: id, p_approve: approve, p_note: note ?? null })); },
+    async cancelLeave(id) { await run(sb.rpc("hr_leave_cancel", { p_id: id })); },
+    async saveHrSettings(s) { await run(sb.rpc("hr_settings_save", { p: { leave_allowance: s.leave_allowance, late_grace_min: s.late_grace_min } })); },
     async getGuestHistory(guestId) {
       const rows = await run<any[]>(sb.from("reservations").select("id,check_in,check_out,status,room_id,room_types(name),rooms(number)").eq("guest_id", guestId).order("check_in", { ascending: false }));
       const ids = rows.map((r) => r.id);

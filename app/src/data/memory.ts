@@ -23,6 +23,8 @@ import { quote as webQuote, readPricing, stayProblem } from "../domain/pricing.t
 import { freeForStay, webDatesProblem } from "../domain/booking.ts";
 import type { BookingEngineSettings, PublicRoomOffer, PublicBookInput, PublicBookResult, SitesOverview, SiteMoneyRow, SitePayout } from "../domain/types.ts";
 import type { ReportData } from "../domain/report.ts";
+import type { Attendance, AttStatus, Employee, EmpStatus, HrData, HrSettings, Leave, LeaveKind, NewEmployee, RosterDay, Shift } from "../domain/hr.ts";
+import { eachDay, leaveDays, readHr } from "../domain/hr.ts";
 import { DataError, checkHotelPatch } from "./api.ts";
 import type { DataApi } from "./api.ts";
 
@@ -170,7 +172,7 @@ export class MemoryDataApi implements DataApi, PublicApi {
       checkin_time: p.hotel.checkin ?? "14:00", checkout_time: p.hotel.checkout ?? "12:00",
     };
     this.staff = [{ id: this.id("staff"), name: String(p.owner_name || "Owner"), role: "owner" }];
-    if (this.seed) this.seedDemo();
+    if (this.seed) { this.seedDemo(); this.seedHr(); }
     return this.hotel.id;
   }
 
@@ -1661,6 +1663,155 @@ export class MemoryDataApi implements DataApi, PublicApi {
         room: this.rooms.find((x) => x.id === (st?.roomId ?? r?.roomId))?.number ?? "", check_in: r?.checkIn ?? null, check_out: r?.checkOut ?? null, created_at: n.created_at });
     }
     return out.sort((a, b) => (a.check_in ?? "").localeCompare(b.check_in ?? "") || a.created_at.localeCompare(b.created_at));
+  }
+
+  // ---- People and HR (demo copy of SQL 0061) ----
+  private hrEmps: Employee[] = [];
+  private hrShifts: Shift[] = [];
+  private hrRoster: RosterDay[] = [];
+  private hrAtt: Attendance[] = [];
+  private hrLeaves: Leave[] = [];
+  private hrSet: HrSettings = { leave_allowance: { casual: 12, sick: 6, earned: 15 }, late_grace_min: 15 };
+  private hrMe(): string | null { return this.hrEmps.find((e) => e.user_id === this.staff[0]?.id && e.status !== "left")?.id ?? null; }
+  private hrIst(day: string, hhmm: string): string { const [h, m] = hhmm.split(":"); return new Date(Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10), +h, +m) - 330 * 60000).toISOString(); }
+  private hrEmp(id: string): Employee { const e = this.hrEmps.find((x) => x.id === id); if (!e) throw new DataError("NOT_FOUND", "employee not found"); return e; }
+  async getHr(from: string, to: string): Promise<HrData> {
+    this.needHotel();
+    if (to < from) throw new DataError("INVALID", "invalid dates");
+    return readHr(JSON.parse(JSON.stringify({
+      me: { role: "owner", employee_id: this.hrMe(), manage: true, today: this.today() }, settings: this.hrSet, shifts: this.hrShifts, employees: this.hrEmps,
+      roster: this.hrRoster.filter((r) => r.day >= from && r.day <= to), attendance: this.hrAtt.filter((a) => a.day >= from && a.day <= to),
+      leaves: this.hrLeaves.filter((l) => l.to_day >= (from < `${to.slice(0, 4)}-01-01` ? from : `${to.slice(0, 4)}-01-01`)),
+    })));
+  }
+  async saveEmployee(e: NewEmployee): Promise<string> {
+    this.needHotel();
+    if (!e.name.trim()) throw new DataError("INVALID", "name is required");
+    if (e.user_id && this.hrEmps.some((x) => x.user_id === e.user_id && x.id !== e.id)) throw new DataError("INVALID", "that login is already linked to someone else");
+    const f = { name: e.name.trim(), phone: e.phone?.trim() || null, email: e.email?.trim() || null, address: e.address?.trim() || null, emergency_name: e.emergency_name?.trim() || null, emergency_phone: e.emergency_phone?.trim() || null, title: e.title?.trim() || null, department: e.department, employment: e.employment, joined_on: e.joined_on || null, user_id: e.user_id || null, docs: (e.docs ?? []).map((d) => ({ ...d })), notes: e.notes?.trim() || null };
+    if (e.id) { Object.assign(this.hrEmp(e.id), f); return e.id; }
+    let n = this.hrEmps.length + 1; while (this.hrEmps.some((x) => x.code === "E" + String(n).padStart(3, "0"))) n++;
+    const id = this.id("emp"); this.hrEmps.push({ id, code: "E" + String(n).padStart(3, "0"), left_on: null, status: "active", ...f }); return id;
+  }
+  async setEmployeeStatus(id: string, status: EmpStatus, leftOn?: string) {
+    const e = this.hrEmp(id); e.status = status; e.left_on = status === "left" ? leftOn ?? this.today() : null;
+    if (status === "left") this.hrRoster = this.hrRoster.filter((r) => !(r.employee_id === id && r.day > this.today()));
+  }
+  async saveShift(s: { id?: string; name: string; starts: string; ends: string; department?: string | null }): Promise<string> {
+    if (!s.name.trim()) throw new DataError("INVALID", "shift name is required");
+    const row = { name: s.name.trim(), starts: s.starts, ends: s.ends, department: (s.department || null) as Shift["department"] };
+    if (s.id) { const x = this.hrShifts.find((y) => y.id === s.id); if (!x) throw new DataError("NOT_FOUND", "shift not found"); Object.assign(x, row); return s.id; }
+    const id = this.id("shift"); this.hrShifts.push({ id, ...row }); this.hrShifts.sort((a, b) => a.starts.localeCompare(b.starts)); return id;
+  }
+  async deleteShift(id: string) { this.hrShifts = this.hrShifts.filter((s) => s.id !== id); this.hrRoster = this.hrRoster.filter((r) => r.shift_id !== id); }
+  async setRoster(cells: { employee_id: string; day: string; shift_id: string | null; off: boolean }[]): Promise<number> {
+    for (const c of cells) {
+      const e = this.hrEmp(c.employee_id); if (e.status === "left") throw new DataError("NOT_FOUND", "employee not found");
+      if (c.shift_id && !this.hrShifts.some((s) => s.id === c.shift_id)) throw new DataError("NOT_FOUND", "shift not found");
+      this.hrRoster = this.hrRoster.filter((r) => !(r.employee_id === c.employee_id && r.day === c.day));
+      if (c.off || c.shift_id) this.hrRoster.push({ employee_id: c.employee_id, day: c.day, shift_id: c.off ? null : c.shift_id, off: c.off });
+    }
+    return cells.length;
+  }
+  async hrClock(action: "in" | "out") {
+    const me = this.hrMe(); if (!me) throw new DataError("INVALID", "your login is not linked to an employee record");
+    const day = this.today(), now = new Date().toISOString();
+    const row = this.hrAtt.find((a) => a.employee_id === me && a.day === day);
+    if (action === "in") {
+      if (row?.clock_in && !row.clock_out) throw new DataError("INVALID", "already clocked in");
+      if (row?.clock_out) throw new DataError("INVALID", "already clocked out for today");
+      if (row) Object.assign(row, { status: "present", clock_in: now, source: "self" }); else this.hrAtt.push({ employee_id: me, day, status: "present", clock_in: now, clock_out: null, source: "self", note: null });
+    } else {
+      const open = this.hrAtt.filter((a) => a.employee_id === me && a.clock_in && !a.clock_out && Date.parse(a.clock_in) > Date.now() - 20 * 3600000).sort((a, b) => b.day.localeCompare(a.day))[0];
+      if (!open) throw new DataError("INVALID", "you are not clocked in"); open.clock_out = now;
+    }
+  }
+  async markAttendance(employeeId: string, day: string, status: AttStatus | "clear", clockIn?: string, clockOut?: string, note?: string) {
+    this.hrEmp(employeeId);
+    if (day > this.today()) throw new DataError("INVALID", "cannot mark a future day");
+    this.hrAtt = this.hrAtt.filter((a) => !(a.employee_id === employeeId && a.day === day));
+    if (status === "clear") return;
+    let ci = status !== "absent" && clockIn ? this.hrIst(day, clockIn) : null, co = status !== "absent" && clockOut ? this.hrIst(day, clockOut) : null;
+    if (ci && co && Date.parse(co) <= Date.parse(ci)) co = new Date(Date.parse(co) + 86400000).toISOString();
+    this.hrAtt.push({ employee_id: employeeId, day, status, clock_in: ci, clock_out: co, source: "manager", note: note?.trim() || null });
+  }
+  async requestLeave(r: { employee_id?: string | null; kind: LeaveKind; from: string; to: string; half: boolean; reason?: string }): Promise<string> {
+    const emp = r.employee_id || this.hrMe(); if (!emp) throw new DataError("INVALID", "your login is not linked to an employee record");
+    this.hrEmp(emp);
+    if (r.to < r.from) throw new DataError("INVALID", "invalid dates");
+    if (r.half && r.from !== r.to) throw new DataError("INVALID", "a half day is one day");
+    if (this.hrLeaves.some((l) => l.employee_id === emp && (l.status === "pending" || l.status === "approved") && l.from_day <= r.to && l.to_day >= r.from)) throw new DataError("INVALID", "there is already leave on those days");
+    const off = new Set(this.hrRoster.filter((x) => x.employee_id === emp && x.off).map((x) => x.day));
+    const days = leaveDays(r.from, r.to, r.half, off); if (days <= 0) throw new DataError("INVALID", "those days are all week-offs");
+    const id = this.id("leave");
+    this.hrLeaves.push({ id, employee_id: emp, kind: r.kind, from_day: r.from, to_day: r.to, half: r.half, days, reason: r.reason?.trim() || null, status: "pending", decision_note: null, created_at: new Date().toISOString() });
+    return id;
+  }
+  async decideLeave(id: string, approve: boolean, note?: string) {
+    const l = this.hrLeaves.find((x) => x.id === id);
+    if (!l || l.status !== "pending") throw new DataError("INVALID", "that request is not waiting for a decision");
+    l.status = approve ? "approved" : "rejected"; l.decision_note = note?.trim() || null;
+  }
+  async cancelLeave(id: string) {
+    const l = this.hrLeaves.find((x) => x.id === id); if (!l) throw new DataError("NOT_FOUND", "leave not found");
+    if (l.status !== "pending" && l.status !== "approved") throw new DataError("INVALID", "that leave is already closed");
+    if (l.status === "approved" && l.from_day <= this.today()) throw new DataError("INVALID", "that leave has already started");
+    l.status = "cancelled";
+  }
+  async saveHrSettings(s: HrSettings) { this.hrSet = { leave_allowance: { ...s.leave_allowance }, late_grace_min: s.late_grace_min }; }
+  /** Demo people: a small hotel team with two weeks of roster and attendance, one pending leave, and a few papers running out. */
+  private seedHr() {
+    const today = this.today();
+    const sh = (name: string, starts: string, ends: string, department: Shift["department"] = null) => { const id = this.id("shift"); this.hrShifts.push({ id, name, starts, ends, department }); return id; };
+    const morning = sh("Morning", "07:00", "15:00"), evening = sh("Evening", "15:00", "23:00"), night = sh("Night", "22:00", "06:00", "security");
+    type P = [string, string, Employee["department"], Employee["employment"], string, number, "morning" | "evening" | "night", string?];
+    const people: P[] = [
+      ["Meera Kapoor", "General manager", "management", "permanent", "2024-04-01", 6, "morning", "me"], ["Rohit Sharma", "Front office manager", "front_desk", "permanent", "2024-08-12", 0, "morning"],
+      ["Priya Nair", "Receptionist", "front_desk", "permanent", "2025-02-03", 2, "evening"], ["Sunita Devi", "Housekeeping supervisor", "housekeeping", "permanent", "2023-11-20", 3, "morning"],
+      ["Kamla Bai", "Room attendant", "housekeeping", "daily_wage", "2026-06-15", 5, "morning"], ["Anil Kumar", "Room attendant", "housekeeping", "permanent", "2025-09-01", 1, "morning"],
+      ["Imran Qureshi", "Head chef", "kitchen", "permanent", "2024-01-10", 2, "morning"], ["Deepak Singh", "Restaurant steward", "restaurant", "contract", "2026-03-01", 4, "evening"],
+      ["Ramesh Yadav", "Security guard", "security", "permanent", "2023-07-05", 6, "night"],
+    ];
+    const near = addDays(today, 12), past = addDays(today, -20), far = addDays(today, 400);
+    const docs = (i: number) => [{ kind: "id_proof" as const, on_file: i !== 4, expires_on: null }, { kind: "address_proof" as const, on_file: i % 2 === 0, expires_on: null },
+      { kind: "police_verification" as const, on_file: i >= 3, expires_on: i === 8 ? near : i === 6 ? past : far }, { kind: "photo" as const, on_file: true, expires_on: null }, { kind: "contract" as const, on_file: i !== 7, expires_on: i === 7 ? addDays(today, 25) : null }];
+    people.forEach((p, i) => { const id = this.id("emp"); this.hrEmps.push({ id, code: "E" + String(i + 1).padStart(3, "0"), name: p[0], phone: "98" + String(11000100 + i * 37).padStart(8, "0"), email: null, address: i % 3 === 0 ? "Delhi" : null, emergency_name: i % 2 ? "Family" : null, emergency_phone: i % 2 ? "9811199999" : null, title: p[1], department: p[2], employment: p[3], joined_on: p[4], left_on: null, status: i === 8 ? "active" : "active", user_id: p[7] === "me" ? this.staff[0]?.id ?? null : null, docs: docs(i), notes: null }); });
+    const days = eachDay(addDays(today, -14), addDays(today, 7));
+    const shiftOf = { morning, evening, night };
+    this.hrEmps.forEach((e, i) => {
+      const p = people[i];
+      for (const d of days) {
+        const dow = (new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10))).getUTCDay() + 6) % 7; // Monday = 0
+        if (dow === p[5]) this.hrRoster.push({ employee_id: e.id, day: d, shift_id: null, off: true }); else this.hrRoster.push({ employee_id: e.id, day: d, shift_id: shiftOf[p[6]], off: false });
+      }
+    });
+    const startOf = (sid: string) => this.hrShifts.find((s) => s.id === sid)!.starts;
+    let k = 0;
+    for (const r of this.hrRoster) {
+      if (r.off || r.day >= today) continue; k++;
+      const e = this.hrEmps.find((x) => x.id === r.employee_id)!; const st = startOf(r.shift_id!); const [h, m] = st.split(":").map(Number);
+      const late = k % 11 === 0 ? 24 : k % 5 === 0 ? 6 : 0, extra = k % 9 === 0 ? 75 : 0;
+      if (e.code === "E005" && k % 13 === 0) { this.hrAtt.push({ employee_id: e.id, day: r.day, status: "absent", clock_in: null, clock_out: null, source: "manager", note: "Did not come" }); continue; }
+      if (e.code === "E006" && k % 17 === 0) { this.hrAtt.push({ employee_id: e.id, day: r.day, status: "half_day", clock_in: this.hrIst(r.day, st), clock_out: null, source: "manager", note: "Left at noon" }); continue; }
+      const inMin = h * 60 + m + late, shiftLen = (this.hrShifts.find((s) => s.id === r.shift_id)!.ends > st ? 480 : 480) + extra;
+      const t = (mm: number) => `${String(Math.floor((mm % 1440) / 60)).padStart(2, "0")}:${String(mm % 60).padStart(2, "0")}`;
+      this.hrAtt.push({ employee_id: e.id, day: r.day, status: "present", clock_in: this.hrIst(r.day, t(inMin)), clock_out: new Date(Date.parse(this.hrIst(r.day, t(inMin))) + shiftLen * 60000).toISOString(), source: "self", note: null });
+    }
+    // today: the morning team is already in; the general manager (the demo user) can clock in herself
+    const nowIso = new Date().toISOString();
+    for (const e of this.hrEmps) {
+      const r = this.hrRoster.find((x) => x.employee_id === e.id && x.day === today);
+      if (r && !r.off && r.shift_id === morning && e.code !== "E001") this.hrAtt.push({ employee_id: e.id, day: today, status: "present", clock_in: this.hrIst(today, "07:" + String(2 + (this.hrAtt.length % 9)).padStart(2, "0")), clock_out: null, source: "self", note: null });
+    }
+    void nowIso;
+    const L = (code: string, kind: LeaveKind, from: string, to: string, status: Leave["status"], reason: string, half = false) => { const e = this.hrEmps.find((x) => x.code === code)!; const off = new Set(this.hrRoster.filter((x) => x.employee_id === e.id && x.off).map((x) => x.day)); this.hrLeaves.push({ id: this.id("leave"), employee_id: e.id, kind, from_day: from, to_day: to, half, days: leaveDays(from, to, half, off), reason, status, decision_note: null, created_at: new Date().toISOString() }); };
+    L("E003", "casual", addDays(today, 3), addDays(today, 4), "approved", "Cousin's wedding");
+    L("E005", "sick", addDays(today, 1), addDays(today, 1), "pending", "Fever");
+    L("E006", "earned", addDays(today, -9), addDays(today, -7), "approved", "Village visit");
+    // someone on approved leave is not rostered on those days
+    this.hrRoster = this.hrRoster.filter((r) => !this.hrLeaves.some((l) => l.status === "approved" && l.employee_id === r.employee_id && l.from_day <= r.day && r.day <= l.to_day) || r.day < today);
+    this.hrAtt = this.hrAtt.filter((a) => !this.hrLeaves.some((l) => l.status === "approved" && l.employee_id === a.employee_id && l.from_day <= a.day && a.day <= l.to_day));
+    L("E007", "casual", addDays(today, 6), addDays(today, 6), "pending", "Half day for bank work", true);
   }
 
   async getGuestHistory(guestId: string): Promise<GuestVisit[]> {
