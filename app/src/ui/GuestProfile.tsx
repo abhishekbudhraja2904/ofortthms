@@ -147,7 +147,7 @@ export function GuestProfileModal({ api, guestId, name, stay, onClose }: { api: 
           <button className="btn sm sec" onClick={() => { if (!occ.label.trim()) return; setDraft({ ...draft, occasions: [...draft.occasions, { label: occ.label.trim(), date: String(occ.month).padStart(2, "0") + "-" + String(occ.day).padStart(2, "0") }] }); setOcc({ ...occ, label: "" }); }}>Add</button>
         </div>
       </div>
-      <button className="btn sm" disabled={dis || !dirty} onClick={() => act(async () => { await api.saveGuestProfile(guestId, draft); setDraft(null); }, "Profile saved")}>Save preferences</button>
+      <button className="btn sm" disabled={dis || !dirty} onClick={async () => { await act(() => api.saveGuestProfile(guestId, draft), "Profile saved"); setDraft(null); }}>Save preferences</button>
     </div>
 
     {s.reservation_id && (sug.length > 0 || preps.length > 0) && <div className="card" style={{ padding: 12, marginBottom: 10 }}>
