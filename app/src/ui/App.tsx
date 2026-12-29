@@ -31,6 +31,7 @@ import { Wizard } from "./Wizard.tsx";
 import { QuickSetup } from "./QuickSetup.tsx";
 import { HmsDetailsPrompt } from "./HmsDetails.tsx";
 import { CardDeskPage } from "./CardDesk.tsx";
+import { LockReportPage } from "./LockReport.tsx";
 import { RatesPage } from "./Rates.tsx";
 import { BookingSitesPage } from "./BookingSites.tsx";
 import { MaintenancePage, LostFoundPage } from "./Maintenance.tsx";
@@ -49,12 +50,12 @@ import type { BoardRoom, ReservationRow } from "../domain/types.ts";
 import { NotificationsModal } from "./Notifications.tsx";
 import { goPage } from "../domain/push.ts";
 
-type Page = "sites" | "home" | "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "rates" | "maintenance" | "lostfound" | "platform" | "restaurant" | "banquet" | "service" | "lockcare" | "svcguides" | "svcrooms" | "svcyearly" | "svcrefer" | "formc" | "bookreq" | "phonekeys" | "guide";
+type Page = "lockreport" | "sites" | "home" | "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "rates" | "maintenance" | "lostfound" | "platform" | "restaurant" | "banquet" | "service" | "lockcare" | "svcguides" | "svcrooms" | "svcyearly" | "svcrefer" | "formc" | "bookreq" | "phonekeys" | "guide";
 
 /** Menu entries that hold several pages show them as tabs at the top, so the menu stays short. The first page is where the entry opens. */
 const TABS: Partial<Record<Page, { page: Page; label: string }[]>> = {
   desk: [{ page: "home", label: "Home" }, { page: "desk", label: "Rooms" }, { page: "tape", label: "Tape chart" }, { page: "reservations", label: "Reservations" }, { page: "bookreq", label: "Booking requests" }],
-  keys: [{ page: "keys", label: "Check-in and keys" }, { page: "carddesk", label: "Card desk" }, { page: "staffcards", label: "Staff cards" }],
+  keys: [{ page: "keys", label: "Check-in and keys" }, { page: "carddesk", label: "Card desk" }, { page: "staffcards", label: "Staff cards" }, { page: "lockreport", label: "Lock report" }],
   housekeeping: [{ page: "housekeeping", label: "Cleaning" }, { page: "maintenance", label: "Maintenance" }, { page: "lostfound", label: "Lost and found" }],
   guests: [{ page: "guests", label: "Guests" }, { page: "guestids", label: "Guest IDs" }, { page: "formc", label: "Form C" }],
   billing: [{ page: "billing", label: "Bills" }, { page: "invoices", label: "Invoices" }],
@@ -93,8 +94,8 @@ const PLATFORM_NAV = { group: "Platform", items: [{ page: "platform" as Page, la
 /** Which menu pages each job sees. This only tidies the menu; the database enforces the real rules. */
 const ROLE_PAGES: Record<StaffRole, Page[] | "all"> = {
   owner: "all",
-  manager: ["home", "desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "reports", "rooms", "guestids", "staffcards", "hotelstaff", "sites", "restaurant", "banquet", "service", "lockcare", "svcguides", "svcrooms", "svcyearly", "svcrefer", "formc", "bookreq", "phonekeys"],
-  front_desk: ["home", "desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "guestids", "restaurant", "banquet", "service", "lockcare", "svcguides", "svcrooms", "svcyearly", "svcrefer", "formc", "bookreq"],
+  manager: ["home", "desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "reports", "rooms", "guestids", "staffcards", "hotelstaff", "sites", "restaurant", "banquet", "service", "lockcare", "svcguides", "svcrooms", "svcyearly", "svcrefer", "formc", "bookreq", "phonekeys", "lockreport"],
+  front_desk: ["home", "desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "guestids", "restaurant", "banquet", "service", "lockcare", "svcguides", "svcrooms", "svcyearly", "svcrefer", "formc", "bookreq", "lockreport"],
   housekeeping: ["housekeeping", "maintenance", "lostfound"],
   accountant: ["billing", "invoices", "dayclose", "reports"],
 };
@@ -208,6 +209,7 @@ function AppShell({ api, auth, lock: lockIn, offline, demo }: AppProps) {
   const [featsFresh, setFeatsFresh] = useState(false);
   const [feats, setFeats] = useState<HotelFeatures | null>(() => { try { return JSON.parse(localStorage.getItem("ofortt.features") || "null"); } catch { return null; } });
   const hls = isHls(feats?.features);
+  const tabOk = (t: { page: Page }) => canSee(role, t.page) && (t.page !== "lockreport" || !!feats?.features.includes("phone_keys"));
   const navRef = useGlide<HTMLElement>("button.on");
   const tabsRef = useGlide<HTMLDivElement>("button.on");
   // A lock-software-only hotel lands on its own pages, not on a locked HMS page.
@@ -298,7 +300,7 @@ function AppShell({ api, auth, lock: lockIn, offline, demo }: AppProps) {
               <React.Fragment key={g.group}>
                 <div className="grp">{g.group}</div>
                 {g.items.map((it) => (
-                  <button key={it.page} className={entryOf(page) === it.page ? "on" : ""} onClick={() => setPage((TABS[it.page] ?? []).find((t) => canSee(role, t.page))?.page ?? it.page)}>
+                  <button key={it.page} className={entryOf(page) === it.page ? "on" : ""} onClick={() => setPage((TABS[it.page] ?? []).find(tabOk)?.page ?? it.page)}>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d={it.icon} /></svg>{it.label}{hls && hlsLocked(it.page) && <span className="hlslock" title="Part of the HMS" aria-label="Part of the HMS"> 🔒</span>}{it.page === "dayclose" && pendingCount > 0 && <span className="navbadge">{pendingCount}</span>}
                   </button>
                 ))}
@@ -321,9 +323,9 @@ function AppShell({ api, auth, lock: lockIn, offline, demo }: AppProps) {
           <SearchBar api={api} role={role} act={searchAct} />
           <OfflineBar control={offline} demo={demo} />
           <SubscriptionBanner sub={sub} role={role} />
-          {(TABS[entryOf(page)] ?? []).filter((t) => canSee(role, t.page)).length > 1 && (
+          {(TABS[entryOf(page)] ?? []).filter(tabOk).length > 1 && (
             <div className="pagetabs" role="tablist" ref={tabsRef}>
-              {TABS[entryOf(page)]!.filter((t) => canSee(role, t.page)).map((t) => (
+              {TABS[entryOf(page)]!.filter(tabOk).map((t) => (
                 <button key={t.page} role="tab" aria-selected={page === t.page} className={page === t.page ? "on" : ""} onClick={() => (t.page === "reservations" ? goRes() : setPage(t.page))}>
                   {t.label}{hls && hlsLocked(t.page) && <span aria-label="Part of the HMS"> 🔒</span>}{t.page === "approvals" && pendingCount > 0 && <span className="navbadge">{pendingCount}</span>}
                 </button>
@@ -349,6 +351,7 @@ function AppShell({ api, auth, lock: lockIn, offline, demo }: AppProps) {
           {page === "formc" && <FormCPage api={api} />}
           {page === "bookreq" && <BookingRequestsPage api={api} />}
           {page === "staffcards" && <StaffCardsPage api={api} lock={lock} staff={staff} />}
+          {page === "lockreport" && <LockReportPage api={api} />}
           {page === "carddesk" && <CardDeskPage api={api} lock={lock} goBilling={() => setPage("billing")} />}
           {page === "platform" && <PlatformPage api={api} />}
           {page === "guests" && <GuestsPage key={guestArg ?? "all"} api={api} initial={guestArg} canBlock={role === null || role === "owner" || role === "manager"} />}

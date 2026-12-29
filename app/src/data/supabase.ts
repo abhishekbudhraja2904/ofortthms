@@ -307,6 +307,13 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     },
     async issuePhoneKey(stayId, receiver) { return workerPost("/api/ttlock/issue", { stay_id: stayId, receiver }); },
     async removePhoneKeys(stayId) { return workerPost("/api/ttlock/remove", { stay_id: stayId }); },
+    async lockReport(days, lockId) {
+      const b = await workerRaw("/api/ttlock/lock-report", { days, lock_id: lockId });
+      const base = b.base ?? {};
+      return { ok: b.ok, message: String(b.message ?? ""), days: Number(b.days) || days,
+        locks: Array.isArray(b.locks) ? b.locks : [], records: Array.isArray(b.records) ? b.records : [], cut: Array.isArray(b.cut) ? b.cut : [], failed_locks: Number(b.failed_locks) || 0,
+        base: { locks: Array.isArray(base.locks) ? base.locks : [], cards: Array.isArray(base.cards) ? base.cards : [], phone_keys: Array.isArray(base.phone_keys) ? base.phone_keys : [] } };
+    },
     async listStayCards(stayId) {
       const rows = await run<any[]>(sb.from("stay_cards").select("id,card_number,ends_at,status,created_at").eq("stay_id", stayId).order("created_at", { ascending: false }));
       return rows.map((r) => ({ id: r.id, card_number: String(r.card_number), ends_at: r.ends_at, status: r.status === "removed" ? "removed" as const : "active" as const, created_at: r.created_at }));

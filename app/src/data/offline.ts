@@ -684,6 +684,7 @@ export class OfflineApi implements DataApi, OfflineControl {
   channexTest(): Promise<ChannexTestResult> { return this.slowServerCall("channexTest", "The Channex test", []); }
   ttlockTestCard(input: { action: "add" | "remove"; cardNumber?: string; hours?: number; lockId?: number; cardId?: number }): Promise<TtlockCardResult> { return this.slowServerCall("ttlockTestCard", "Adding the test card", [input]); }
   ttlockSendTestKey(receiver: string, hours: number, lockId?: number): Promise<TtlockSendResult> { return this.slowServerCall("ttlockSendTestKey", "Sending the phone key", [receiver, hours, lockId]); }
+  lockReport(days: number, lockId?: number): Promise<import("../domain/lockReport.ts").LockReportRaw> { return this.needsInternet("lockReport", "Lock report", [days, lockId]) as Promise<import("../domain/lockReport.ts").LockReportRaw>; }
   listStayCards(stayId: string): Promise<StayCardRow[]> { return this.needsInternet("listStayCards", "Room cards", [stayId]); }
   issueStayCard(stayId: string, cardNumber: string): Promise<PhoneKeyResult> { return this.slowServerCall("issueStayCard", "Adding the card", [stayId, cardNumber]); }
   removeStayCards(stayId: string): Promise<PhoneKeyResult> { return this.slowServerCall("removeStayCards", "Removing the cards", [stayId]); }

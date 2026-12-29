@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { cleanCardNumber, missingSecrets, ttAddCard, ttDeleteCard, ttAuthorizeEkey, ttDeleteChunk, ttSendStaffChunk, ttDeleteEkey, ttLockList, ttSendEkey, ttSendKey, ttToken, type TtDeps } from "../worker/ttlock.ts";
+import { cleanCardNumber, missingSecrets, ttAddCard, ttDeleteCard, ttAuthorizeEkey, ttDeleteChunk, ttSendStaffChunk, ttDeleteEkey, ttLockList, ttLockRecords, ttSendEkey, ttSendKey, ttToken, type TtDeps } from "../worker/ttlock.ts";
 
 const md5 = async (s: string) => createHash("md5").update(s).digest("hex");
 const env = { TTLOCK_CLIENT_ID: "cid", TTLOCK_CLIENT_SECRET: "csecret", TTLOCK_USERNAME: "me@example.com", TTLOCK_PASSWORD: "Pass1234" };
@@ -167,3 +167,17 @@ console.log("ttlock: ok");
   assert.equal(gone.ok, true); assert.match(gone.message, /already gone/);
   assert.equal((await ttDeleteCard(env, 11, 321, fake({ ...answers, "/v3/identityCard/delete": { errcode: -3003, errmsg: "x" } }))).ok, false);
 }
+
+// door history: the records are read, a failed one keeps its flag, and a long list is read page by page
+{
+  const seen: { url: string; body: string }[] = [];
+  const page = (n: number) => Array.from({ length: n }, (_, i) => ({ recordType: 7, success: i === 0 ? 0 : 1, username: "u", keyboardPwd: "920966394", lockDate: 1000 + i }));
+  const r = await ttLockRecords(env, 5, 1, 2, 3, fake({ "/oauth2/token": { access_token: "tok" }, "/v3/lockRecord/list": { list: page(2), total: 2 } }, seen));
+  assert.equal(r.ok, true);
+  if (r.ok) { assert.equal(r.records.length, 2); assert.equal(r.records[0].ok, false); assert.equal(r.records[1].ok, true); assert.equal(r.records[0].type, 7); assert.equal(r.total, 2); }
+  assert.match(seen[1].body, /lockId=5/); assert.match(seen[1].body, /pageSize=100/);
+  const bad = await ttLockRecords(env, 5, 1, 2, 1, fake({ "/oauth2/token": { access_token: "tok" }, "/v3/lockRecord/list": { errcode: -3003, errmsg: "no" } }));
+  assert.equal(bad.ok, false); assert.match((bad as any).message, /-3003|3003/);
+  assert.equal((await ttLockRecords(env, 0, 1, 2, 1)).ok, false);
+}
+console.log("door history ok");

@@ -209,3 +209,22 @@ export async function ttLockList(env: TtEnv, deps: TtDeps = real, now: number = 
   }));
   return { ok: true, locks, message: locks.length === 0 ? "Connected to TTLock. There are no locks in this account yet." : `Connected to TTLock. ${locks.length} ${locks.length === 1 ? "lock" : "locks"} in the account.` };
 }
+
+export interface TtRecord { lockId: number; type: number; ok: boolean; who: string; number: string; at: number }
+/** The door history of one lock for a period (newest page first as TTLock returns it). Read only. `total` is how many TTLock holds for the period. */
+export async function ttLockRecords(env: TtEnv, lockId: number, startMs: number, endMs: number, pages: number, deps: TtDeps = real, now: number = Date.now(), token?: string): Promise<{ ok: true; records: TtRecord[]; total: number } | { ok: false; message: string }> {
+  if (!(lockId > 0)) return { ok: false, message: "Which lock?" };
+  const t = token ? { ok: true as const, token } : await ttToken(env, deps);
+  if (!t.ok) return { ok: false, message: t.message };
+  const out: TtRecord[] = []; let total = 0;
+  for (let p = 1; p <= Math.max(1, Math.min(pages, 10)); p++) {
+    const j = await post(deps, base(env) + "/v3/lockRecord/list", { clientId: env.TTLOCK_CLIENT_ID!, accessToken: t.token, lockId, startDate: startMs, endDate: endMs, pageNo: p, pageSize: 100, date: now });
+    if (!j) return { ok: false, message: "Could not reach TTLock." };
+    if (j.errcode) return { ok: false, message: `TTLock did not give the door history (code ${Number(j.errcode)})${j.errmsg ? `: ${String(j.errmsg).slice(0, 120)}` : ""}.` };
+    const list: any[] = Array.isArray(j.list) ? j.list : [];
+    total = Number(j.total) || total;
+    for (const x of list) out.push({ lockId, type: Number(x.recordType), ok: Number(x.success) === 1, who: String(x.username ?? ""), number: String(x.keyboardPwd ?? ""), at: Number(x.lockDate) || Number(x.serverDate) || 0 });
+    if (list.length < 100 || out.length >= total) break;
+  }
+  return { ok: true, records: out, total };
+}

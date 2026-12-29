@@ -1463,6 +1463,21 @@ export class MemoryDataApi implements DataApi, PublicApi {
   async listPhoneKeys(_stayId: string): Promise<PhoneKeyRow[]> { return []; }
   async issuePhoneKey(_stayId: string, _receiver: string): Promise<PhoneKeyResult> { throw new DataError("NOT_ALLOWED", "Phone keys are not part of the demo."); }
   async removePhoneKeys(_stayId: string): Promise<PhoneKeyResult> { return { ok: true, message: "No phone keys to remove.", removed: 0, failed: 0 }; }
+  async lockReport(days: number, _lockId?: number): Promise<import("../domain/lockReport.ts").LockReportRaw> {
+    // Demo only: made-up door history for a few rooms, so the screen can be shown. Nothing here talks to a lock.
+    const rooms = [...this.rooms].sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true })).slice(0, 8);
+    const now = Date.now(); const types = [7, 7, 7, 1, 7, 32, 7];
+    const locks = rooms.map((r, i) => ({ lock_id: 9000 + i, room: r.number, battery: [86, 74, 62, 38, 91, 17, 55, 80][i] ?? 70, seen: true }));
+    const records: import("../domain/lockReport.ts").RawRecord[] = [];
+    locks.forEach((l, i) => { for (let k = 0; k < 6; k++) records.push({ lockId: l.lock_id, type: types[(i + k) % types.length], ok: !(i === 3 && k === 2) && !(i === 6 && k === 4), who: "", number: i % 2 ? "920966394" : "920441258", at: now - ((k * 5 + i) * 3600000 + i * 600000) % (days * 86400000) }); });
+    records.push({ lockId: locks[5].lock_id, type: 44, ok: true, who: "", number: "", at: now - 7 * 3600000 });
+    const iso = (ms: number) => new Date(ms).toISOString();
+    return { ok: true, message: "", days, locks, records, cut: [], failed_locks: 0, base: {
+      locks: locks.map((l) => ({ lock_id: l.lock_id, room: l.room })),
+      cards: [{ id: "dc1", room: rooms[1].number, lock_id: locks[1].lock_id, card_number: "920966394", guest: "P. Nair", created_at: iso(now - 20 * 3600000), ends_at: iso(now + 30 * 3600000), status: "active", removed_at: null },
+              { id: "dc2", room: rooms[0].number, lock_id: locks[0].lock_id, card_number: "920441258", guest: "R. Mehta", created_at: iso(now - 50 * 3600000), ends_at: iso(now + 5 * 3600000), status: "active", removed_at: null }],
+      phone_keys: [{ id: "dk1", room: rooms[2].number, lock_id: locks[2].lock_id, receiver: "guest@example.com", guest: "T. Rao", created_at: iso(now - 30 * 3600000), ends_at: iso(now - 2 * 3600000), status: "removed", removed_at: iso(now - 2 * 3600000) }] } };
+  }
   async listStayCards(_stayId: string): Promise<StayCardRow[]> { return []; }
   async issueStayCard(_stayId: string, _cardNumber: string): Promise<PhoneKeyResult> { throw new DataError("NOT_ALLOWED", "Room cards through TTLock are not part of the demo."); }
   async removeStayCards(_stayId: string): Promise<PhoneKeyResult> { return { ok: true, message: "No cards to remove.", removed: 0, failed: 0 }; }

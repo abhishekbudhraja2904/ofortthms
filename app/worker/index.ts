@@ -6,7 +6,7 @@ import { Limiter, VALUES_PER_REQUEST, changes, chunk, desired, waitSeconds, type
 import { slimRevision } from "./bookings.ts";
 import { noticeJson, sendOne, type PushDevice, type PushKeys } from "./push.ts";
 import { seal, unseal } from "./secretbox.ts";
-import { STAFF_CHUNK, STAFF_CHUNK_ADMIN, ttAddCard, ttDeleteCard, cleanCardNumber, ttDeleteChunk, ttDeleteEkey, ttLockList, ttSendEkey, ttSendKey, ttSendStaffChunk, type TtEnv } from "./ttlock.ts";
+import { STAFF_CHUNK, STAFF_CHUNK_ADMIN, ttAddCard, ttDeleteCard, cleanCardNumber, ttDeleteChunk, ttDeleteEkey, ttLockList, ttLockRecords, ttToken, ttSendEkey, ttSendKey, ttSendStaffChunk, type TtEnv } from "./ttlock.ts";
 
 export interface Env extends TtEnv {
   ASSETS: { fetch(request: Request): Promise<Response> };
@@ -514,6 +514,31 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       else { failed++; why = d.message; }
     }
     return jsonPlain(200, { ok: failed === 0, removed, failed, message: failed === 0 ? `${removed} ${removed === 1 ? "card" : "cards"} removed from the lock.` : `${failed} ${failed === 1 ? "card" : "cards"} could not be removed. ${why}` });
+  }
+  if (path === "/api/ttlock/lock-report") {
+    if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });
+    let b: any = {}; try { b = await request.json(); } catch { /* defaults below */ }
+    const days = Math.min(Math.max(Math.floor(Number(b?.days) || 7), 1), 30);
+    const only = Number(b?.lock_id) > 0 ? Number(b.lock_id) : 0;
+    const base = await callerRpc(request, env, "lock_report_base", { p_days: days });
+    if (!base.ok) return jsonPlain(200, { ok: false, message: base.message });
+    const rooms: { lock_id: number; room: string }[] = Array.isArray(base.data?.locks) ? base.data.locks : [];
+    const te = await hotelTtEnv(request, env);
+    if (!te.ok) return jsonPlain(200, { ok: true, message: te.message, locks: [], records: [], failed_locks: rooms.length, base: base.data, days });
+    const list = await ttLockList(te.env);
+    const battery = new Map<number, number | null>((list.ok ? list.locks ?? [] : []).map((l) => [l.id, l.battery]));
+    const ids = rooms.map((r) => Number(r.lock_id)).filter((id) => !only || id === only).slice(0, 40);
+    const tok = await ttToken(te.env);
+    const now = Date.now(); const start = now - days * 86400000;
+    const records: any[] = []; const cut: number[] = []; let failed = 0; let note = "";
+    if (tok.ok) {
+      for (const id of ids) {
+        const r = await ttLockRecords(te.env, id, start, now, only ? 5 : 1, undefined, now, tok.token);
+        if (!r.ok) { failed++; note = r.message; continue; }
+        records.push(...r.records); if (r.total > r.records.length) cut.push(id);
+      }
+    } else { failed = ids.length; note = tok.message; }
+    return jsonPlain(200, { ok: true, message: note, days, locks: rooms.map((r) => ({ lock_id: Number(r.lock_id), room: r.room, battery: battery.get(Number(r.lock_id)) ?? null, seen: battery.has(Number(r.lock_id)) })), records, cut, failed_locks: failed, base: base.data });
   }
   if (path === "/api/ttlock/staff-issue") {
     if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });

@@ -313,6 +313,8 @@ export interface DataApi {
   listPhoneKeys(stayId: string): Promise<PhoneKeyRow[]>;
   issuePhoneKey(stayId: string, receiver: string): Promise<PhoneKeyResult>;
   removePhoneKeys(stayId: string): Promise<PhoneKeyResult>;
+  /** Owner, manager or front desk (needs the feature): door history, battery levels and cards and phone keys given, for the last few days. */
+  lockReport(days: number, lockId?: number): Promise<import("../domain/lockReport.ts").LockReportRaw>;
   listStayCards(stayId: string): Promise<StayCardRow[]>;
   issueStayCard(stayId: string, cardNumber: string): Promise<PhoneKeyResult>;
   removeStayCards(stayId: string): Promise<PhoneKeyResult>;
