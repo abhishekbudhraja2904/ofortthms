@@ -45,13 +45,13 @@ export interface StayRule {
 export interface StayLimits { minStay: number; maxStay: number; stopSell: boolean; noArrival: boolean; noDeparture: boolean }
 export const NO_LIMITS: StayLimits = { minStay: 1, maxStay: 0, stopSell: false, noArrival: false, noDeparture: false };
 
-export interface Pricing { rules: Rule[]; meals: Meal[]; /** Stay rules, sent to the booking sites and used by the hotel's own online booking. */ stay?: StayRule[]; items?: Item[]; companies?: Company[]; /** Commission percent per booking source, for example { booking_com: 15 }. */ commission?: Record<string, number> }
+export interface Pricing { rules: Rule[]; meals: Meal[]; /** Stay rules, sent to the booking sites and used by the hotel's own online booking. */ stay?: StayRule[]; items?: Item[]; companies?: Company[]; /** Commission percent per booking source, for example { booking_com: 15 }. */ commission?: Record<string, number>; /** Revenue management: events, nearby hotels' rates and limits (see rms.ts). */ rms?: import("./rms.ts").RmsData }
 
 export const EMPTY_PRICING: Pricing = { rules: [], meals: [], items: [], companies: [] };
 
 export function readPricing(raw: unknown): Pricing {
   const r = (raw ?? {}) as Partial<Pricing>;
-  return { rules: Array.isArray(r.rules) ? r.rules : [], stay: Array.isArray(r.stay) ? r.stay.filter((x) => x && typeof x.from === "string" && typeof x.to === "string") : [], meals: Array.isArray(r.meals) ? r.meals : [], items: Array.isArray(r.items) ? r.items : [], companies: Array.isArray(r.companies) ? r.companies : [], commission: r.commission && typeof r.commission === "object" ? r.commission : {} };
+  return { rules: Array.isArray(r.rules) ? r.rules : [], stay: Array.isArray(r.stay) ? r.stay.filter((x) => x && typeof x.from === "string" && typeof x.to === "string") : [], meals: Array.isArray(r.meals) ? r.meals : [], items: Array.isArray(r.items) ? r.items : [], companies: Array.isArray(r.companies) ? r.companies : [], commission: r.commission && typeof r.commission === "object" ? r.commission : {}, ...(r.rms && typeof r.rms === "object" ? { rms: r.rms } : {}) };
 }
 
 const weekday = (d: Day) => new Date(d + "T00:00:00Z").getUTCDay();

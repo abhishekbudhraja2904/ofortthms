@@ -33,6 +33,7 @@ import { HmsDetailsPrompt } from "./HmsDetails.tsx";
 import { CardDeskPage } from "./CardDesk.tsx";
 import { LockReportPage } from "./LockReport.tsx";
 import { RatesPage } from "./Rates.tsx";
+import { RevenuePage } from "./Revenue.tsx";
 import { BookingSitesPage } from "./BookingSites.tsx";
 import { MaintenancePage, LostFoundPage } from "./Maintenance.tsx";
 import { ServiceRequestsPage, LockCarePage, ServiceGuidesPage, ServiceRoomsPage, ServiceYearlyPage, ServiceReferPage } from "./Service.tsx";
@@ -50,11 +51,12 @@ import type { BoardRoom, ReservationRow } from "../domain/types.ts";
 import { NotificationsModal } from "./Notifications.tsx";
 import { goPage } from "../domain/push.ts";
 
-type Page = "lockreport" | "sites" | "home" | "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "rates" | "maintenance" | "lostfound" | "platform" | "restaurant" | "banquet" | "service" | "lockcare" | "svcguides" | "svcrooms" | "svcyearly" | "svcrefer" | "formc" | "bookreq" | "phonekeys" | "guide";
+type Page = "revenue" | "revsuggest" | "revcal" | "revrules" | "lockreport" | "sites" | "home" | "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "rates" | "maintenance" | "lostfound" | "platform" | "restaurant" | "banquet" | "service" | "lockcare" | "svcguides" | "svcrooms" | "svcyearly" | "svcrefer" | "formc" | "bookreq" | "phonekeys" | "guide";
 
 /** Menu entries that hold several pages show them as tabs at the top, so the menu stays short. The first page is where the entry opens. */
 const TABS: Partial<Record<Page, { page: Page; label: string }[]>> = {
   desk: [{ page: "home", label: "Home" }, { page: "desk", label: "Rooms" }, { page: "tape", label: "Tape chart" }, { page: "reservations", label: "Reservations" }, { page: "bookreq", label: "Booking requests" }],
+  revenue: [{ page: "revenue", label: "Overview" }, { page: "revsuggest", label: "Rate suggestions" }, { page: "revcal", label: "Demand calendar" }, { page: "revrules", label: "Rules" }],
   keys: [{ page: "keys", label: "Check-in and keys" }, { page: "carddesk", label: "Card desk" }, { page: "staffcards", label: "Staff cards" }, { page: "lockreport", label: "Lock report" }],
   housekeeping: [{ page: "housekeeping", label: "Cleaning" }, { page: "maintenance", label: "Maintenance" }, { page: "lostfound", label: "Lost and found" }],
   guests: [{ page: "guests", label: "Guests" }, { page: "guestids", label: "Guest IDs" }, { page: "formc", label: "Form C" }],
@@ -79,6 +81,7 @@ const NAV: { group: string; items: { page: Page; label: string; icon: string }[]
   { group: "Money", items: [
     { page: "billing", label: "Billing", icon: "M2 5h20v14H2z M2 10h20" },
     { page: "dayclose", label: "Day close and cash", icon: "M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z" },
+    { page: "revenue", label: "Revenue", icon: "M3 17l6-6 4 4 8-8 M15 7h6v6" },
     { page: "reports", label: "Reports", icon: "M4 20V10 M10 20V4 M16 20v-8 M22 20H2" },
   ] },
   { group: "Setup", items: [
@@ -99,7 +102,7 @@ const ROLE_PAGES: Record<StaffRole, Page[] | "all"> = {
   housekeeping: ["housekeeping", "maintenance", "lostfound"],
   accountant: ["billing", "invoices", "dayclose", "reports"],
 };
-const canSee = (role: StaffRole | null, page: Page) => { if (page === "platform" || page === "help") return true; if (page === "guide") return !role || role === "owner" || role === "manager"; if (page === "rates") return !role || role === "owner"; if (page === "today") return !role || role === "owner"; if (page === "cashhand") return !role || role !== "housekeeping"; if (page === "approvals") return !role || role !== "housekeeping"; if (!role) return true; const p = ROLE_PAGES[role]; return p === "all" || p.includes(page); };
+const canSee = (role: StaffRole | null, page: Page) => { if (page === "platform" || page === "help") return true; if (page === "guide") return !role || role === "owner" || role === "manager"; if (page === "rates" || page === "revenue" || page === "revsuggest" || page === "revcal" || page === "revrules") return !role || role === "owner"; if (page === "today") return !role || role === "owner"; if (page === "cashhand") return !role || role !== "housekeeping"; if (page === "approvals") return !role || role !== "housekeeping"; if (!role) return true; const p = ROLE_PAGES[role]; return p === "all" || p.includes(page); };
 
 /** The page each job opens on. */
 const homeOf = (role: StaffRole | null): Page =>
@@ -369,6 +372,7 @@ function AppShell({ api, auth, lock: lockIn, offline, demo }: AppProps) {
           {page === "svcrefer" && <ServiceReferPage api={api} />}
           {page === "lostfound" && <LostFoundPage api={api} canClose={role !== "housekeeping"} />}
           {page === "sites" && <BookingSitesPage api={api} />}
+          {(page === "revenue" || page === "revsuggest" || page === "revcal" || page === "revrules") && <RevenuePage api={api} view={page === "revenue" ? "dashboard" : page === "revsuggest" ? "suggest" : page === "revcal" ? "calendar" : "rules"} canEdit={role === "owner" || role === null} onChanged={loadHotel} />}
           {page === "rates" && <RatesPage api={api} canEdit={role === "owner" || role === null} onChanged={loadHotel} />}
           {page === "hotelstaff" && <HotelStaffPage api={api} canEdit={role === "owner" || role === null} onHotelChanged={loadHotel} goHelp={() => setPage("help")} />}
           {page === "keys" && <KeysPage api={api} lock={lock} staff={staff} />}
