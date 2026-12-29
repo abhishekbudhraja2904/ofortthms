@@ -25,6 +25,8 @@ import type { BookingEngineSettings, PublicRoomOffer, PublicBookInput, PublicBoo
 import type { ReportData } from "../domain/report.ts";
 import type { Attendance, AttStatus, Employee, EmpStatus, HrData, HrSettings, Leave, LeaveKind, NewEmployee, RosterDay, Shift } from "../domain/hr.ts";
 import { eachDay, leaveDays, readHr } from "../domain/hr.ts";
+import { DEFAULT_PAY_SETTINGS, blankProfile, readMySlips, type Advance, type MySlip, type PayData, type PayProfile, type PayRun, type PaySettings, type Slip } from "../domain/payroll.ts";
+import { STAGES, type Candidate, type Hiring, type Opening, type Review, type Stage } from "../domain/hiring.ts";
 import { DataError, checkHotelPatch } from "./api.ts";
 import type { DataApi } from "./api.ts";
 
@@ -172,7 +174,7 @@ export class MemoryDataApi implements DataApi, PublicApi {
       checkin_time: p.hotel.checkin ?? "14:00", checkout_time: p.hotel.checkout ?? "12:00",
     };
     this.staff = [{ id: this.id("staff"), name: String(p.owner_name || "Owner"), role: "owner" }];
-    if (this.seed) { this.seedDemo(); this.seedHr(); }
+    if (this.seed) { this.seedDemo(); this.seedHr(); this.seedPay(); }
     return this.hotel.id;
   }
 
@@ -1759,6 +1761,95 @@ export class MemoryDataApi implements DataApi, PublicApi {
     l.status = "cancelled";
   }
   async saveHrSettings(s: HrSettings) { this.hrSet = { leave_allowance: { ...s.leave_allowance }, late_grace_min: s.late_grace_min }; }
+
+  // ---- payroll, reviews and hiring (demo store) ----
+  private payProfiles: PayProfile[] = [];
+  private paySet: PaySettings = { ...DEFAULT_PAY_SETTINGS };
+  private payAdv: Advance[] = [];
+  private payRuns: { run: PayRun; slips: Slip[] }[] = [];
+  private hrReviews: Review[] = [];
+  private hireOpenings: Opening[] = [];
+  private hireCands: Candidate[] = [];
+  private pm(m: string) { return m.slice(0, 7) + "-01"; }
+  async getPayroll(month: string): Promise<PayData> {
+    this.needHotel(); const m = this.pm(month); const r = this.payRuns.find((x) => x.run.month === m);
+    return JSON.parse(JSON.stringify({ settings: this.paySet, profiles: this.payProfiles, advances: this.payAdv, run: r?.run ?? null, slips: r?.slips ?? [] }));
+  }
+  async savePayProfile(employeeId: string, p: PayProfile) {
+    this.hrEmp(employeeId);
+    const np: PayProfile = { ...blankProfile(employeeId), ...p, employee_id: employeeId, bank_ifsc: p.bank_ifsc ? p.bank_ifsc.toUpperCase() : null };
+    const i = this.payProfiles.findIndex((x) => x.employee_id === employeeId); if (i >= 0) this.payProfiles[i] = np; else this.payProfiles.push(np);
+  }
+  async savePaySettings(s: PaySettings) { this.paySet = { ...s }; }
+  async addAdvance(employeeId: string, amount: number, monthly: number, note?: string) {
+    this.hrEmp(employeeId); if (!(amount > 0) || !(monthly > 0)) throw new DataError("INVALID", "enter the amount and the monthly recovery");
+    const id = this.id("adv"); this.payAdv.unshift({ id, employee_id: employeeId, amount, given_on: this.today(), monthly: Math.min(monthly, amount), recovered: 0, note: note?.trim() || null, closed: false }); return id;
+  }
+  async closeAdvance(id: string) { const a = this.payAdv.find((x) => x.id === id); if (a) a.closed = true; }
+  async finalizePayrun(month: string, slips: Slip[]) {
+    const m = this.pm(month);
+    if (!slips.length) throw new DataError("INVALID", "no payslips to save");
+    if (this.payRuns.some((x) => x.run.month === m)) throw new DataError("INVALID", "this month is already finalised");
+    for (const x of slips) { this.hrEmp(x.employee_id); if (x.net < 0 || Math.abs(x.gross - x.deductions - x.net) > 1) throw new DataError("INVALID", "a payslip does not add up"); }
+    for (const x of slips) for (const r of x.advance_recoveries) { const a = this.payAdv.find((y) => y.id === r.id); if (a) { a.recovered += r.amount; a.closed = a.recovered >= a.amount; } }
+    this.payRuns.push({ run: { id: this.id("run"), month: m, status: "final", paid_on: null, totals: { gross: slips.reduce((n, x) => n + x.gross, 0), deductions: slips.reduce((n, x) => n + x.deductions, 0), net: slips.reduce((n, x) => n + x.net, 0), people: slips.length } }, slips: JSON.parse(JSON.stringify(slips)) });
+  }
+  async markPayrunPaid(month: string, on: string) {
+    const r = this.payRuns.find((x) => x.run.month === this.pm(month) && x.run.status === "final"); if (!r) throw new DataError("INVALID", "nothing to mark as paid");
+    r.run.status = "paid"; r.run.paid_on = on || this.today();
+  }
+  async reopenPayrun(month: string) {
+    const i = this.payRuns.findIndex((x) => x.run.month === this.pm(month)); if (i < 0) throw new DataError("INVALID", "that month is not finalised");
+    if (this.payRuns[i].run.status === "paid") throw new DataError("INVALID", "a paid month cannot be reopened");
+    for (const x of this.payRuns[i].slips) for (const r of x.advance_recoveries) { const a = this.payAdv.find((y) => y.id === r.id); if (a) { a.recovered = Math.max(0, a.recovered - r.amount); a.closed = false; } }
+    this.payRuns.splice(i, 1);
+  }
+  async getMyPayslips(): Promise<MySlip[]> {
+    const me = this.hrMe(); if (!me) return [];
+    return readMySlips(this.payRuns.slice().sort((a, b) => b.run.month.localeCompare(a.run.month)).flatMap((r) => r.slips.filter((s) => s.employee_id === me).map((s) => ({ month: r.run.month, status: r.run.status, paid_on: r.run.paid_on, data: s, net: s.net }))));
+  }
+  async getReviews(month: string): Promise<Review[]> {
+    const to = this.pm(month), d = new Date(to + "T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() - 5); const from = d.toISOString().slice(0, 10);
+    return JSON.parse(JSON.stringify(this.hrReviews.filter((r) => r.month >= from && r.month <= to)));
+  }
+  async saveReview(employeeId: string, month: string, ratings: Review["ratings"], note?: string) {
+    this.hrEmp(employeeId);
+    for (const [k, v] of Object.entries(ratings)) if (!["punctuality", "quality", "attitude", "teamwork"].includes(k) || !(typeof v === "number" && v >= 1 && v <= 5)) throw new DataError("INVALID", "ratings are 1 to 5");
+    const m = this.pm(month); const r: Review = { employee_id: employeeId, month: m, ratings: { ...ratings }, note: note?.trim() || null, by: "You" };
+    const i = this.hrReviews.findIndex((x) => x.employee_id === employeeId && x.month === m); if (i >= 0) this.hrReviews[i] = r; else this.hrReviews.push(r);
+  }
+  async getHiring(): Promise<Hiring> { return JSON.parse(JSON.stringify({ openings: this.hireOpenings, candidates: this.hireCands })); }
+  async saveOpening(o: { id?: string; title: string; department: string; positions: number; status: "open" | "closed"; notes?: string | null }) {
+    if (!o.title.trim()) throw new DataError("INVALID", "job title is required");
+    const n: Opening = { id: o.id || this.id("open"), title: o.title.trim(), department: o.department || "other", positions: Math.max(1, o.positions || 1), status: o.status, notes: o.notes?.trim() || null };
+    const i = this.hireOpenings.findIndex((x) => x.id === n.id); if (i >= 0) this.hireOpenings[i] = n; else this.hireOpenings.unshift(n); return n.id;
+  }
+  async deleteOpening(id: string) { this.hireOpenings = this.hireOpenings.filter((o) => o.id !== id); this.hireCands = this.hireCands.filter((c) => c.opening_id !== id); }
+  async saveCandidate(c: { id?: string; opening_id: string; name: string; phone?: string | null; source?: string | null; stage?: Stage; interview_on?: string | null; expected_pay?: string | null; notes?: string | null }) {
+    if (!c.name.trim()) throw new DataError("INVALID", "name is required");
+    if (!this.hireOpenings.some((o) => o.id === c.opening_id)) throw new DataError("NOT_FOUND", "opening not found");
+    const n: Candidate = { id: c.id || this.id("cand"), opening_id: c.opening_id, name: c.name.trim(), phone: c.phone?.trim() || null, source: c.source?.trim() || null, stage: c.stage ?? "applied", interview_on: c.interview_on || null, expected_pay: c.expected_pay?.trim() || null, notes: c.notes?.trim() || null };
+    const i = this.hireCands.findIndex((x) => x.id === n.id); if (i >= 0) this.hireCands[i] = n; else this.hireCands.unshift(n); return n.id;
+  }
+  async setCandidateStage(id: string, stage: Stage) {
+    if (!STAGES.includes(stage)) throw new DataError("INVALID", "invalid stage");
+    const c = this.hireCands.find((x) => x.id === id); if (!c) throw new DataError("NOT_FOUND", "candidate not found"); c.stage = stage;
+  }
+  async deleteCandidate(id: string) { this.hireCands = this.hireCands.filter((c) => c.id !== id); }
+  private seedPay() {
+    const pay: Record<string, [string, number, number, number, boolean, boolean, boolean, boolean]> = { // type, basic, hra, other, pf, esi, pt, ot
+      E001: ["monthly", 40000, 12000, 8000, true, false, true, false], E002: ["monthly", 24000, 7000, 4000, true, false, true, false], E003: ["monthly", 15000, 4000, 2000, true, true, false, true],
+      E004: ["monthly", 14000, 3500, 1500, true, true, false, true], E005: ["daily", 520, 0, 0, false, true, false, true], E006: ["monthly", 12000, 3000, 1000, true, true, false, true],
+      E007: ["monthly", 30000, 9000, 5000, true, false, true, false], E008: ["monthly", 13000, 3000, 1000, false, true, false, true], E009: ["monthly", 14000, 3000, 1000, true, true, false, true],
+    };
+    for (const e of this.hrEmps) { const p = pay[e.code]; if (!p) continue; this.payProfiles.push({ ...blankProfile(e.id), pay_type: p[0] as "monthly" | "daily", basic: p[1], hra: p[2], other: p[3], pf: p[4], esi: p[5], pt: p[6], ot_eligible: p[7], bank_holder: e.name, bank_account: "5010" + String(1000000 + this.payProfiles.length * 7919).slice(-7), bank_ifsc: "HDFC0001234" }); }
+    const e5 = this.hrEmps.find((e) => e.code === "E005")!; this.payAdv.push({ id: this.id("adv"), employee_id: e5.id, amount: 6000, given_on: addDays(this.today(), -20), monthly: 1500, recovered: 0, note: "Medical", closed: false });
+    const op = (title: string, department: string, positions: number) => { const id = this.id("open"); this.hireOpenings.push({ id, title, department, positions, status: "open", notes: null }); return id; };
+    const o1 = op("Room attendant", "housekeeping", 2), o2 = op("Night receptionist", "front_desk", 1);
+    const c = (opening_id: string, name: string, stage: Stage, source: string, phone: string, interview_on: string | null = null) => this.hireCands.push({ id: this.id("cand"), opening_id, name, phone, source, stage, interview_on, expected_pay: null, notes: null });
+    c(o1, "Geeta Rani", "interview", "Walk-in", "9811200011", addDays(this.today(), 2)); c(o1, "Mohan Lal", "shortlisted", "Referral", "9811200012"); c(o1, "Sarita", "applied", "Job app", "9811200013"); c(o2, "Neha Arora", "offer", "Job app", "9811200014"); c(o2, "Vikas", "rejected", "Walk-in", "9811200015");
+    const t = this.today(); for (const e of this.hrEmps.slice(0, 7)) this.hrReviews.push({ employee_id: e.id, month: this.pm(addDays(t.slice(0, 7) + "-01", -1)), ratings: { punctuality: 3 + (e.name.length % 3), quality: 4, attitude: 4 + (e.name.length % 2), teamwork: 4 }, note: null, by: "Meera Kapoor" });
+  }
   /** Demo people: a small hotel team with two weeks of roster and attendance, one pending leave, and a few papers running out. */
   private seedHr() {
     const today = this.today();

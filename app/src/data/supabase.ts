@@ -4,6 +4,8 @@ import { emptyServiceState, type ServiceState } from "../domain/service.ts";
 // NOT TESTED AGAINST A LIVE SUPABASE PROJECT. The database side (0001 to 0004) is tested; see docs/stage-1-2.md.
 import { readNotes, readProfile, type PrepTask } from "../domain/guestProfile.ts";
 import { readHr } from "../domain/hr.ts";
+import { readMySlips, readPay } from "../domain/payroll.ts";
+import { readHiring, readReviews } from "../domain/hiring.ts";
 import type { PushRules, PushSubscriptionInput } from "../domain/types.ts";
 import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, StayCardRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
 import type { AuthApi, DataApi } from "./api.ts";
@@ -716,6 +718,23 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     async requestLeave(r) { return await run<string>(sb.rpc("hr_leave_request", { p_employee: r.employee_id ?? null, p_kind: r.kind, p_from: r.from, p_to: r.to, p_half: r.half, p_reason: r.reason ?? null })); },
     async decideLeave(id, approve, note) { await run(sb.rpc("hr_leave_decide", { p_id: id, p_approve: approve, p_note: note ?? null })); },
     async cancelLeave(id) { await run(sb.rpc("hr_leave_cancel", { p_id: id })); },
+    async getPayroll(month) { return readPay(await run<any>(sb.rpc("pay_get", { p_month: month }))); },
+    async savePayProfile(id, p) { await run(sb.rpc("pay_profile_save", { p_employee: id, p })); },
+    async savePaySettings(s) { await run(sb.rpc("pay_settings_save", { p: s })); },
+    async addAdvance(id, amount, monthly, note) { return await run<string>(sb.rpc("pay_advance_add", { p_employee: id, p_amount: amount, p_monthly: monthly, p_note: note ?? null })); },
+    async closeAdvance(id) { await run(sb.rpc("pay_advance_close", { p_id: id })); },
+    async finalizePayrun(month, slips) { await run(sb.rpc("pay_run_finalize", { p_month: month, p_slips: slips })); },
+    async markPayrunPaid(month, on) { await run(sb.rpc("pay_run_paid", { p_month: month, p_on: on })); },
+    async reopenPayrun(month) { await run(sb.rpc("pay_run_reopen", { p_month: month })); },
+    async getMyPayslips() { return readMySlips(await run<any>(sb.rpc("my_payslips"))); },
+    async getReviews(month) { return readReviews(await run<any>(sb.rpc("review_get", { p_month: month }))); },
+    async saveReview(id, month, ratings, note) { await run(sb.rpc("review_save", { p_employee: id, p_month: month, p_ratings: ratings, p_note: note ?? null })); },
+    async getHiring() { return readHiring(await run<any>(sb.rpc("hiring_get"))); },
+    async saveOpening(o) { return await run<string>(sb.rpc("hiring_opening_save", { p: o })); },
+    async deleteOpening(id) { await run(sb.rpc("hiring_opening_delete", { p_id: id })); },
+    async saveCandidate(c) { return await run<string>(sb.rpc("hiring_candidate_save", { p: c })); },
+    async setCandidateStage(id, stage) { await run(sb.rpc("hiring_candidate_stage", { p_id: id, p_stage: stage })); },
+    async deleteCandidate(id) { await run(sb.rpc("hiring_candidate_delete", { p_id: id })); },
     async saveHrSettings(s) { await run(sb.rpc("hr_settings_save", { p: { leave_allowance: s.leave_allowance, late_grace_min: s.late_grace_min } })); },
     async getGuestHistory(guestId) {
       const rows = await run<any[]>(sb.from("reservations").select("id,check_in,check_out,status,room_id,room_types(name),rooms(number)").eq("guest_id", guestId).order("check_in", { ascending: false }));

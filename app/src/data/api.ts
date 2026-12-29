@@ -1,6 +1,8 @@
 // What the screens need from the back end. Two implementations:
 //   MemoryDataApi   (memory.ts)   in-browser, for development and demos, same rules as the database
 //   SupabaseDataApi (supabase.ts) the real thing, a thin layer over the functions in supabase/migrations
+import type { MySlip, PayData, PayProfile, PaySettings, Slip } from "../domain/payroll.ts";
+import type { Hiring, Review, Stage } from "../domain/hiring.ts";
 import type { PushRules, PushSubscriptionInput } from "../domain/types.ts";
 import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, StayCardRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
@@ -425,6 +427,28 @@ export interface DataApi {
   decideLeave(id: string, approve: boolean, note?: string): Promise<void>;
   cancelLeave(id: string): Promise<void>;
   saveHrSettings(s: HrSettings): Promise<void>;
+
+  // ---- Payroll, reviews and hiring (SQL 0062) ----
+  /** Owner only. Pay settings, each person's pay, advances, and the month's finalised run if there is one. */
+  getPayroll(month: string): Promise<PayData>;
+  savePayProfile(employeeId: string, p: PayProfile): Promise<void>;
+  savePaySettings(s: PaySettings): Promise<void>;
+  addAdvance(employeeId: string, amount: number, monthly: number, note?: string): Promise<string>;
+  closeAdvance(id: string): Promise<void>;
+  finalizePayrun(month: string, slips: Slip[]): Promise<void>;
+  markPayrunPaid(month: string, on: string): Promise<void>;
+  reopenPayrun(month: string): Promise<void>;
+  /** The signed-in person's own finalised pay slips. */
+  getMyPayslips(): Promise<MySlip[]>;
+  /** Owner or manager. The month and the five before it. */
+  getReviews(month: string): Promise<Review[]>;
+  saveReview(employeeId: string, month: string, ratings: Review["ratings"], note?: string): Promise<void>;
+  getHiring(): Promise<Hiring>;
+  saveOpening(o: { id?: string; title: string; department: string; positions: number; status: "open" | "closed"; notes?: string | null }): Promise<string>;
+  deleteOpening(id: string): Promise<void>;
+  saveCandidate(c: { id?: string; opening_id: string; name: string; phone?: string | null; source?: string | null; stage?: Stage; interview_on?: string | null; expected_pay?: string | null; notes?: string | null }): Promise<string>;
+  setCandidateStage(id: string, stage: Stage): Promise<void>;
+  deleteCandidate(id: string): Promise<void>;
 }
 
 export interface AuthApi {

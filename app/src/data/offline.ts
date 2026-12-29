@@ -10,6 +10,8 @@
 //    example, another PC booked the same room) is put on a "needs attention" list and is never lost.
 //  * A bill printed offline is a PROVISIONAL bill. The real GST invoice is numbered by the server when
 //    the PC reconnects, so invoice numbers stay in sequence. The list of provisional-to-real numbers is kept.
+import type { MySlip, PayData, PayProfile, PaySettings, Slip } from "../domain/payroll.ts";
+import type { Hiring, Review, Stage } from "../domain/hiring.ts";
 import type { Attendance, AttStatus, EmpStatus, HrData, HrSettings, LeaveKind, NewEmployee } from "../domain/hr.ts";
 import type { GuestMark, GuestNote, GuestProfile, NoteKind, PrepTask, Team } from "../domain/guestProfile.ts";
 import type { PushRules, PushSubscriptionInput } from "../domain/types.ts";
@@ -587,6 +589,23 @@ export class OfflineApi implements DataApi, OfflineControl {
   decideLeave(id: string, approve: boolean, note?: string): Promise<void> { return this.needsInternet("decideLeave", "Deciding on leave", [id, approve, note]) as Promise<void>; }
   cancelLeave(id: string): Promise<void> { return this.needsInternet("cancelLeave", "Cancelling leave", [id]) as Promise<void>; }
   saveHrSettings(s: HrSettings): Promise<void> { return this.needsInternet("saveHrSettings", "Saving HR settings", [s]) as Promise<void>; }
+  getPayroll(month: string): Promise<PayData> { return this.needsInternet("getPayroll", "Payroll", [month]) as Promise<PayData>; }
+  savePayProfile(employeeId: string, p: PayProfile): Promise<void> { return this.needsInternet("savePayProfile", "Saving pay details", [employeeId, p]) as Promise<void>; }
+  savePaySettings(s: PaySettings): Promise<void> { return this.needsInternet("savePaySettings", "Saving pay settings", [s]) as Promise<void>; }
+  addAdvance(employeeId: string, amount: number, monthly: number, note?: string): Promise<string> { return this.needsInternet("addAdvance", "Recording an advance", [employeeId, amount, monthly, note]) as Promise<string>; }
+  closeAdvance(id: string): Promise<void> { return this.needsInternet("closeAdvance", "Closing an advance", [id]) as Promise<void>; }
+  finalizePayrun(month: string, slips: Slip[]): Promise<void> { return this.needsInternet("finalizePayrun", "Finalising payroll", [month, slips]) as Promise<void>; }
+  markPayrunPaid(month: string, on: string): Promise<void> { return this.needsInternet("markPayrunPaid", "Marking payroll paid", [month, on]) as Promise<void>; }
+  reopenPayrun(month: string): Promise<void> { return this.needsInternet("reopenPayrun", "Reopening payroll", [month]) as Promise<void>; }
+  getMyPayslips(): Promise<MySlip[]> { return this.needsInternet("getMyPayslips", "Pay slips", []) as Promise<MySlip[]>; }
+  getReviews(month: string): Promise<Review[]> { return this.needsInternet("getReviews", "Reviews", [month]) as Promise<Review[]>; }
+  saveReview(employeeId: string, month: string, ratings: Review["ratings"], note?: string): Promise<void> { return this.needsInternet("saveReview", "Saving a review", [employeeId, month, ratings, note]) as Promise<void>; }
+  getHiring(): Promise<Hiring> { return this.needsInternet("getHiring", "Hiring", []) as Promise<Hiring>; }
+  saveOpening(o: Parameters<DataApi["saveOpening"]>[0]): Promise<string> { return this.needsInternet("saveOpening", "Saving a job opening", [o]) as Promise<string>; }
+  deleteOpening(id: string): Promise<void> { return this.needsInternet("deleteOpening", "Deleting a job opening", [id]) as Promise<void>; }
+  saveCandidate(c: Parameters<DataApi["saveCandidate"]>[0]): Promise<string> { return this.needsInternet("saveCandidate", "Saving a candidate", [c]) as Promise<string>; }
+  setCandidateStage(id: string, stage: Stage): Promise<void> { return this.needsInternet("setCandidateStage", "Moving a candidate", [id, stage]) as Promise<void>; }
+  deleteCandidate(id: string): Promise<void> { return this.needsInternet("deleteCandidate", "Deleting a candidate", [id]) as Promise<void>; }
   getExport(from: Day, to: Day): Promise<ExportData> { return this.needsInternet("getExport", "Downloading CSV files", [from, to]); }
   listStaffCards(): Promise<StaffCard[]> { return this.needsInternet("listStaffCards", "The staff card register", []); }
   addStaffCard(input: NewStaffCard): Promise<string> { return this.needsInternet("addStaffCard", "Adding a staff card", [input]); }

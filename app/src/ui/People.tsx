@@ -10,6 +10,7 @@ import {
 import { Modal, fmtDay, useAction, useIsOffline, useToast } from "./kit.tsx";
 import { ActionButton, HoldButton, Loading } from "./fx.tsx";
 import { downloadText } from "./download.ts";
+import { monthLabel, slipHtml, type MySlip } from "../domain/payroll.ts";
 
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const dowOf = (d: string) => DOW[(new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7];
@@ -343,11 +344,13 @@ export function HrSettingsPage({ api }: { api: DataApi }) {
 }
 
 // ---------------------------------------------------------------- My work
-export function MyWorkPage({ api }: { api: DataApi }) {
+export function MyWorkPage({ api, hotelName = "" }: { api: DataApi; hotelName?: string }) {
   const offline = useIsOffline(); const toast = useToast(); const { busy, error, run } = useAction();
   const today = todayIn(); const ws = weekStart(today);
   const { data, err, load } = useHr(api, addDays(today, -7) < ws ? addDays(today, -7) : ws, addDays(ws, 6));
   const [ask, setAsk] = useState(false);
+  const [slips, setSlips] = useState<MySlip[]>([]);
+  useEffect(() => { api.getMyPayslips().then(setSlips).catch(() => {}); }, [api]);
   if (!data) return <><Banner err={err} offline={offline} />{!err && <Loading />}</>;
   const me = data.employees.find((e) => e.id === data.me.employee_id);
   if (!me) return <><div className="top"><div><h1>My work</h1></div></div><div className="banner">Your login is not linked to an employee record yet. Ask the owner or a manager to link it under People.</div></>;
@@ -384,6 +387,9 @@ export function MyWorkPage({ api }: { api: DataApi }) {
         {l.status === "pending" && <button className="btn sm sec" disabled={busy || offline} onClick={() => run(async () => { await api.cancelLeave(l.id); toast("Cancelled"); await load(); })}>Cancel</button>}
       </div>)}
     </div>
+    {slips.length > 0 && <div className="card" style={{ marginBottom: 14 }}><b>My pay slips</b>
+      {slips.map((m) => <div key={m.month} className="hr-row bt"><span>{monthLabel(m.month)} · <b>₹{Math.round(m.net).toLocaleString("en-IN")}</b>{m.status === "paid" && <span className="sm mute"> · paid</span>}</span>
+        <button className="btn sm sec" onClick={() => { const w = window.open("", "_blank"); if (w) { w.document.write(slipHtml(m.data, hotelName)); w.document.close(); } }}>Open</button></div>)}</div>}
     <div className="card"><b>My last days</b>
       {eachDay(addDays(today, -6), today).reverse().map((d) => { const c = dayCell(d, today, data.shifts, ros.find((r) => r.day === d), att.find((a) => a.day === d), lv, data.settings.late_grace_min); return <div key={d} className="hr-row bt"><span>{dowOf(d)} {fmtDay(d)}</span>
         <span>{c.state === "present" || c.state === "half" ? `${c.state === "half" ? "Half day · " : ""}${clockLabel(c.clockIn)}${c.clockOut ? " to " + clockLabel(c.clockOut) : " (in)"}${c.late ? " · late" : ""}` : c.state === "absent" ? "Absent" : c.state === "leave" ? "On leave" : c.state === "off" ? "Week-off" : ""}</span></div>; })}
