@@ -3,6 +3,7 @@
 // built and demonstrated without a server. The real rules live in supabase/migrations.
 import { addDays, isActive, nightsBetween, roomIsFree, todayIn } from "../domain/availability.ts";
 type OrderTypeM = import("../domain/types.ts").OrderType;
+import { readProfile, type GuestMark, type GuestNote, type GuestProfile, type NoteKind, type PrepTask, type Team } from "../domain/guestProfile.ts";
 import type { PushRules, PushSubscriptionInput } from "../domain/types.ts";
 import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, StayCardRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceInfo, AdvanceRow, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief } from "../domain/types.ts";
 import type { RestaurantTable, RestaurantTableInput, RestaurantOffer, RestaurantOfferInput, DiscountInput, KitchenLine, KotResult, StockItem, StockItemInput, DishStock, StockReason, RestaurantReport } from "../domain/types.ts";
@@ -54,6 +55,7 @@ export interface MemoryState {
   prefix: string; invoiceCounters: Array<[string, number]>; seq: number; n: number; provCounter: number;
   closes?: DayClose[];
   staffCards?: StaffCard[]; idRetentionDays?: number; staff?: HkStaff[]; creditNotes?: Array<CreditNote & { folioId: string }>;
+  profiles?: Array<[string, GuestProfile]>; gnotes?: Array<GuestNote & { guestId: string }>;
 }
 
 export interface MemoryOptions {
@@ -112,6 +114,7 @@ export class MemoryDataApi implements DataApi, PublicApi {
       cards: this.cards, folios: this.folios, hk: this.hk, tax: this.tax, prefix: this.prefix,
       invoiceCounters: [...this.invoiceCounters.entries()], seq: this.seq, n: this.n, provCounter: this.provCounter, closes: this.closes,
       staffCards: this.staffCards, idRetentionDays: this.idRetentionDays, staff: this.staff, creditNotes: this.creditNotes,
+      profiles: [...this.profiles.entries()], gnotes: this.gnotes,
     }));
   }
 
@@ -122,6 +125,7 @@ export class MemoryDataApi implements DataApi, PublicApi {
     this.cards = c.cards; this.folios = c.folios; this.hk = c.hk; this.tax = c.tax; this.prefix = c.prefix;
     this.invoiceCounters = new Map(c.invoiceCounters); this.seq = c.seq; this.n = c.n; this.provCounter = c.provCounter ?? 0; this.closes = c.closes ?? [];
     this.staffCards = c.staffCards ?? []; this.idRetentionDays = c.idRetentionDays ?? 180; this.staff = c.staff ?? []; this.creditNotes = c.creditNotes ?? [];
+    this.profiles = new Map(c.profiles ?? []); this.gnotes = c.gnotes ?? [];
   }
 
   hasHotel(): boolean { return !!this.hotel; }
@@ -170,6 +174,7 @@ export class MemoryDataApi implements DataApi, PublicApi {
     return this.hotel.id;
   }
 
+  private demoReturning = false;
   private seedDemo() {
     const today = this.today();
     const pat: BoardStatus[] = ["ready", "in_house", "arriving", "in_house", "cleaning", "in_house", "arriving", "ready", "out_of_order", "in_house"];
@@ -194,8 +199,19 @@ export class MemoryDataApi implements DataApi, PublicApi {
             checkIn: addDays(today, -1), checkOut: leaving ? today : addDays(today, 2), rate, advance: 1000 });
           this.openStay(res, room, null);
         } else {
-          this.addRes({ guestId: g.id, typeId: room.typeId, roomId: room.id, status: "booked", source: "phone",
+          const arr = this.addRes({ guestId: g.id, typeId: room.typeId, roomId: room.id, status: "booked", source: "phone",
             checkIn: today, checkOut: addDays(today, 2), rate, advance: 1000 });
+          if (!this.demoReturning) {
+            // one returning guest, so the guest profile has something to show
+            this.demoReturning = true;
+            this.addRes({ guestId: g.id, typeId: room.typeId, roomId: room.id, status: "checked_out", source: "phone", checkIn: addDays(today, -200), checkOut: addDays(today, -198), rate, advance: 0 });
+            this.addRes({ guestId: g.id, typeId: room.typeId, roomId: room.id, status: "checked_out", source: "booking_com", checkIn: addDays(today, -90), checkOut: addDays(today, -87), rate, advance: 0 });
+            const m = addDays(today, 1).slice(5);
+            this.profiles.set(g.id, { prefs: { diet: "jain", floor: "high", quiet: true, pillows: "2 extra", wake: "6:30" }, occasions: [{ label: "Anniversary", date: m }], companions: "Wife, two children", vip: false, updated_at: new Date().toISOString() });
+            const t = (daysAgo: number) => new Date(Date.now() - daysAgo * 86400000).toISOString();
+            this.gnotes.push({ id: this.id("gn"), guestId: g.id, kind: "issue", team: null, body: "The AC in the room was noisy at night", done: false, resolution: null, created_at: t(87), by: "Front desk", reservation_id: arr.id, done_at: null },
+              { id: this.id("gn"), guestId: g.id, kind: "praise", team: null, body: "Loved the Jain breakfast and the quick check-in", done: false, resolution: null, created_at: t(87), by: "Manager", reservation_id: null, done_at: null });
+          }
         }
       }
     });
@@ -1595,6 +1611,56 @@ export class MemoryDataApi implements DataApi, PublicApi {
     if (!x) throw new DataError("NOT_FOUND", "item not found");
     if (status === "returned" && !returnedTo?.trim()) throw new DataError("INVALID", "say who it was given to");
     x.status = status; x.returned_to = status === "returned" ? returnedTo!.trim() : null; x.closed_on = this.today();
+  }
+
+  private profiles = new Map<string, GuestProfile>();
+  private gnotes: Array<GuestNote & { guestId: string }> = [];
+  private needGuest(id: string) { this.needHotel(); if (!this.guests.some((g) => g.id === id)) throw new DataError("NOT_FOUND", "guest not found"); }
+  async getGuestProfile(guestId: string) {
+    this.needGuest(guestId);
+    const notes = this.gnotes.filter((n) => n.guestId === guestId).sort((a, b) => b.created_at.localeCompare(a.created_at)).map(({ guestId: _g, ...n }) => n as GuestNote);
+    return { profile: readProfile(this.profiles.get(guestId)), notes };
+  }
+  async saveGuestProfile(guestId: string, profile: GuestProfile) { this.needGuest(guestId); this.profiles.set(guestId, { ...readProfile(profile), updated_at: new Date().toISOString() }); }
+  async addGuestNote(guestId: string, n: { kind: NoteKind; body: string; reservation_id?: string | null; team?: Team | null }) {
+    this.needGuest(guestId);
+    if (!n.body.trim()) throw new DataError("INVALID", "write something first");
+    if (n.kind === "prep" && !n.team) throw new DataError("INVALID", "a preparation task needs a team");
+    const id = this.id("gn");
+    this.gnotes.push({ id, guestId, kind: n.kind, team: n.kind === "prep" ? n.team ?? null : null, body: n.body.trim(), done: false, resolution: null, created_at: new Date().toISOString(), by: "Front desk", reservation_id: n.reservation_id ?? null, done_at: null });
+    return id;
+  }
+  async setGuestNoteDone(noteId: string, done: boolean, resolution?: string) {
+    this.needHotel();
+    const n = this.gnotes.find((x) => x.id === noteId);
+    if (!n) throw new DataError("NOT_FOUND", "note not found");
+    n.done = done; n.done_at = done ? new Date().toISOString() : null; n.resolution = done ? (resolution?.trim() || null) : null;
+  }
+  async guestMarks(ids: string[]) {
+    this.needHotel();
+    const out: Record<string, GuestMark> = {};
+    for (const id of ids) {
+      if (!this.guests.some((g) => g.id === id)) continue;
+      const p = this.profiles.get(id), notes = this.gnotes.filter((n) => n.guestId === id);
+      out[id] = { visits: this.res.filter((r) => r.guestId === id && (r.status === "checked_in" || r.status === "checked_out")).length, vip: !!p?.vip,
+        open_issues: notes.filter((n) => (n.kind === "issue" || n.kind === "request") && !n.done).length,
+        has_profile: !!p && (Object.keys(readProfile(p).prefs).length > 0 || p.occasions.length > 0 || !!p.companions), notes: notes.filter((n) => n.kind !== "prep").length };
+    }
+    return out;
+  }
+  async listPrepTasks(team?: Team): Promise<PrepTask[]> {
+    this.needHotel();
+    const today = this.today();
+    const out: PrepTask[] = [];
+    for (const n of this.gnotes) {
+      if (n.kind !== "prep" || n.done || (team && n.team !== team)) continue;
+      const r = this.res.find((x) => x.id === n.reservation_id);
+      if (r && !((r.status === "booked" || r.status === "checked_in") && r.checkOut >= today)) continue;
+      const st = r ? this.stays.find((x) => x.resId === r.id) : null;
+      out.push({ id: n.id, body: n.body, team: n.team as Team, guest: this.guests.find((g) => g.id === n.guestId)?.name ?? "", guest_id: n.guestId,
+        room: this.rooms.find((x) => x.id === (st?.roomId ?? r?.roomId))?.number ?? "", check_in: r?.checkIn ?? null, check_out: r?.checkOut ?? null, created_at: n.created_at });
+    }
+    return out.sort((a, b) => (a.check_in ?? "").localeCompare(b.check_in ?? "") || a.created_at.localeCompare(b.created_at));
   }
 
   async getGuestHistory(guestId: string): Promise<GuestVisit[]> {

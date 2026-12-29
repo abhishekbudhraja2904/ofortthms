@@ -2,6 +2,7 @@
 // Works for a booking (filled in already) and for a walk-in (the booking is made behind the scenes).
 // After check-in the same panel moves on to making key cards.
 // Wording rule (docs/lock-sdk-notes.md): never say a key is cancelled "instantly" or "at the lock".
+import { GuestCard } from "./GuestProfile.tsx";
 import React, { useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { DataApi } from "../data/api.ts";
@@ -238,6 +239,8 @@ export function CheckInSheet({ api, lock, arrival, staff, onClose, onDone }: {
           <p>{fmtDay(arrival!.check_in)} to {fmtDay(arrival!.check_out)} · {arrival!.nights} night{arrival!.nights > 1 ? "s" : ""}<br /><span className="sm mute">{arrival!.type_name} · {arrival!.adults} adult{arrival!.adults > 1 ? "s" : ""}{arrival!.notes ? " · " + arrival!.notes : ""}</span></p>
         )}
       </Sec>
+
+      {!walkIn && !hls && !offline && <GuestCard api={api} guestId={arrival!.guest_id} name={arrival!.guest_name} stay={{ reservation_id: arrival!.id, check_in: arrival!.check_in, check_out: arrival!.check_out }} />}
 
       <Sec title="Room">
         {assigned ? (

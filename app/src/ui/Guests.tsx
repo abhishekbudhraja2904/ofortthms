@@ -1,4 +1,6 @@
 // Level 1: the guest list. Find anyone by name or phone, and see every stay they have had.
+import { GuestBadges, GuestProfileModal } from "./GuestProfile.tsx";
+import type { GuestMark } from "../domain/guestProfile.ts";
 import React, { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { GuestSummary, GuestVisit } from "../domain/types.ts";
@@ -15,6 +17,8 @@ export function GuestsPage({ api, canBlock, initial }: { api: DataApi; canBlock:
   const [visits, setVisits] = useState<GuestVisit[] | null>(null);
   const [edit, setEdit] = useState<GuestSummary | null>(null);
   const [fl, setFl] = useState({ notes: "", blocked: false, reason: "" });
+  const [marks, setMarks] = useState<Record<string, GuestMark>>({});
+  const [profile, setProfile] = useState<GuestSummary | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveErr, setSaveErr] = useState("");
   const startEdit = (g: GuestSummary) => { setEdit(g); setFl({ notes: g.notes ?? "", blocked: !!g.blocked, reason: g.block_reason ?? "" }); setSaveErr(""); };
@@ -26,7 +30,7 @@ export function GuestsPage({ api, canBlock, initial }: { api: DataApi; canBlock:
   };
 
   const load = useCallback(async (text: string) => {
-    try { setRows(await api.listGuests(text)); setError(""); } catch (e) { setError((e as Error).message); }
+    try { const g = await api.listGuests(text); setRows(g); setError(""); api.guestMarks(g.map((x) => x.id)).then(setMarks).catch(() => {}); } catch (e) { setError((e as Error).message); }
   }, [api]);
   useEffect(() => { const t = setTimeout(() => load(q), 250); return () => clearTimeout(t); }, [q, load]);
 
@@ -49,8 +53,9 @@ export function GuestsPage({ api, canBlock, initial }: { api: DataApi; canBlock:
         {(rows ?? []).map((g) => (
           <div key={g.id} style={{ borderTop: "1px solid var(--line)", padding: "10px 0" }}>
             <div className="arr">
-              <div><b>{g.name}</b> <span className="sm mute">· {g.phone ?? "no phone"} · {g.stays === 1 ? "1 stay" : `${g.stays} stays`}{g.last_visit ? ` · last ${fmtDay(g.last_visit)}` : ""}{g.id_on_file ? "" : " · no ID"}</span></div>
+              <div><b>{g.name}</b><GuestBadges mark={marks[g.id]} /> <span className="sm mute">· {g.phone ?? "no phone"} · {g.stays === 1 ? "1 stay" : `${g.stays} stays`}{g.last_visit ? ` · last ${fmtDay(g.last_visit)}` : ""}{g.id_on_file ? "" : " · no ID"}</span></div>
               <div style={{ display: "flex", gap: 6 }}>
+                <button className="btn sm" onClick={() => setProfile(g)}>Profile</button>
                 <button className="btn sm sec" onClick={() => startEdit(g)}>Notes</button>
                 <button className="btn sm sec" onClick={() => toggle(g)}>{open === g.id ? "Hide" : "Stays"}</button>
               </div>
@@ -80,6 +85,7 @@ export function GuestsPage({ api, canBlock, initial }: { api: DataApi; canBlock:
           </div>
         ))}
       </div>
+      {profile && <GuestProfileModal api={api} guestId={profile.id} name={profile.name} onClose={() => { setProfile(null); load(q); }} />}
       {edit && (
         <Modal title={`Notes: ${edit.name}`} onClose={() => setEdit(null)}>
           <div className="field"><label className="f" htmlFor="gf-notes">Private notes (only the hotel sees these)</label>

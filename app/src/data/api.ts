@@ -4,6 +4,7 @@
 import type { PushRules, PushSubscriptionInput } from "../domain/types.ts";
 import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, StayCardRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
+import type { GuestMark, GuestNote, GuestProfile, NoteKind, PrepTask, Team } from "../domain/guestProfile.ts";
 import type { ServiceState } from "../domain/service.ts";
 import type { ReportData } from "../domain/report.ts";
 import type {
@@ -392,6 +393,16 @@ export interface DataApi {
   addLostItem(i: NewLostItem): Promise<string>;
   closeLostItem(id: string, status: "returned" | "discarded", returnedTo?: string): Promise<void>;
   getGuestHistory(guestId: string): Promise<GuestVisit[]>;
+  /** What the hotel remembers about a guest: preferences, occasions, and the notes from every stay. Everyone on staff but the accountant. */
+  getGuestProfile(guestId: string): Promise<{ profile: GuestProfile; notes: GuestNote[] }>;
+  saveGuestProfile(guestId: string, profile: GuestProfile): Promise<void>;
+  addGuestNote(guestId: string, note: { kind: NoteKind; body: string; reservation_id?: string | null; team?: Team | null }): Promise<string>;
+  /** Marks a problem or a preparation task done (with what was done about it), or opens it again. */
+  setGuestNoteDone(noteId: string, done: boolean, resolution?: string): Promise<void>;
+  /** A small summary per guest for lists: returning, VIP, open issues. */
+  guestMarks(guestIds: string[]): Promise<Record<string, GuestMark>>;
+  /** Open preparation tasks for housekeeping or the restaurant, with the room and the guest. */
+  listPrepTasks(team?: Team): Promise<PrepTask[]>;
   /** Owner or manager. Clears IDs past their retention date. Returns how many guests. */
   purgeExpiredIds(): Promise<number>;
 }

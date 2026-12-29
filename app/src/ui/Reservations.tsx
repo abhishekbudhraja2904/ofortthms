@@ -1,3 +1,5 @@
+import { GuestBadges } from "./GuestProfile.tsx";
+import type { GuestMark } from "../domain/guestProfile.ts";
 import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { CheckinLinkWindow } from "./GuestLinks.tsx";
 import type { DataApi } from "../data/api.ts";
@@ -30,6 +32,7 @@ export function Reservations({ api, initial, lock, staff = "" }: { api: DataApi;
   const [adv, setAdv] = useState<ReservationRow | null>(null);
   const [group, setGroup] = useState<string | null>(initial?.startsWith("group:") ? initial.slice(6) : null);
   const [loadError, setLoadError] = useState("");
+  const [marks, setMarks] = useState<Record<string, GuestMark>>({});
 
   const load = useCallback(async () => {
     try {
@@ -37,6 +40,7 @@ export function Reservations({ api, initial, lock, staff = "" }: { api: DataApi;
       const r = await api.listReservations(
         tab === "cancelled" ? { statuses: ["cancelled"], q } : tab === "today" ? { arrivingOn: today, q } : { q });
       setRows(r); setLoadError("");
+      api.guestMarks([...new Set(r.map((x) => x.guest_id))]).then(setMarks).catch(() => {});
       api.heldAdvances().then(setHeld).catch(() => {});
     } catch (e) { setLoadError((e as Error).message); }
   }, [api, tab, q]);
@@ -63,7 +67,7 @@ export function Reservations({ api, initial, lock, staff = "" }: { api: DataApi;
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id} style={{ borderTop: "1px solid var(--line, #B0C1DD)" }}>
-                    <td style={{ padding: 10 }}><b>{r.guest_name}</b>{r.group_id && <button className="gchip" onClick={() => setGroup(r.group_id!)}>Group: {r.group_name}</button>}<div className="sm mute">{r.guest_phone ?? "no phone"}</div><div className="sm mute">{sourceLabel(r.source)}{r.external_ref ? " · " + r.external_ref : ""}{r.notes?.startsWith("[Paid by") ? " · paid by site" : ""}</div></td>
+                    <td style={{ padding: 10 }}><b>{r.guest_name}</b><GuestBadges mark={marks[r.guest_id]} />{r.group_id && <button className="gchip" onClick={() => setGroup(r.group_id!)}>Group: {r.group_name}</button>}<div className="sm mute">{r.guest_phone ?? "no phone"}</div><div className="sm mute">{sourceLabel(r.source)}{r.external_ref ? " · " + r.external_ref : ""}{r.notes?.startsWith("[Paid by") ? " · paid by site" : ""}</div></td>
                     <td style={{ padding: 10 }}>{fmtDay(r.check_in)} to {fmtDay(r.check_out)}<div className="sm mute">{r.nights} night{r.nights > 1 ? "s" : ""} · {r.type_name}</div></td>
                     <td style={{ padding: 10 }}>{r.room_number ?? <span className="mute">Not assigned</span>}</td>
                     <td style={{ padding: 10 }}>{inr(r.nightly_rate)}</td>

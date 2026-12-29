@@ -10,6 +10,7 @@
 //    example, another PC booked the same room) is put on a "needs attention" list and is never lost.
 //  * A bill printed offline is a PROVISIONAL bill. The real GST invoice is numbered by the server when
 //    the PC reconnects, so invoice numbers stay in sequence. The list of provisional-to-real numbers is kept.
+import type { GuestMark, GuestNote, GuestProfile, NoteKind, PrepTask, Team } from "../domain/guestProfile.ts";
 import type { PushRules, PushSubscriptionInput } from "../domain/types.ts";
 import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, StayCardRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
@@ -567,6 +568,12 @@ export class OfflineApi implements DataApi, OfflineControl {
   listDayCloses(limit?: number): Promise<DayClose[]> { return this.needsInternet("listDayCloses", "Day close", [limit]); }
   closeDay(input: NewDayClose): Promise<DayClose> { return this.needsInternet("closeDay", "Closing a day", [input]); }
   reopenDay(day: Day, reason: string): Promise<void> { return this.needsInternet("reopenDay", "Reopening a day", [day, reason]); }
+  getGuestProfile(guestId: string): Promise<{ profile: GuestProfile; notes: GuestNote[] }> { return this.needsInternet("getGuestProfile", "Guest profiles", [guestId]) as Promise<{ profile: GuestProfile; notes: GuestNote[] }>; }
+  saveGuestProfile(guestId: string, profile: GuestProfile): Promise<void> { return this.needsInternet("saveGuestProfile", "Saving a guest profile", [guestId, profile]) as Promise<void>; }
+  addGuestNote(guestId: string, note: { kind: NoteKind; body: string; reservation_id?: string | null; team?: Team | null }): Promise<string> { return this.needsInternet("addGuestNote", "Saving a guest note", [guestId, note]) as Promise<string>; }
+  setGuestNoteDone(noteId: string, done: boolean, resolution?: string): Promise<void> { return this.needsInternet("setGuestNoteDone", "Updating a guest note", [noteId, done, resolution]) as Promise<void>; }
+  guestMarks(guestIds: string[]): Promise<Record<string, GuestMark>> { return this.needsInternet("guestMarks", "Guest profiles", [guestIds]) as Promise<Record<string, GuestMark>>; }
+  listPrepTasks(team?: Team): Promise<PrepTask[]> { return this.needsInternet("listPrepTasks", "Guest preparation tasks", [team]) as Promise<PrepTask[]>; }
   getExport(from: Day, to: Day): Promise<ExportData> { return this.needsInternet("getExport", "Downloading CSV files", [from, to]); }
   listStaffCards(): Promise<StaffCard[]> { return this.needsInternet("listStaffCards", "The staff card register", []); }
   addStaffCard(input: NewStaffCard): Promise<string> { return this.needsInternet("addStaffCard", "Adding a staff card", [input]); }

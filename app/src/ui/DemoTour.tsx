@@ -72,7 +72,7 @@ const TRY: { text: string; go: [string, string?] }[] = [
 ];
 
 const CSS = `
-.dm-dock{position:fixed;right:20px;top:24px;height:44px;box-sizing:border-box;z-index:92;display:flex;gap:6px;align-items:center;background:var(--navy);color:#fff;border-radius:14px;padding:6px 6px 6px 12px;box-shadow:0 8px 28px rgba(8,20,48,.35)}
+.dm-dock{position:fixed;right:20px;top:24px;height:44px;box-sizing:border-box;z-index:40;display:flex;gap:6px;align-items:center;background:var(--navy);color:#fff;border-radius:14px;padding:6px 6px 6px 12px;box-shadow:0 8px 28px rgba(8,20,48,.35)}
 .dm-dock span{font-size:12px;opacity:.8;margin-right:4px}
 .dm-dock button{border:0;border-radius:9px;padding:7px 11px;font-weight:600;font-size:13px;background:rgba(255,255,255,.14);color:#fff}
 .dm-dock button:hover{background:rgba(255,255,255,.26)}
@@ -97,7 +97,7 @@ const CSS = `
 .dm-tip .dm-btns .dm-x{margin-left:auto;border:0;background:none;color:#5B6B86;font-weight:500;font-size:13px;text-decoration:underline;padding:4px}
 .dm-tip .dm-cta{margin-top:10px;padding:10px 12px;background:#F1F5FC;border-radius:10px;font-size:14px;line-height:1.6}
 .dm-tip .dm-cta a{color:#1D5FD1;font-weight:600}
-.dm-try{position:fixed;right:20px;top:76px;z-index:80;width:min(350px,calc(100vw - 28px));max-height:70vh;overflow:auto;background:#fff;color:#0A1F44;border-radius:14px;padding:14px 14px 8px;box-shadow:0 14px 44px rgba(0,0,0,.38)}
+.dm-try{position:fixed;right:20px;top:76px;z-index:41;width:min(350px,calc(100vw - 28px));max-height:70vh;overflow:auto;background:#fff;color:#0A1F44;border-radius:14px;padding:14px 14px 8px;box-shadow:0 14px 44px rgba(0,0,0,.38)}
 .dm-try h3{font-family:'Space Grotesk',Inter,sans-serif;font-size:17px;margin:0 0 2px}
 .dm-try .dm-sub{font-size:13px;color:#5B6B86;margin:0 0 8px}
 .dm-try li{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line, #B0C1DD);font-size:14px;line-height:1.35}

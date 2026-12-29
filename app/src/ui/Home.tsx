@@ -1,6 +1,8 @@
 // Reception home: what needs doing now, what to keep an eye on, and a room count.
 // Do now: overdue (past check-out time plus the hotel's grace, and bookings that never arrived), arriving today,
 // leaving today. Keep an eye on: maintenance, IDs to collect, out of order, approvals.
+import { GuestBadges, PrepList } from "./GuestProfile.tsx";
+import type { GuestMark } from "../domain/guestProfile.ts";
 import React, { useCallback, useContext, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { BoardRoom, ReservationRow, StaffRole } from "../domain/types.ts";
@@ -30,6 +32,7 @@ export function HomePage({ api, lock, staff, role, go }: { api: DataApi; lock?: 
   const [now, setNow] = useState(() => Date.now());
   const boss = role === null || role === "owner" || role === "manager";
 
+  const [marks, setMarks] = useState<Record<string, GuestMark>>({});
   const load = useCallback(async () => {
     try {
       const today = todayIn();
@@ -46,6 +49,7 @@ export function HomePage({ api, lock, staff, role, go }: { api: DataApi; lock?: 
         api.listGuestIdStatus().catch(() => []),
         boss ? api.listApprovals().catch(() => null) : Promise.resolve(null),
       ]);
+      api.guestMarks(arrivals.map((a) => a.guest_id)).then(setMarks).catch(() => {});
       const open = tickets.filter((t) => t.status !== "done");
       setD({
         board, arrivals, missed,
@@ -84,6 +88,7 @@ export function HomePage({ api, lock, staff, role, go }: { api: DataApi; lock?: 
     <>
       <div className="top"><div><h1>{hello}</h1><p className="mute">{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</p></div>
         <div style={{ display: "flex", gap: 10 }}><button className="btn sec" onClick={() => go.reservations("new")}>+ New booking</button><button className="btn sec" onClick={() => go.reservations("newgroup")}>+ Group booking</button><button className="btn" onClick={() => setCheckIn("walkin")}>+ Walk-in</button></div></div>
+      <PrepList api={api} team="front_desk" />
       <div className="hgrid">
         <div className="card">
           <h2>Do now</h2>
@@ -101,7 +106,7 @@ export function HomePage({ api, lock, staff, role, go }: { api: DataApi; lock?: 
             const st = roomState(a.room_id);
             const dirty = st === "cleaning" || st === "out_of_order" || st === "in_house";
             return <Row key={a.id} title={`${a.guest_name} · ${a.type_name} · ${a.nights} night${a.nights > 1 ? "s" : ""}`}
-              sub={<>{a.room_number ? "Room " + a.room_number : "No room yet"}{dirty && <span className="hwarn"> · {st === "in_house" ? "guest still in" : st === "out_of_order" ? "out of order" : "not clean yet"}</span>}</>}
+              sub={<>{a.room_number ? "Room " + a.room_number : "No room yet"}<GuestBadges mark={marks[a.guest_id]} />{dirty && <span className="hwarn"> · {st === "in_house" ? "guest still in" : st === "out_of_order" ? "out of order" : "not clean yet"}</span>}</>}
               act={<button className="btn sm" onClick={() => setCheckIn(a)}>Check in</button>} />;
           })}
           {leaving.length > 0 && <div className="hgrp">Leaving today · {leaving.length}</div>}

@@ -1,5 +1,6 @@
 // W6: phone-first housekeeping. Rooms in order of need, one big button per room,
 // and quick ways to report a problem or a found item from the room itself.
+import { PrepList } from "./GuestProfile.tsx";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { BoardRoom, HkStaff, HkTask, StaffRole, TicketPriority } from "../domain/types.ts";
@@ -86,6 +87,7 @@ export function HousekeepingPage({ api, role, onChanged }: { api: DataApi; role?
 
   return (
     <div className="hk">
+      <PrepList api={api} team="housekeeping" />
       <div className="hktop">
         <h1>{effView === "mine" ? "My rooms" : "Housekeeping"}</h1>
         {meName && isHk && <span className="mute">{meName}</span>}

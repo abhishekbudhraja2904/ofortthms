@@ -2,6 +2,7 @@ import { emptyServiceState, type ServiceState } from "../domain/service.ts";
 // The real back end: a thin layer over the views and functions in supabase/migrations.
 // Takes a supabase-js client (v2) so this file does not need the package itself.
 // NOT TESTED AGAINST A LIVE SUPABASE PROJECT. The database side (0001 to 0004) is tested; see docs/stage-1-2.md.
+import { readNotes, readProfile, type PrepTask } from "../domain/guestProfile.ts";
 import type { PushRules, PushSubscriptionInput } from "../domain/types.ts";
 import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, StayCardRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
 import type { AuthApi, DataApi } from "./api.ts";
@@ -692,6 +693,15 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
       if (status === "returned" && !returnedTo?.trim()) throw new DataError("INVALID", "say who it was given to");
       await run(sb.from("lost_found").update({ status, returned_to: status === "returned" ? returnedTo!.trim() : null, closed_on: todayIn() }).eq("id", id));
     },
+    async getGuestProfile(guestId) {
+      const r = await run<any>(sb.rpc("guest_profile_get", { p_guest: guestId }));
+      return { profile: readProfile(r?.profile), notes: readNotes(r?.notes) };
+    },
+    async saveGuestProfile(guestId, profile) { await run(sb.rpc("guest_profile_save", { p_guest: guestId, p_profile: { prefs: profile.prefs, occasions: profile.occasions, companions: profile.companions, vip: profile.vip } })); },
+    async addGuestNote(guestId, n) { return await run<string>(sb.rpc("guest_note_add", { p_guest: guestId, p_kind: n.kind, p_body: n.body, p_reservation: n.reservation_id ?? null, p_team: n.team ?? null })); },
+    async setGuestNoteDone(noteId, done, resolution) { await run(sb.rpc("guest_note_done", { p_note: noteId, p_done: done, p_resolution: resolution ?? null })); },
+    async guestMarks(ids) { return ids.length ? ((await run<any>(sb.rpc("guest_marks", { p_guests: ids }))) ?? {}) : {}; },
+    async listPrepTasks(team) { return ((await run<any[]>(sb.rpc("guest_prep_tasks", { p_team: team ?? null }))) ?? []) as PrepTask[]; },
     async getGuestHistory(guestId) {
       const rows = await run<any[]>(sb.from("reservations").select("id,check_in,check_out,status,room_id,room_types(name),rooms(number)").eq("guest_id", guestId).order("check_in", { ascending: false }));
       const ids = rows.map((r) => r.id);

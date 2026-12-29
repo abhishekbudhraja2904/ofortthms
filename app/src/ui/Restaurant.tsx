@@ -1,4 +1,5 @@
 // Restaurant: menu, table/parcel/room bills, payment with its own GST invoice (RS series), or charge to a room.
+import { PrepList } from "./GuestProfile.tsx";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { BoardRoom, DishStock, MenuItem, MenuItemInput, OrderType, PaymentMode, RestaurantBill, RestaurantBillDetail, RestaurantOffer, RestaurantTable, StaffRole, StockItem } from "../domain/types.ts";
@@ -28,6 +29,7 @@ export function RestaurantPage({ api, role }: { api: DataApi; role: StaffRole | 
       <div className="pagetabs" role="tablist">
         {tabs.filter((t) => t.show).map((t) => <button key={t.key} role="tab" aria-selected={tab === t.key} className={tab === t.key ? "on" : ""} onClick={() => setTab(t.key)}>{t.label}</button>)}
       </div>
+      {tab === "orders" && <PrepList api={api} team="restaurant" />}
       {tab === "orders" && <Orders api={api} role={role} />}
       {tab === "stock" && canSetup && <StockPage api={api} />}
       {tab === "report" && canReport && <RestaurantReportPage api={api} />}
