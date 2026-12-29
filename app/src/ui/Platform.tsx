@@ -526,7 +526,7 @@ export function PlatformPage({ api }: { api: DataApi }) {
 }
 
 /** Switch each look-and-feel effect on or off for every hotel. Anything not listed here stays on. */
-function LookAndFeel({ api }: { api: DataApi }) {
+export function LookAndFeel({ api }: { api: DataApi }) {
   const { saved, setSaved } = useFx();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");

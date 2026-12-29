@@ -78,6 +78,7 @@ const TRY: { text: string; go: [string, string?] }[] = [
   { text: "Look at the rate suggestions and accept one", go: ["Revenue", "Rate suggestions"] },
   { text: "Read the revenue report with its suggestions", go: ["Revenue", "Revenue report"] },
   { text: "Open the Tally export", go: ["Billing", "Tally export"] },
+  { text: "Switch the small animations on or off and see the demo change", go: ["Look and feel"] },
   { text: "Switch to the dark theme (bottom of the menu)", go: ["Today"] },
 ];
 

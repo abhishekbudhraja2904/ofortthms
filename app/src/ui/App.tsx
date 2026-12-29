@@ -24,7 +24,7 @@ import { Reservations } from "./Reservations.tsx";
 import { FeaturesCtx, HotelCtx, Modal, OfflineCtx, PasswordInput, ToastProvider, useAction, useToast } from "./kit.tsx";
 import { HotelStaffPage } from "./HotelStaff.tsx";
 import { GuestsPage } from "./Guests.tsx";
-import { PlatformPage } from "./Platform.tsx";
+import { PlatformPage, LookAndFeel } from "./Platform.tsx";
 import { OfflineBar, useOfflineStatus } from "./OfflineBar.tsx";
 import type { OfflineControl } from "../data/offline.ts";
 import { Wizard } from "./Wizard.tsx";
@@ -53,7 +53,7 @@ import type { BoardRoom, ReservationRow } from "../domain/types.ts";
 import { NotificationsModal } from "./Notifications.tsx";
 import { goPage } from "../domain/push.ts";
 
-type Page = "revreport" | "tally" | "revenue" | "revsuggest" | "revcal" | "revrules" | "lockreport" | "sites" | "home" | "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "rates" | "maintenance" | "lostfound" | "platform" | "restaurant" | "banquet" | "service" | "lockcare" | "svcguides" | "svcrooms" | "svcyearly" | "svcrefer" | "formc" | "bookreq" | "phonekeys" | "guide";
+type Page = "revreport" | "tally" | "revenue" | "revsuggest" | "revcal" | "revrules" | "lockreport" | "sites" | "home" | "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "rates" | "maintenance" | "lostfound" | "platform" | "restaurant" | "banquet" | "service" | "lockcare" | "svcguides" | "svcrooms" | "svcyearly" | "svcrefer" | "formc" | "bookreq" | "phonekeys" | "guide" | "lookfeel";
 
 /** Menu entries that hold several pages show them as tabs at the top, so the menu stays short. The first page is where the entry opens. */
 const TABS: Partial<Record<Page, { page: Page; label: string }[]>> = {
@@ -92,6 +92,7 @@ const NAV: { group: string; items: { page: Page; label: string; icon: string }[]
     { page: "service", label: "Service", icon: "M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.2-.6-.6-2.2z" },
     { page: "help", label: "Help and support", icon: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3 M12 17h.01" },
     { page: "guide", label: "Setup guide", icon: "M9 11l3 3L22 4 M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" },
+    { page: "lookfeel", label: "Look and feel", icon: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" },
   ] },
 ];
 const PLATFORM_NAV = { group: "Platform", items: [{ page: "platform" as Page, label: "All hotels", icon: "M3 21h18 M5 21V7l7-4 7 4v14 M9 9h2 M13 9h2 M9 13h2 M13 13h2" }] };
@@ -147,13 +148,13 @@ function ChangePassword({ api, onClose, required, onSignOut }: { api: DataApi; o
   return <Modal title="Change my password" onClose={onClose}>{form}</Modal>;
 }
 
-type AppProps = { api: DataApi; auth?: AuthApi; lock?: LockProvider; offline?: OfflineControl; demo?: { down: boolean; toggle: () => void }; /** The public demo has no hotel plan, so it shows the Lock report anyway. */ showLockReport?: boolean };
+type AppProps = { api: DataApi; auth?: AuthApi; lock?: LockProvider; offline?: OfflineControl; demo?: { down: boolean; toggle: () => void }; /** The public demo has no hotel plan, so it shows the Lock report anyway. */ showLockReport?: boolean; /** The public demo has no Platform page, so it gets the Look and feel switches as a page of its own. */ showLookAndFeel?: boolean };
 /** The whole app sits inside the look-and-feel switches (Platform page, "Look and feel"). */
 export function App(props: AppProps) {
   return <FxProvider api={props.api}><AppShell {...props} /></FxProvider>;
 }
 
-function AppShell({ api, auth, lock: lockIn, offline, demo, showLockReport }: AppProps) {
+function AppShell({ api, auth, lock: lockIn, offline, demo, showLockReport, showLookAndFeel }: AppProps) {
   const [staff, setStaff] = useState("Front desk");
   const [theme, setTheme] = useState<"light" | "dark">(() => (document.documentElement.dataset.theme === "dark" ? "dark" : "light"));
   const flipTheme = () => {
@@ -301,7 +302,7 @@ function AppShell({ api, auth, lock: lockIn, offline, demo, showLockReport }: Ap
           <div className="hotelbox"><span>Hotel</span>{hotel.name}</div>
           <div className="sidescroll">
           <nav className="nav" ref={navRef}>
-            {(admin ? [...NAV, PLATFORM_NAV] : NAV).map((g) => ({ ...g, items: g.items.filter((it) => canSee(role, it.page) && (!(it.page === "restaurant" || it.page === "banquet") || !!feats?.features.includes(it.page)) && (it.page !== "phonekeys" || (canSetLocks && !!feats?.features.includes("phone_keys")))) })).filter((g) => g.items.length > 0).map((g) => (
+            {(admin ? [...NAV, PLATFORM_NAV] : NAV).map((g) => ({ ...g, items: g.items.filter((it) => canSee(role, it.page) && (!(it.page === "restaurant" || it.page === "banquet") || !!feats?.features.includes(it.page)) && (it.page !== "phonekeys" || (canSetLocks && !!feats?.features.includes("phone_keys"))) && (it.page !== "lookfeel" || !!showLookAndFeel)) })).filter((g) => g.items.length > 0).map((g) => (
               <React.Fragment key={g.group}>
                 <div className="grp">{g.group}</div>
                 {g.items.map((it) => (
@@ -359,6 +360,7 @@ function AppShell({ api, auth, lock: lockIn, offline, demo, showLockReport }: Ap
           {page === "lockreport" && <LockReportPage api={api} />}
           {page === "carddesk" && <CardDeskPage api={api} lock={lock} goBilling={() => setPage("billing")} />}
           {page === "platform" && <PlatformPage api={api} />}
+          {page === "lookfeel" && showLookAndFeel && <div><div className="top"><div><h1>Look and feel</h1><p className="mute">Switch each small animation on or off and watch the demo change straight away.</p></div></div><LookAndFeel api={api} /></div>}
           {page === "guests" && <GuestsPage key={guestArg ?? "all"} api={api} initial={guestArg} canBlock={role === null || role === "owner" || role === "manager"} />}
           {page === "help" && <HelpPage />}
           {page === "tape" && <TapeChartPage api={api} goReservations={goRes} />}
