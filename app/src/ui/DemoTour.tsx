@@ -55,6 +55,11 @@ const STEPS: Step[] = [
   { nav: "Restaurant", tab: "Sales", find: pageTop, title: "Restaurant sales", body: "Sales, how guests paid, best sellers and every discount given, for today, yesterday, a week or a month." },
   { nav: "Billing", tab: "Bills", find: pageTop, title: "Bills and GST invoices", body: "Every guest's bill in one place, with GST invoices you can print." },
   { nav: "Day close and cash", tab: "Day close", find: pageTop, title: "Close the day", body: "At night, check the day's money. Cash handover and approvals are in the tabs beside it." },
+  { nav: "Guests", tab: "Guests", find: pageTop, title: "Guest profiles", body: "Open a guest's Profile to see their food and room preferences, special days, feedback from last time and stay history. The returning guests are marked, and the HMS suggests what to prepare." },
+  { nav: "Keys and cards", tab: "Lock report", find: pageTop, title: "Lock report", body: "Door opening history, battery levels, cards and phone keys given, and any alerts, for every smart lock. You can download it." },
+  { nav: "Revenue", tab: "Rate suggestions", find: pageTop, title: "Revenue: rate suggestions", body: "For each night and room type the HMS suggests a rate, says why, and the owner accepts it with one tap. It uses how full you are, the day of the week, events and nearby hotels." },
+  { nav: "Revenue", tab: "Revenue report", find: pageTop, title: "Revenue report", body: "Revenue by booking channel, commission, performance against the period before, and plain suggestions on what to do." },
+  { nav: "Billing", tab: "Tally export", find: pageTop, title: "Export to Tally", body: "Download your sales and payments as one file your accountant imports into Tally. Pick a date range and set the ledger names once." },
   { nav: "Reports", find: pageTop, title: "Reports for the owner", body: "How the hotel is doing, in numbers you can print or save." },
   { find: () => null, end: true, title: "That is the tour", body: "Everything you saw works on real hotel data too. You are now free to click around. Nothing here is saved, and Reset puts it all back." },
 ];
@@ -68,6 +73,11 @@ const TRY: { text: string; go: [string, string?] }[] = [
   { text: "Watch the stock go down after a kitchen ticket", go: ["Restaurant", "Stock"] },
   { text: "See the restaurant sales report", go: ["Restaurant", "Sales"] },
   { text: "Look at a guest's bill and the GST invoice", go: ["Billing", "Bills"] },
+  { text: "Open a returning guest's profile and read what they liked last time", go: ["Guests", "Guests"] },
+  { text: "See the lock report: door history, batteries and alerts", go: ["Keys and cards", "Lock report"] },
+  { text: "Look at the rate suggestions and accept one", go: ["Revenue", "Rate suggestions"] },
+  { text: "Read the revenue report with its suggestions", go: ["Revenue", "Revenue report"] },
+  { text: "Open the Tally export", go: ["Billing", "Tally export"] },
   { text: "Switch to the dark theme (bottom of the menu)", go: ["Today"] },
 ];
 

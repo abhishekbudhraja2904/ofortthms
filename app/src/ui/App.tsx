@@ -147,13 +147,13 @@ function ChangePassword({ api, onClose, required, onSignOut }: { api: DataApi; o
   return <Modal title="Change my password" onClose={onClose}>{form}</Modal>;
 }
 
-type AppProps = { api: DataApi; auth?: AuthApi; lock?: LockProvider; offline?: OfflineControl; demo?: { down: boolean; toggle: () => void } };
+type AppProps = { api: DataApi; auth?: AuthApi; lock?: LockProvider; offline?: OfflineControl; demo?: { down: boolean; toggle: () => void }; /** The public demo has no hotel plan, so it shows the Lock report anyway. */ showLockReport?: boolean };
 /** The whole app sits inside the look-and-feel switches (Platform page, "Look and feel"). */
 export function App(props: AppProps) {
   return <FxProvider api={props.api}><AppShell {...props} /></FxProvider>;
 }
 
-function AppShell({ api, auth, lock: lockIn, offline, demo }: AppProps) {
+function AppShell({ api, auth, lock: lockIn, offline, demo, showLockReport }: AppProps) {
   const [staff, setStaff] = useState("Front desk");
   const [theme, setTheme] = useState<"light" | "dark">(() => (document.documentElement.dataset.theme === "dark" ? "dark" : "light"));
   const flipTheme = () => {
@@ -214,7 +214,7 @@ function AppShell({ api, auth, lock: lockIn, offline, demo }: AppProps) {
   const [featsFresh, setFeatsFresh] = useState(false);
   const [feats, setFeats] = useState<HotelFeatures | null>(() => { try { return JSON.parse(localStorage.getItem("ofortt.features") || "null"); } catch { return null; } });
   const hls = isHls(feats?.features);
-  const tabOk = (t: { page: Page }) => canSee(role, t.page) && (t.page !== "lockreport" || !!feats?.features.includes("phone_keys"));
+  const tabOk = (t: { page: Page }) => canSee(role, t.page) && (t.page !== "lockreport" || !!showLockReport || !!feats?.features.includes("phone_keys"));
   const navRef = useGlide<HTMLElement>("button.on");
   const tabsRef = useGlide<HTMLDivElement>("button.on");
   // A lock-software-only hotel lands on its own pages, not on a locked HMS page.

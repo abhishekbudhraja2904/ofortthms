@@ -17,7 +17,7 @@ function Root() {
   React.useEffect(() => { const h = () => setHash(location.hash); window.addEventListener("hashchange", h); return () => window.removeEventListener("hashchange", h); }, []);
   const pub = parsePublicRoute(hash);
   if (pub) return pub.kind === "book" ? <PublicBookPage api={server} slug={pub.key} /> : <PublicCheckinPage api={server} token={pub.key} />;
-  return <><App api={server} lock={lock} /><DemoKit /></>;
+  return <><App api={server} lock={lock} showLockReport /><DemoKit /></>;
 }
 
 (async () => {
