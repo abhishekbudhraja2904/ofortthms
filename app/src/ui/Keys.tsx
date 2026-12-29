@@ -151,7 +151,7 @@ export function KeysPanel({ api, lock, stayId, staff, onChanged }: { api: DataAp
     const ok = await act(async () => {
       await lock.writeLostCard({ reference: `lost-${stay.stay_id}-dai${lostIds.dai}`, dai: lostIds.dai, validFrom: stay.checked_in_at, lostCardIds: lostIds.ids });
     });
-    if (ok) { toast("Lost-card card written"); setNote("Lost-card card written. Someone must carry it to the door and use it there before the lock refuses the old key."); setLostIds(null); }
+    if (ok) { toast("Blocking card written"); setNote("Blocking card written. Someone must carry it to the door and use it there before the lock refuses the old key."); setLostIds(null); }
   };
 
   return (
@@ -167,7 +167,7 @@ export function KeysPanel({ api, lock, stayId, staff, onChanged }: { api: DataAp
       {note && <p className="note" style={{ marginBottom: 12 }} role="status">{note}</p>}
       <div className="err" role="alert">{error}</div>
       <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", flexWrap: "wrap" }}>
-        {lostIds && <button className="btn sec" disabled={busy || !lock} onClick={writeLostCard}>Write lost-card card</button>}
+        {lostIds && <button className="btn sec" disabled={busy || !lock} onClick={writeLostCard}>Write blocking card</button>}
         {lostPick && <button className="btn red" disabled={busy || !canWrite} onClick={replaceLost}>Key lost: make a new key</button>}
         <button className="btn" disabled={busy || !canWrite} onClick={issueOne}>{busy ? "Writing…" : stay.cards.length ? "Make another key" : "Make key card"}</button>
       </div>

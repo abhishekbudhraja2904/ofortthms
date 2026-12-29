@@ -91,8 +91,8 @@ export function StaffCardsPage({ api, lock, staff }: { api: DataApi; lock?: Lock
 
   const row = (c: StaffCard) => (
     <div key={c.id} style={{ borderTop: "1px solid var(--line)", padding: "12px 0" }}>
-      <div className="arr">
-        <div>
+      <div className="arr" style={{ alignItems: "flex-start", gap: 12 }}>
+        <div style={{ flex: "1 1 0", minWidth: 0 }}>
           <b>{c.holder}</b> <span className="chip" style={{ background: c.status === "lost" ? "#FBE1E0" : c.status === "returned" ? "#EEF1F6" : "#DDF3E8", color: c.status === "lost" ? "#7A1712" : c.status === "returned" ? "#4A5875" : "#0A5C3D" }}>{c.status === "active" ? "Active" : c.status === "lost" ? "Lost" : "Returned"}</span>
           <div className="sm mute">
             {typeLabel(c.card_type)}{c.label ? ` · ${c.label}` : ""}{c.floor !== null ? ` · floor ${c.floor}` : ""}
@@ -105,7 +105,7 @@ export function StaffCardsPage({ api, lock, staff }: { api: DataApi; lock?: Lock
           {c.status === "lost" && <BlockLost api={api} lock={lock} card={c} offline={offline} onChanged={load} />}
           {c.status !== "active" && c.status_changed_at && <div className="sm mute">{c.status === "lost" ? "Marked lost" : "Returned"} on {new Date(c.status_changed_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}{c.status_note ? `: ${c.status_note}` : ""}</div>}
         </div>
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
+        <div style={{ display: "flex", gap: 6, flexWrap: "nowrap", justifyContent: "flex-end", flex: "0 0 auto" }}>
           <button className="btn sm sec" disabled={offline} onClick={() => setEdit({ id: c.id, draft: fromCard(c) })}>Edit</button>
           {canMake(c) && <button className="btn sm" disabled={!lock} title={lock ? "" : "The key-card helper is not connected"} onClick={() => { setMaking(c); setBuilding(""); act.setError(""); }}>Make card</button>}
           {c.status === "active" && <button className="btn sm sec" disabled={offline || act.busy} onClick={() => setStatus(c, "returned")}>Mark returned</button>}
@@ -128,13 +128,13 @@ export function StaffCardsPage({ api, lock, staff }: { api: DataApi; lock?: Lock
           <button className="btn" disabled={offline} onClick={() => { setEdit({ id: null, draft: blank() }); act.setError(""); }}>Add a card</button>
         </div>
       </div>
-      <div className="banner">Master, floor and building cards can be made here with Make card. A lost card is blocked by a lost-card card shown at each door; see the lost card below. Only the owner and managers can see this page.</div>
+      <div className="banner">Master, floor and building cards can be made here with Make card. A lost card is blocked by a blocking card shown at each door; see the lost card below. Only the owner and managers can see this page.</div>
       {act.error && !edit && !making && <div className="banner bad" role="alert">{act.error}</div>}
       {offline && <div className="banner">The register needs the internet. It will work again once the connection is back.</div>}
       {loadError && <div className="banner" role="alert">{loadError} <button className="btn sm sec" onClick={load}>Try again</button></div>}
       {lostMasters.length > 0 && (
         <div className="banner bad" role="alert">
-          <b>{lostMasters.length === 1 ? "A master card is lost." : `${lostMasters.length} master cards are lost.`}</b> Until a door has been shown the lost-card card, whoever finds it can open that door. Make the lost-card card below, then carry it to every door and tick each door off: {lostMasters.map((c) => c.holder).join(", ")}.
+          <b>{lostMasters.length === 1 ? "A master card is lost." : `${lostMasters.length} master cards are lost.`}</b> Until a door has been shown the blocking card, whoever finds it can open that door. Make the blocking card below, then carry it to every door and tick each door off: {lostMasters.map((c) => c.holder).join(", ")}.
         </div>
       )}
 
@@ -191,7 +191,7 @@ export function StaffCardsPage({ api, lock, staff }: { api: DataApi; lock?: Lock
 
       {making && (
         <Modal title={`Make ${making.holder}'s ${typeLabel(making.card_type).toLowerCase()}`} onClose={() => setMaking(null)}>
-          {making.card_type === "master" && <p className="sm"><b>A master card opens every door.</b> If one is lost, it can be blocked, but only at doors where a lost-card card is shown. Make only as many as you need and keep them safe.</p>}
+          {making.card_type === "master" && <p className="sm"><b>A master card opens every door.</b> If one is lost, it can be blocked, but only at doors where a blocking card is shown. Make only as many as you need and keep them safe.</p>}
           {making.card_type !== "master" && (
             <div className="field"><label className="f" htmlFor="sc-bld">Building number (0 to 15)</label><input id="sc-bld" inputMode="numeric" value={building} onChange={(e) => setBuilding(e.target.value)} placeholder="1" /></div>
           )}
@@ -210,7 +210,7 @@ export function StaffCardsPage({ api, lock, staff }: { api: DataApi; lock?: Lock
       {lostFor && (
         <Modal title={`Mark ${lostFor.holder}'s card as lost`} onClose={() => setLostFor(null)}>
           {lostFor.card_type === "master"
-            ? <p className="sm"><b>This cannot be undone at the doors.</b> This records that it is lost. To block it at the doors, make a lost-card card afterwards and show it at each door.</p>
+            ? <p className="sm"><b>This cannot be undone at the doors.</b> This records that it is lost. To block it at the doors, make a blocking card afterwards and show it at each door.</p>
             : <p className="sm">This only records that the card is lost. It does not block anything at the doors.</p>}
           <div className="field"><label className="f" htmlFor="sc-lost">What happened (optional)</label><input id="sc-lost" value={lostNote} onChange={(e) => setLostNote(e.target.value)} /></div>
           {act.error && <div className="err" role="alert">{act.error}</div>}
@@ -224,7 +224,7 @@ export function StaffCardsPage({ api, lock, staff }: { api: DataApi; lock?: Lock
   );
 }
 
-/** Makes a lost-card card for a lost staff card and keeps a checklist of the doors where it has been shown. */
+/** Makes a blocking card for a lost staff card and keeps a checklist of the doors where it has been shown. */
 function BlockLost({ api, lock, card, offline, onChanged }: { api: DataApi; lock?: LockProvider; card: StaffCard; offline: boolean; onChanged: () => void }) {
   const { busy, error, run } = useAction();
   const toast = useToast();
@@ -237,7 +237,7 @@ function BlockLost({ api, lock, card, offline, onChanged }: { api: DataApi; lock
     if (!lock || !card.card_id) return;
     await lock.writeLostCard({ reference: `lostcard-${card.id}-${Date.now()}`, dai: 0, validFrom: new Date().toISOString(), lostCardIds: [card.card_id] });
     await api.markBlockCardMade(card.id);
-    toast("Lost-card card made");
+    toast("Blocking card made");
     onChanged();
   });
   const toggle = (d: string) => run(async () => { await api.setBlockedDoors(card.id, doors.includes(d) ? doors.filter((x) => x !== d) : [...doors, d]); onChanged(); });
@@ -248,11 +248,11 @@ function BlockLost({ api, lock, card, offline, onChanged }: { api: DataApi; lock
       <b className="sm">Block this lost card at the doors</b>
       {!card.card_id ? <p className="sm mute" style={{ margin: "4px 0 0" }}>Add this card's ID first (Edit). The encoder shows it as "Card ID" when the card is read.</p> : <>
         <p className="sm" style={{ margin: "4px 0" }}>
-          {card.block_card_made_at ? `Lost-card card made ${new Date(card.block_card_made_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}. ` : "Not made yet. "}
-          A door forgets this card only when the lost-card card is shown at it. Not confirmed blocked at {doors.length ? "any door not ticked below" : "any door yet"}.
+          {card.block_card_made_at ? `Blocking card made on ${new Date(card.block_card_made_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}. ` : "Blocking card not made yet. "}
+          A door forgets this lost card only after the blocking card is shown at that door. {doors.length ? "Doors not ticked in the list are not confirmed blocked." : "No door is confirmed blocked yet."}
         </p>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          <button className="btn sm" disabled={offline || busy || !lock} title={lock ? "Put a blank card on the encoder first" : "The key-card helper is not connected"} onClick={make}>{card.block_card_made_at ? "Make another lost-card card" : "Make lost-card card"}</button>
+          <button className="btn sm" disabled={offline || busy || !lock} title={lock ? "Put a blank card on the encoder first" : "The key-card helper is not connected"} onClick={make}>{card.block_card_made_at ? "Make another blocking card" : "Make blocking card"}</button>
           <button className="btn sm sec" onClick={() => setOpen(!open)}>{open ? "Hide doors" : `Doors shown (${doors.length})`}</button>
         </div>
         {open && <div style={{ marginTop: 8 }}>
@@ -263,7 +263,7 @@ function BlockLost({ api, lock, card, offline, onChanged }: { api: DataApi; lock
           <div style={{ display: "flex", gap: 6, marginTop: 6 }}><input aria-label="Another door" placeholder="Another door, like Store room" value={extra} onChange={(e) => setExtra(e.target.value)} /><button className="btn sm sec" disabled={busy || !extra.trim()} onClick={addExtra}>Add</button></div>
         </div>}
       </>}
-      <div className="err" role="alert">{error}</div>
+      {error && <div className="err" role="alert">{error}</div>}
     </div>
   );
 }
