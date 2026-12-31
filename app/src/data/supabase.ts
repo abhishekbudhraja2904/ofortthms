@@ -935,6 +935,12 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
       await run(sb.from("rooms").update({ lock_no: lockNo }).eq("id", roomId));
     },
 
+    async stayBalances(stayIds: string[]): Promise<[string, number][]> {
+      if (!stayIds.length) return [];
+      const rows = await run<any[]>(sb.rpc("stay_balances", { p_stays: stayIds }));
+      return rows.map((r) => [r.r_stay as string, num(r.r_balance)] as [string, number]);
+    },
+
     async getFolio(stayId: string): Promise<FolioInfo> {
       // The two first reads do not depend on each other, so they go out together; so do the three after them.
       const [st, sum0] = await Promise.all([

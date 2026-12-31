@@ -44,7 +44,7 @@ export function HomePage({ api, lock, staff, role, go }: { api: DataApi; lock?: 
       // The rest is extra: if one part cannot load (no internet, not allowed), the lists above still show.
       const leaving = board.filter((r) => r.status === "in_house" && r.stay_id && r.expected_out_at && r.expected_out_at.slice(0, 10) <= today);
       const [bills, tickets, ids, appr] = await Promise.all([
-        Promise.all(leaving.map((r) => api.getFolio(r.stay_id!).then((f) => [r.stay_id!, f.balance] as const).catch(() => null))),
+        api.stayBalances(leaving.map((r) => r.stay_id!)).catch(() => [] as [string, number][]),
         api.listTickets().catch(() => []),
         api.listGuestIdStatus().catch(() => []),
         boss ? api.listApprovals().catch(() => null) : Promise.resolve(null),
@@ -53,7 +53,7 @@ export function HomePage({ api, lock, staff, role, go }: { api: DataApi; lock?: 
       const open = tickets.filter((t) => t.status !== "done");
       setD({
         board, arrivals, missed,
-        balance: Object.fromEntries(bills.filter((x): x is readonly [string, number] => !!x)),
+        balance: Object.fromEntries(bills),
         urgent: open.filter((t) => t.priority === "urgent").length, openTickets: open.length,
         idsMissing: ids.filter((x) => !x.has_id).length,
         approvals: appr ? appr.filter((a) => a.status === "pending").length : null,

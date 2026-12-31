@@ -582,6 +582,12 @@ export class MemoryDataApi implements DataApi, PublicApi {
       billTo: f.payTo && this.folios.find((x) => x.id === f.payTo)?.status === "open" ? f.payTo : null });
   }
 
+  async stayBalances(stayIds: string[]): Promise<[string, number][]> {
+    const out: [string, number][] = [];
+    for (const id of stayIds) if (this.stays.some((s) => s.id === id)) out.push([id, (await this.getFolio(id)).balance]);
+    return out;
+  }
+
   async getFolio(stayId: string): Promise<FolioInfo> {
     const st = this.stays.find((s) => s.id === stayId);
     if (!st) throw new DataError("NOT_FOUND", "stay not found");

@@ -131,7 +131,7 @@ export function TodayPage({ api, hotelName, go }: { api: DataApi; hotelName: str
       // The rest is extra: a part that cannot load is left out, the page still shows.
       const inHouse = board.filter((r) => r.status === "in_house" && r.stay_id);
       const [bills, approvals, dayCloses, tickets, ids, hk] = await Promise.all([
-        Promise.all(inHouse.map((r) => api.getFolio(r.stay_id!).then((f) => [r.stay_id!, f.balance] as const).catch(() => null))),
+        api.stayBalances(inHouse.map((r) => r.stay_id!)).catch(() => [] as [string, number][]),
         api.listApprovals().catch(() => null),
         api.listDayCloses(10).catch(() => null),
         api.listTickets().catch(() => []),
@@ -140,7 +140,7 @@ export function TodayPage({ api, hotelName, go }: { api: DataApi; hotelName: str
       ]);
       setAlerts(ownerAlerts({
         today: today.day, now: Date.now(), graceMin: grace, flags: today.flags, approvals, dayCloses, board,
-        balances: Object.fromEntries(bills.filter((x): x is readonly [string, number] => !!x)), tickets, ids, hk,
+        balances: Object.fromEntries(bills), tickets, ids, hk,
       }));
     } catch (e) { setErr((e as Error).message || "Could not load."); }
   }, [api, grace]);

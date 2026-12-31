@@ -110,6 +110,8 @@ export interface DataApi {
   // ───── Stage 1.4 ─────
   /** The stay's bill. For an in-house stay with an open bill it also posts the room tariff, once. */
   getFolio(stayId: string): Promise<FolioInfo>;
+  /** What each of these guests owes, in one request. Posts any missing room tariff first, as opening a bill does. */
+  stayBalances(stayIds: string[]): Promise<[string, number][]>;
   addCharge(input: NewCharge): Promise<string>;
   /** Bill one charge on another room's bill (toStayId), or back on its own room's bill (null). Both bills must be open. */
   moveCharge(chargeId: string, toStayId: string | null): Promise<void>;

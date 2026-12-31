@@ -519,6 +519,7 @@ export class OfflineApi implements DataApi, OfflineControl {
   availableRooms(typeId: string, ci: Day, co: Day): Promise<FreeRoom[]> { return this.read("availableRooms", [typeId, ci, co]); }
   getStay(stayId: string): Promise<StayInfo> { return this.read("getStay", [stayId]); }
   getFolio(stayId: string): Promise<FolioInfo> { return this.read("getFolio", [stayId]); }
+  stayBalances(stayIds: string[]): Promise<[string, number][]> { return this.read("stayBalances", [stayIds]); }
   listHousekeeping(): Promise<HkTask[]> { return this.read("listHousekeeping", []); }
   getReport(from: Day, to: Day): Promise<ReportData> { return this.read("getReport", [from, to]); }
 
