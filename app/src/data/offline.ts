@@ -766,7 +766,7 @@ export class OfflineApi implements DataApi, OfflineControl {
   resetPassword(userId: string, newPassword: string): Promise<void> { return this.needsInternet("resetPassword", "Resetting a password", [userId, newPassword]); }
   mustChangePassword(): Promise<boolean> { return this.needsInternet("mustChangePassword", "The password check", []); }
   changeMyPassword(newPassword: string): Promise<void> { return this.needsInternet("changeMyPassword", "Changing your password", [newPassword]); }
-  listGuests(query?: string): Promise<GuestSummary[]> { return this.read("listGuests", [query]); }
+  listGuests(query?: string, page?: { limit?: number; offset?: number }): Promise<GuestSummary[]> { return this.read("listGuests", [query, page]); }
   getGuestHistory(guestId: string): Promise<GuestVisit[]> { return this.read("getGuestHistory", [guestId]); }
   setIdRetentionDays(days: number): Promise<void> { return this.needsInternet("setIdRetentionDays", "Changing how long IDs are kept", [days]); }
   purgeExpiredIds(): Promise<number> { return this.needsInternet("purgeExpiredIds", "Clearing expired IDs", []); }

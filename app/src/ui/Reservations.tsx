@@ -3,7 +3,7 @@ import type { GuestMark } from "../domain/guestProfile.ts";
 import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { CheckinLinkWindow } from "./GuestLinks.tsx";
 import type { DataApi } from "../data/api.ts";
-import type { FreeRoom, ReservationRow, ReservationSource, RoomType } from "../domain/types.ts";
+import type { FreeRoom, ReservationFilter, ReservationRow, ReservationSource, RoomType } from "../domain/types.ts";
 import { PICKABLE, isSite, sourceLabel } from "../domain/sources.ts";
 import { readBookingText, whatWasFound } from "../domain/pasteBooking.ts";
 import { addDays, inr, nightsBetween, todayIn } from "../domain/availability.ts";
@@ -16,6 +16,8 @@ import { HotelCtx, Modal, fmtDay, useAction, useToast } from "./kit.tsx";
 import { HoldButton } from "./fx.tsx";
 
 type Tab = "upcoming" | "today" | "cancelled";
+
+const PAGE = 50;
 
 export function Reservations({ api, initial, lock, staff = "" }: { api: DataApi; initial?: string; lock?: LockProvider; staff?: string }) {
   const [tab, setTab] = useState<Tab>("upcoming");
@@ -34,16 +36,30 @@ export function Reservations({ api, initial, lock, staff = "" }: { api: DataApi;
   const [loadError, setLoadError] = useState("");
   const [marks, setMarks] = useState<Record<string, GuestMark>>({});
 
+  const [more, setMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const filterOf = useCallback((): ReservationFilter => {
+    const today = todayIn();
+    return tab === "cancelled" ? { statuses: ["cancelled"], q } : tab === "today" ? { arrivingOn: today, q } : { q };
+  }, [tab, q]);
+  const loadMore = async () => {
+    if (!rows) return;
+    setLoadingMore(true);
+    try {
+      const next = await api.listReservations({ ...filterOf(), limit: PAGE, offset: rows.length });
+      setRows([...rows, ...next]); setMore(next.length === PAGE);
+      api.guestMarks([...new Set(next.map((x) => x.guest_id))]).then((m) => setMarks((o) => ({ ...o, ...m }))).catch(() => {});
+    } catch (e) { setLoadError((e as Error).message); }
+    setLoadingMore(false);
+  };
   const load = useCallback(async () => {
     try {
-      const today = todayIn();
-      const r = await api.listReservations(
-        tab === "cancelled" ? { statuses: ["cancelled"], q } : tab === "today" ? { arrivingOn: today, q } : { q });
-      setRows(r); setLoadError("");
+      const r = await api.listReservations({ ...filterOf(), limit: PAGE });
+      setRows(r); setMore(r.length === PAGE); setLoadError("");
       api.guestMarks([...new Set(r.map((x) => x.guest_id))]).then(setMarks).catch(() => {});
       api.heldAdvances().then(setHeld).catch(() => {});
     } catch (e) { setLoadError((e as Error).message); }
-  }, [api, tab, q]);
+  }, [api, filterOf]);
   useEffect(() => { load(); }, [load]);
 
   return (
@@ -87,6 +103,7 @@ export function Reservations({ api, initial, lock, staff = "" }: { api: DataApi;
             </table>
           </div>
         )}
+        {rows && rows.length > 0 && <p className="mute sm" style={{ margin: "10px 0 0" }}>Showing {rows.length} booking{rows.length === 1 ? "" : "s"}.{more && <> <button className="btn sec sm" disabled={loadingMore} onClick={loadMore}>{loadingMore ? "Loading…" : "Show more"}</button></>}</p>}
       </div>
       {importing && <ImportBookings api={api} onClose={() => setImporting(false)} onDone={load} />}
       {creating && <NewBooking api={api} onClose={() => setCreating(false)} onSaved={() => { setCreating(false); load(); }} />}

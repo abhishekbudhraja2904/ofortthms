@@ -308,7 +308,8 @@ export class MemoryDataApi implements DataApi, PublicApi {
       .filter((r) => !f.groupId || r.groupId === f.groupId)
       .map((r) => this.toRow(r))
       .filter((r) => !q || r.guest_name.toLowerCase().includes(q) || (r.guest_phone ?? "").includes(q) || (r.room_number ?? "").includes(q) || (r.group_name ?? "").toLowerCase().includes(q))
-      .sort((a, b) => a.check_in.localeCompare(b.check_in) || a.guest_name.localeCompare(b.guest_name));
+      .sort((a, b) => a.check_in.localeCompare(b.check_in) || a.guest_name.localeCompare(b.guest_name) || a.id.localeCompare(b.id))
+      .slice(f.offset ?? 0, f.limit ? (f.offset ?? 0) + f.limit : undefined);
   }
 
   async availableRooms(typeId: string, checkIn: Day, checkOut: Day): Promise<FreeRoom[]> {
@@ -1543,7 +1544,7 @@ export class MemoryDataApi implements DataApi, PublicApi {
     if (newPassword.length < 8) throw new DataError("INVALID", "the password must be at least 8 characters");
   }
 
-  async listGuests(query?: string): Promise<GuestSummary[]> {
+  async listGuests(query?: string, page?: { limit?: number; offset?: number }): Promise<GuestSummary[]> {
     this.needHotel();
     const q = (query ?? "").trim().toLowerCase();
     return this.guests
@@ -1553,8 +1554,8 @@ export class MemoryDataApi implements DataApi, PublicApi {
         const last = rs.reduce<Day | null>((m, r) => (!m || r.checkIn > m ? r.checkIn : m), null);
         return { id: g.id, name: g.name, phone: g.phone, stays: rs.filter((r) => r.status === "checked_in" || r.status === "checked_out").length, last_visit: last, id_on_file: !!(g.idType && g.idNumber), notes: g.notes ?? null, blocked: !!g.blocked, block_reason: g.blockReason ?? null };
       })
-      .sort((a, b) => String(b.last_visit ?? "").localeCompare(String(a.last_visit ?? "")) || a.name.localeCompare(b.name))
-      .slice(0, 200);
+      .sort((a, b) => String(b.last_visit ?? "").localeCompare(String(a.last_visit ?? "")) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+      .slice(page?.offset ?? 0, (page?.offset ?? 0) + (page?.limit ?? 200));
   }
 
   async setGuestFlags(guestId: string, f: GuestFlags) {

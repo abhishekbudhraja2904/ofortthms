@@ -428,8 +428,9 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
         throw new DataError("INVALID", /same/i.test(String(error.message)) ? "Choose a password different from the current one." : "Could not change the password: " + error.message);
       }
     },
-    async listGuests(query) {
-      let q = sb.from("guests").select("id,name,phone,id_type,id_number,created_at,notes,do_not_book,do_not_book_reason").order("created_at", { ascending: false }).limit(200);
+    async listGuests(query, page) {
+      const from = page?.offset ?? 0, size = page?.limit ?? 200;
+      let q = sb.from("guests").select("id,name,phone,id_type,id_number,created_at,notes,do_not_book,do_not_book_reason").order("created_at", { ascending: false }).order("id").range(from, from + size - 1);
       const t = (query ?? "").trim().replace(/[%,()]/g, " ").trim();
       if (t) q = q.or(`name.ilike.%${t}%,phone.ilike.%${t}%`);
       const guests = await run<any[]>(q);
@@ -802,7 +803,18 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
         const s = f.q.trim().replace(/[%,()]/g, " ");
         q = q.or(`guest_name.ilike.%${s}%,guest_phone.ilike.%${s}%,room_number.ilike.%${s}%,group_name.ilike.%${s}%`);
       }
-      const rows = await run<any[]>(q.order("check_in").order("guest_name"));
+      q = q.order("check_in").order("guest_name").order("id");
+      let rows: any[];
+      if (f.limit) rows = await run<any[]>(q.range(f.offset ?? 0, (f.offset ?? 0) + f.limit - 1));
+      else {
+        // The server hands out at most 1000 rows a call. Read in chunks until a short one, so a long list is never cut off without a word.
+        rows = [];
+        for (let from = 0; ; from += 1000) {
+          const part = await run<any[]>(q.range(from, from + 999));
+          rows.push(...part);
+          if (part.length < 1000) break;
+        }
+      }
       return rows.map((r) => ({ ...r, nights: num(r.nights), adults: num(r.adults), nightly_rate: num(r.nightly_rate), advance_expected: num(r.advance_expected) }));
     },
 

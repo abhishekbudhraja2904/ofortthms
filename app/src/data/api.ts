@@ -377,7 +377,8 @@ export interface DataApi {
   /** The signed-in person changes their own password. */
   changeMyPassword(newPassword: string): Promise<void>;
   /** Everyone who has stayed or booked, newest first; searched by name or phone. */
-  listGuests(query?: string): Promise<GuestSummary[]>;
+  /** Guests, newest first. With page: just that slice (limit, offset). Without: up to 200. */
+  listGuests(query?: string, page?: { limit?: number; offset?: number }): Promise<GuestSummary[]>;
   /** Notes and the do-not-book list. Only the owner or a manager can change the list. */
   setGuestFlags(guestId: string, flags: GuestFlags): Promise<void>;
   /** The Service tab: problem reports to OFORTT, lock care reminders, card stock, room notes, referrals. One saved record per hotel. */

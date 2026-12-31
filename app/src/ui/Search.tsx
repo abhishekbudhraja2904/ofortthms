@@ -72,8 +72,8 @@ export function SearchBar({ api, role, act }: { api: DataApi; role: StaffRole | 
       // Each source is asked on its own, so one that fails (no internet, not allowed for this job) does not hide the others.
       let bad = "";
       const [g, b, r] = await Promise.all([
-        desk && !roomOnly ? api.listGuests(text).catch((e) => { bad = String(e?.message ?? e); return [] as GuestSummary[]; }) : Promise.resolve([] as GuestSummary[]),
-        money && !roomOnly ? api.listReservations({ q: text, statuses: ["booked", "checked_in"] }).catch((e) => { bad = String(e?.message ?? e); return [] as ReservationRow[]; }) : Promise.resolve([] as ReservationRow[]),
+        desk && !roomOnly ? api.listGuests(text, { limit: 5 }).catch((e) => { bad = String(e?.message ?? e); return [] as GuestSummary[]; }) : Promise.resolve([] as GuestSummary[]),
+        money && !roomOnly ? api.listReservations({ q: text, statuses: ["booked", "checked_in"], limit: 30 }).catch((e) => { bad = String(e?.message ?? e); return [] as ReservationRow[]; }) : Promise.resolve([] as ReservationRow[]),
         api.listRoomBoard().catch(() => null),
       ]);
       if (dead) return;

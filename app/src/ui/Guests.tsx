@@ -9,6 +9,8 @@ import { money } from "./Billing.tsx";
 
 const STATUS_WORD: Record<string, string> = { booked: "Booked", checked_in: "In house", checked_out: "Stayed", cancelled: "Cancelled", no_show: "Did not arrive" };
 
+const GPAGE = 50;
+
 export function GuestsPage({ api, canBlock, initial }: { api: DataApi; canBlock: boolean; initial?: string }) {
   const [q, setQ] = useState(initial ?? "");
   const [rows, setRows] = useState<GuestSummary[] | null>(null);
@@ -29,9 +31,21 @@ export function GuestsPage({ api, canBlock, initial }: { api: DataApi; canBlock:
     setSaving(false);
   };
 
+  const [more, setMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const load = useCallback(async (text: string) => {
-    try { const g = await api.listGuests(text); setRows(g); setError(""); api.guestMarks(g.map((x) => x.id)).then(setMarks).catch(() => {}); } catch (e) { setError((e as Error).message); }
+    try { const g = await api.listGuests(text, { limit: GPAGE }); setRows(g); setMore(g.length === GPAGE); setError(""); api.guestMarks(g.map((x) => x.id)).then(setMarks).catch(() => {}); } catch (e) { setError((e as Error).message); }
   }, [api]);
+  const loadMore = async () => {
+    if (!rows) return;
+    setLoadingMore(true);
+    try {
+      const g = await api.listGuests(q, { limit: GPAGE, offset: rows.length });
+      setRows([...rows, ...g]); setMore(g.length === GPAGE);
+      api.guestMarks(g.map((x) => x.id)).then((m) => setMarks((o) => ({ ...o, ...m }))).catch(() => {});
+    } catch (e) { setError((e as Error).message); }
+    setLoadingMore(false);
+  };
   useEffect(() => { const t = setTimeout(() => load(q), 250); return () => clearTimeout(t); }, [q, load]);
 
   const toggle = async (g: GuestSummary) => {
@@ -84,6 +98,7 @@ export function GuestsPage({ api, canBlock, initial }: { api: DataApi; canBlock:
             )}
           </div>
         ))}
+        {rows && rows.length > 0 && <p className="mute sm" style={{ margin: "10px 0 0" }}>Showing {rows.length} guest{rows.length === 1 ? "" : "s"}.{more && <> <button className="btn sec sm" disabled={loadingMore} onClick={loadMore}>{loadingMore ? "Loading…" : "Show more"}</button></>}</p>}
       </div>
       {profile && <GuestProfileModal api={api} guestId={profile.id} name={profile.name} onClose={() => { setProfile(null); load(q); }} />}
       {edit && (

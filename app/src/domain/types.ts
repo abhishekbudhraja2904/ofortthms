@@ -151,6 +151,10 @@ export interface NewReservation {
 }
 
 export interface ReservationFilter {
+  /** Page size. Leave out to get every match (read in chunks, so nothing is cut off silently). */
+  limit?: number;
+  /** How many matches to skip (with limit): offset 50, limit 50 is the second page. */
+  offset?: number;
   /** Statuses to include. Default: booked only. */
   statuses?: ReservationStatus[];
   /** Only bookings that arrive on this day. */
