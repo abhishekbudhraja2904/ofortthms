@@ -2,7 +2,9 @@
 // Only this site's own files are kept. Anything from another address (the database, fonts) always goes to the network,
 // and the app handles "no internet" for the data itself.
 const CACHE = "ofortt-shell-__BUILD__";
-const SHELL = ["./", "index.html", "app.js", "app.css", "logo-navy.svg", "logo-dark.svg"];
+// The build puts the list of every code file here (app.js and the files for screens loaded on first use).
+const CODE = __CODE_FILES__;
+const SHELL = ["./", "index.html", "app.css", "logo-navy.svg", "logo-dark.svg", ...CODE];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

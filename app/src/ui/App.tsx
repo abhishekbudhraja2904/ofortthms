@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import type { AuthApi, DataApi } from "../data/api.ts";
 import type { Hotel, StaffRole, SubscriptionInfo, HotelFeatures } from "../domain/types.ts";
 import { LockError, type LockProvider } from "../../../lock/types.ts";
@@ -7,47 +7,30 @@ import { HlsRooms } from "./HlsRooms.tsx";
 import { FxProvider, useGlide } from "./fx.tsx";
 import { BillingPage, InvoicesPage } from "./Billing.tsx";
 import { HousekeepingPage } from "./Housekeeping.tsx";
-import { RestaurantPage } from "./Restaurant.tsx";
-import { BanquetPage } from "./Banquet.tsx";
-import { ReportsPage } from "./Reports.tsx";
 import { DayClosePage } from "./DayClose.tsx";
 import { StaffCardsPage } from "./StaffCards.tsx";
 import { GuestIdsPage } from "./GuestIds.tsx";
 import { BookingRequestsPage, FormCPage } from "./GuestLinks.tsx";
 import { RoomsPage } from "./RoomsPage.tsx";
-import { PhoneKeysPage } from "./PhoneKeys.tsx";
 import { HmsLocked } from "./HmsLocked.tsx";
-import { GuidePage } from "./Guide.tsx";
 import { guestCardsOff, hlsLocked, isHls } from "../domain/hls.ts";
 import { KeysPage } from "./Keys.tsx";
 import { Reservations } from "./Reservations.tsx";
 import { FeaturesCtx, HotelCtx, Modal, OfflineCtx, PasswordInput, ToastProvider, useAction, useToast } from "./kit.tsx";
 import { HotelStaffPage } from "./HotelStaff.tsx";
 import { GuestsPage } from "./Guests.tsx";
-import { PlatformPage, LookAndFeel } from "./Platform.tsx";
-import { PayrollPage, PayDetailsPage, ReviewsPage, HiringPage, LettersPage } from "./Payroll.tsx";
-import { WifiPage } from "./Wifi.tsx";
-import { PeoplePage, RosterPage, AttendancePage, LeavePage, HrSettingsPage, MyWorkPage } from "./People.tsx";
 import { OfflineBar, useOfflineStatus } from "./OfflineBar.tsx";
 import type { OfflineControl } from "../data/offline.ts";
 import { Wizard } from "./Wizard.tsx";
 import { QuickSetup } from "./QuickSetup.tsx";
 import { HmsDetailsPrompt } from "./HmsDetails.tsx";
-import { CardDeskPage } from "./CardDesk.tsx";
-import { LockReportPage } from "./LockReport.tsx";
-import { RatesPage } from "./Rates.tsx";
-import { RevenuePage } from "./Revenue.tsx";
-import { TallyPage } from "./Tally.tsx";
-import { RevenueReportPage } from "./RevenueReport.tsx";
-import { BookingSitesPage } from "./BookingSites.tsx";
 import { MaintenancePage, LostFoundPage } from "./Maintenance.tsx";
-import { ServiceRequestsPage, LockCarePage, ServiceGuidesPage, ServiceRoomsPage, ServiceYearlyPage, ServiceReferPage } from "./Service.tsx";
-import { HelpPage } from "./Help.tsx";
 import { TapeChartPage } from "./TapeChart.tsx";
 import { TodayPage, ApprovalsPage, CashHandoverPage } from "./Owner.tsx";
 import { MAKER } from "../branding.ts";
 import { HomePage } from "./Home.tsx";
 import { jumpTo } from "./jump.ts";
+import { lazyNamed } from "./lazy.ts";
 import { SearchBar, type SearchActions } from "./Search.tsx";
 import { KeysModal } from "./Keys.tsx";
 import { CheckInSheet } from "./CheckIn.tsx";
@@ -56,6 +39,41 @@ import { BillModal } from "./Billing.tsx";
 import type { BoardRoom, ReservationRow } from "../domain/types.ts";
 import { NotificationsModal } from "./Notifications.tsx";
 import { goPage } from "../domain/push.ts";
+
+// Screens that are not needed to start work load when first opened.
+const RestaurantPage = lazyNamed(() => import("./Restaurant.tsx"), "RestaurantPage");
+const BanquetPage = lazyNamed(() => import("./Banquet.tsx"), "BanquetPage");
+const ReportsPage = lazyNamed(() => import("./Reports.tsx"), "ReportsPage");
+const PayrollPage = lazyNamed(() => import("./Payroll.tsx"), "PayrollPage");
+const PayDetailsPage = lazyNamed(() => import("./Payroll.tsx"), "PayDetailsPage");
+const ReviewsPage = lazyNamed(() => import("./Payroll.tsx"), "ReviewsPage");
+const HiringPage = lazyNamed(() => import("./Payroll.tsx"), "HiringPage");
+const LettersPage = lazyNamed(() => import("./Payroll.tsx"), "LettersPage");
+const PeoplePage = lazyNamed(() => import("./People.tsx"), "PeoplePage");
+const RosterPage = lazyNamed(() => import("./People.tsx"), "RosterPage");
+const AttendancePage = lazyNamed(() => import("./People.tsx"), "AttendancePage");
+const LeavePage = lazyNamed(() => import("./People.tsx"), "LeavePage");
+const HrSettingsPage = lazyNamed(() => import("./People.tsx"), "HrSettingsPage");
+const MyWorkPage = lazyNamed(() => import("./People.tsx"), "MyWorkPage");
+const WifiPage = lazyNamed(() => import("./Wifi.tsx"), "WifiPage");
+const RevenuePage = lazyNamed(() => import("./Revenue.tsx"), "RevenuePage");
+const RevenueReportPage = lazyNamed(() => import("./RevenueReport.tsx"), "RevenueReportPage");
+const TallyPage = lazyNamed(() => import("./Tally.tsx"), "TallyPage");
+const BookingSitesPage = lazyNamed(() => import("./BookingSites.tsx"), "BookingSitesPage");
+const ServiceRequestsPage = lazyNamed(() => import("./Service.tsx"), "ServiceRequestsPage");
+const LockCarePage = lazyNamed(() => import("./Service.tsx"), "LockCarePage");
+const ServiceGuidesPage = lazyNamed(() => import("./Service.tsx"), "ServiceGuidesPage");
+const ServiceRoomsPage = lazyNamed(() => import("./Service.tsx"), "ServiceRoomsPage");
+const ServiceYearlyPage = lazyNamed(() => import("./Service.tsx"), "ServiceYearlyPage");
+const ServiceReferPage = lazyNamed(() => import("./Service.tsx"), "ServiceReferPage");
+const HelpPage = lazyNamed(() => import("./Help.tsx"), "HelpPage");
+const GuidePage = lazyNamed(() => import("./Guide.tsx"), "GuidePage");
+const PlatformPage = lazyNamed(() => import("./Platform.tsx"), "PlatformPage");
+const LookAndFeel = lazyNamed(() => import("./Platform.tsx"), "LookAndFeel");
+const PhoneKeysPage = lazyNamed(() => import("./PhoneKeys.tsx"), "PhoneKeysPage");
+const LockReportPage = lazyNamed(() => import("./LockReport.tsx"), "LockReportPage");
+const RatesPage = lazyNamed(() => import("./Rates.tsx"), "RatesPage");
+const CardDeskPage = lazyNamed(() => import("./CardDesk.tsx"), "CardDeskPage");
 
 type Page = "revreport" | "tally" | "revenue" | "revsuggest" | "revcal" | "revrules" | "lockreport" | "sites" | "home" | "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "rates" | "maintenance" | "lostfound" | "platform" | "restaurant" | "banquet" | "service" | "lockcare" | "svcguides" | "svcrooms" | "svcyearly" | "svcrefer" | "formc" | "bookreq" | "phonekeys" | "guide" | "lookfeel" | "people" | "hrroster" | "hrattend" | "hrleave" | "hrsettings" | "mywork" | "hrpay" | "hrpayset" | "hrreview" | "hrhire" | "hrletters" | "wifi";
 
@@ -350,7 +368,7 @@ function AppShell({ api, auth, lock: lockIn, offline, demo, showLockReport, show
             </div>
           )}
           {hls && hlsLocked(page) && <HmsLocked api={api} page={page} label={labelOf(page)} />}
-          {!(hls && hlsLocked(page)) && <>
+          {!(hls && hlsLocked(page)) && <Suspense fallback={<div className="spin" style={{ margin: "40px auto" }} />}>
           {page === "home" && <HomePage api={api} lock={lock} staff={staff} role={role} go={{ reservations: goRes, maintenance: () => setPage("maintenance"), guestIds: () => setPage("guestids"), approvals: () => setPage("approvals"), rooms: () => setPage("desk") }} />}
           {page === "desk" && hls && <HlsRooms api={api} lock={lock} staff={staff} goStaffCards={() => setPage("staffcards")} />}
           {page === "desk" && !hls && <FrontDesk api={api} lock={lock} staff={staff} goReservations={goRes} canSetLocks={canSetLocks} />}
@@ -406,7 +424,7 @@ function AppShell({ api, auth, lock: lockIn, offline, demo, showLockReport, show
           {page === "hotelstaff" && <HotelStaffPage api={api} canEdit={role === "owner" || role === null} onHotelChanged={loadHotel} goHelp={() => setPage("help")} />}
           {page === "keys" && <KeysPage api={api} lock={lock} staff={staff} />}
           {page === "reservations" && <Reservations key={resArg ?? "all"} api={api} initial={resArg} lock={lock} staff={staff} />}
-          </>}
+          </Suspense>}
         </main>
       </div>
       {pwOpen && <ChangePassword api={api} onClose={() => setPwOpen(false)} />}

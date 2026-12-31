@@ -34,7 +34,7 @@ export function jumpTo(heading: string, tab?: string): void {
       setTimeout(() => box.classList.remove("srchflash"), 2600);
       return;
     }
-    if (tries < 25) setTimeout(step, 120);
+    if (tries < 60) setTimeout(step, 120);
   };
   setTimeout(step, 80);
 }
