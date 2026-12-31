@@ -39,7 +39,7 @@ const base = (env: TtEnv) => (env.TTLOCK_BASE_URL ?? TT_BASE).replace(/\/$/, "")
 
 async function post(deps: TtDeps, url: string, body: Record<string, string | number>): Promise<any | null> {
   let r: Response;
-  try { r = await deps.fetch(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: form(body) }); } catch { return null; }
+  try { r = await deps.fetch(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: form(body), signal: AbortSignal.timeout(15000) }); } catch { return null; }
   try { return await r.json(); } catch { return null; }
 }
 

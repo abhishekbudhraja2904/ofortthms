@@ -87,6 +87,7 @@ export async function sendOne(keys: PushKeys, d: PushDevice, payload: Uint8Array
       method: "POST",
       headers: { authorization: await vapidHeader(keys, d.endpoint, nowSec), "content-encoding": "aes128gcm", "content-type": "application/octet-stream", ttl: "3600", urgency: "normal" },
       body: body as BodyInit,
+      signal: AbortSignal.timeout(15000),
     });
     if (r.status === 404 || r.status === 410) return { id: d.id, state: "gone", status: r.status };
     if (r.status >= 200 && r.status < 300) return { id: d.id, state: "sent", status: r.status };

@@ -32,6 +32,9 @@ export interface Env extends TtEnv {
   CHANNEX_WEBHOOK_SECRET?: string;
 }
 
+/** No call to another service may wait longer than this; a stuck one fails and the person sees a clear message instead of a hang. */
+const TIMEOUT_MS = 15000;
+
 const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 /** For the room-card routes: front desk staff see "the lock system", not the name of the supplier. */
@@ -45,7 +48,7 @@ export async function callerRpc(request: Request, env: Env, fn: string, args: Re
   const apikey = request.headers.get("apikey") ?? "";
   if (!auth.startsWith("Bearer ") || !apikey || !env.SUPABASE_URL) return { ok: false, message: "Please sign in again." };
   try {
-    const r = await fetch(env.SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/rpc/" + fn, { method: "POST", headers: { authorization: auth, apikey, "content-type": "application/json" }, body: JSON.stringify(args) });
+    const r = await fetch(env.SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/rpc/" + fn, { method: "POST", headers: { authorization: auth, apikey, "content-type": "application/json" }, body: JSON.stringify(args), signal: AbortSignal.timeout(TIMEOUT_MS) });
     let j: any = null;
     try { j = await r.json(); } catch { /* no body */ }
     if (!r.ok) return { ok: false, message: String(j?.message ?? "Not allowed.").replace(/^not allowed:?\s*/i, "Not allowed. ").slice(0, 200) };
@@ -59,7 +62,7 @@ export async function callerTtlockIds(request: Request, env: Env): Promise<numbe
   const apikey = request.headers.get("apikey") ?? "";
   if (!auth.startsWith("Bearer ") || !apikey || !env.SUPABASE_URL) return null;
   try {
-    const r = await fetch(env.SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/rpc/my_ttlock_ids", { method: "POST", headers: { authorization: auth, apikey, "content-type": "application/json" }, body: "{}" });
+    const r = await fetch(env.SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/rpc/my_ttlock_ids", { method: "POST", headers: { authorization: auth, apikey, "content-type": "application/json" }, body: "{}", signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!r.ok) return null;
     const j = await r.json();
     return Array.isArray(j) ? j.map(Number) : null;
@@ -86,6 +89,7 @@ export async function callerIsPlatformAdmin(request: Request, env: Env): Promise
       method: "POST",
       headers: { authorization: auth, apikey, "content-type": "application/json" },
       body: "{}",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!r.ok) return false;
     return (await r.json()) === true;
@@ -103,7 +107,7 @@ async function channexTest(env: Env): Promise<Response> {
   const where = base.includes("staging") ? "the Channex test account" : "the live Channex account";
   let r: Response;
   try {
-    r = await fetch(base + "/properties?pagination[limit]=20", { headers: { "user-api-key": env.CHANNEX_API_KEY, accept: "application/json" } });
+    r = await fetch(base + "/properties?pagination[limit]=20", { headers: { "user-api-key": env.CHANNEX_API_KEY, accept: "application/json" }, signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch {
     return json(200, { ok: false, message: "Could not reach Channex. Try again in a minute." });
   }
@@ -208,6 +212,7 @@ async function jobRpc(env: Env, fn: string, args: Record<string, unknown>): Prom
     method: "POST",
     headers: { apikey: key, authorization: "Bearer " + key, "content-type": "application/json" },
     body: JSON.stringify(args),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!r.ok) {
     let detail = "";
@@ -694,6 +699,28 @@ export default {
     ctx.waitUntil(work());
   },
   async fetch(request: Request, env: Env, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
+    const started = Date.now();
+    const id = crypto.randomUUID().slice(0, 8);
+    const path = new URL(request.url).pathname;
+    const isApi = path.startsWith("/api/") || path.startsWith("/wifi/");
+    // One JSON line per API call: when, what, how it ended. Never the query, headers or body (they can hold keys); a guest wifi page code is hidden too.
+    const where = path.startsWith("/wifi/") ? "/wifi/:code" : path;
+    let res: Response;
+    try { res = await route(request, env, ctx); }
+    catch (e) {
+      console.error(JSON.stringify({ level: "error", id, method: request.method, path: where, message: String((e as Error)?.message ?? e).slice(0, 200) }));
+      return json(500, { ok: false, message: "Something went wrong. If it keeps happening, tell support this code: " + id, request_id: id });
+    }
+    if (!isApi) return res;
+    console.log(JSON.stringify({ level: "info", id, method: request.method, path: where, status: res.status, ms: Date.now() - started }));
+    const h = new Headers(res.headers);
+    h.set("x-request-id", id); h.set("x-content-type-options", "nosniff"); h.set("referrer-policy", "no-referrer");
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+  },
+};
+
+async function route(request: Request, env: Env, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
+  {
     const path = new URL(request.url).pathname;
     if (path === "/api/channex/webhook") return channexWebhook(request, env, ctx);
     if (path.startsWith("/api/wifi/") || path.startsWith("/wifi/")) {
@@ -703,5 +730,5 @@ export default {
     }
     if (path.startsWith("/api/")) return handleApi(request, env);
     return env.ASSETS.fetch(request);
-  },
-};
+  }
+}
