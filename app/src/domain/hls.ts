@@ -48,3 +48,20 @@ export function checkHlsBooking(a: { name: string; arrive: string; leave: string
   if (!a.leave || a.leave <= a.arrive) return "Leaving day must be after the arrival day.";
   return "";
 }
+
+// ---- Modules. Every hotel has the lock software (HLS). The HMS and the add-ons are switched on top of it.
+// Stored as before: the "hls" tick means "HMS is off", so hotels that exist today do not change.
+export interface Modules { hms: boolean; restaurant: boolean; banquet: boolean; phoneKeys: boolean }
+export const modulesOf = (features: readonly Feature[] | null | undefined): Modules => {
+  const f = features ?? []; const hms = !f.includes("hls");
+  return { hms, restaurant: hms && f.includes("restaurant"), banquet: hms && f.includes("banquet"), phoneKeys: f.includes("phone_keys") };
+};
+/** Back to what is stored. Restaurant and Banquet need the HMS, so they are dropped when it is off. */
+export const featuresOf = (m: Modules): Feature[] => [...(m.hms ? [] : ["hls" as Feature]), ...(m.hms && m.restaurant ? ["restaurant" as Feature] : []), ...(m.hms && m.banquet ? ["banquet" as Feature] : []), ...(m.phoneKeys ? ["phone_keys" as Feature] : [])];
+/** With Phone keys on, guests get phone keys and the regular key-card system is not used (staff cards stay). */
+export const guestCardsOff = (features: readonly Feature[] | null | undefined): boolean => !!features?.includes("phone_keys");
+/** The plan list a hotel sees: what is on and what is not in its plan. */
+export const moduleRows = (features: readonly Feature[] | null | undefined): { key: string; label: string; on: boolean }[] => {
+  const m = modulesOf(features);
+  return [{ key: "hls", label: "HLS: key cards, rooms and service", on: true }, { key: "hms", label: "HMS: reservations, billing, reports", on: m.hms }, { key: "restaurant", label: "Restaurant", on: m.restaurant }, { key: "banquet", label: "Banquet", on: m.banquet }, { key: "phone_keys", label: "Phone keys (Bluetooth locks)", on: m.phoneKeys }];
+};

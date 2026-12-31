@@ -11,7 +11,7 @@ import { addDays, inr, nightsBetween, todayIn } from "../domain/availability.ts"
 import { quote, readPricing } from "../domain/pricing.ts";
 import type { LockProvider } from "../../../lock/types.ts";
 import { FeaturesCtx, HotelCtx, fmtDay, useIsOffline, useToast } from "./kit.tsx";
-import { isHls } from "../domain/hls.ts";
+import { guestCardsOff, isHls } from "../domain/hls.ts";
 import { KeysPanel } from "./Keys.tsx";
 import { IdFields, emptyId, idComplete, idLabel, toInput, type IdDraft } from "./GuestIds.tsx";
 import { ActionButton } from "./fx.tsx";
@@ -52,6 +52,7 @@ export function CheckInSheet({ api, lock, arrival, staff, onClose, onDone }: {
   const offline = useIsOffline();
   const hotel = useContext(HotelCtx);
   const hls = isHls(useContext(FeaturesCtx)?.features);
+  const cardsOff = guestCardsOff(useContext(FeaturesCtx)?.features);
   const pricing = readPricing(hotel?.pricing);
   // Same values on a retry, so pressing the button twice never makes two bookings, stays or payments.
   const [ref] = useState(() => Math.random().toString(36).slice(2, 10));
@@ -217,9 +218,9 @@ export function CheckInSheet({ api, lock, arrival, staff, onClose, onDone }: {
       foot={<>
         <div className="err" role="alert" style={{ margin: "0 0 8px" }}>{error}</div>
         <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", alignItems: "center" }}>
-          <span className="sm mute" style={{ marginRight: "auto" }}>{lock ? "Next: make the key card" : "Keys can be made after check-in"}</span>
+          <span className="sm mute" style={{ marginRight: "auto" }}>{cardsOff ? "Next: send the phone key" : lock ? "Next: make the key card" : "Keys can be made after check-in"}</span>
           <button className="btn sec" onClick={onClose}>Not now</button>
-          <ActionButton busy={busy} onClick={go}>{busy ? "Checking in…" : lock ? "Check in and make key" : "Check in"}</ActionButton>
+          <ActionButton busy={busy} onClick={go}>{busy ? "Checking in…" : lock && !cardsOff ? "Check in and make key" : "Check in"}</ActionButton>
         </div>
       </>}>
 

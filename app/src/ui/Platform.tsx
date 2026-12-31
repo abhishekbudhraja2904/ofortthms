@@ -3,7 +3,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import { PhoneLocksAdmin } from "./PhoneKeys.tsx";
-import { FEATURES, type ChannexBookingsStatus, type ChannexRunResult, type ChannexSyncRow, type ChannexTestResult, type TtlockTestResult, type ServiceTeamForm, type TtlockSendResult, TtlockCardResult, type Feature, type PlatformHotel, type SubPaymentSummary, type SubscriptionState } from "../domain/types.ts";
+import { modulesOf, featuresOf, moduleRows } from "../domain/hls.ts";
+import { type ChannexBookingsStatus, type ChannexRunResult, type ChannexSyncRow, type ChannexTestResult, type TtlockTestResult, type ServiceTeamForm, type TtlockSendResult, TtlockCardResult, type Feature, type PlatformHotel, type SubPaymentSummary, type SubscriptionState } from "../domain/types.ts";
 import { addDays, nightsBetween, todayIn } from "../domain/availability.ts";
 import { PasswordInput, useAction, useToast, fmtDay } from "./kit.tsx";
 import { money } from "./Billing.tsx";
@@ -405,7 +406,7 @@ export function PlatformPage({ api }: { api: DataApi }) {
               <div className="arr" style={{ flexWrap: "wrap" }}>
                 <div style={{ flex: "1 1 300px", minWidth: 0 }}>
                   <b>{h.name}</b> <span className="chip st-inhouse" style={{ marginLeft: 6 }}>{h.rooms} rooms</span> <span className={"chip " + w.cls} style={{ marginLeft: 6 }}>{w.label}</span>
-                  {(h.plan_code || (h.features ?? []).length > 0) && <span className="chip st-arriving" style={{ marginLeft: 6, whiteSpace: "normal" }}>{[h.plan_code, (h.features ?? []).map((f) => FEATURES.find((x) => x.key === f)?.label ?? f).join(", ")].filter(Boolean).join(" · ")}</span>}
+                  <span className="chip st-arriving" style={{ marginLeft: 6, whiteSpace: "normal" }}>{[h.plan_code, moduleRows(h.features ?? []).filter((r) => r.on).map((r) => r.key === "hls" ? "HLS" : r.key === "hms" ? "HMS" : r.label.replace(/ \(.*\)/, "")).join(" + ")].filter(Boolean).join(" · ")}</span>
                   <div className="sm mute">
                     {[h.city, h.owner_name && `Owner ${h.owner_name}`, h.owner_email].filter(Boolean).join(" · ") || "No owner yet"}
                     {" · "}{h.status === "suspended" || h.status === "cancelled" ? "On hold" : h.valid_until ? `Paid until ${fmtDay(h.valid_until)}${h.days_left != null ? (h.days_left >= 0 ? ` (${h.days_left} days left)` : ` (${-h.days_left} days late)`) : ""}` : "No due date set"}
@@ -453,12 +454,16 @@ export function PlatformPage({ api }: { api: DataApi }) {
                     <b>Plan and features</b>
                     <div className="field" style={{ marginTop: 8 }}><label className="f" htmlFor={"pl-plan-" + h.hotel_id}>Plan name (what you sold them)</label>
                       <input id={"pl-plan-" + h.hotel_id} value={plan} onChange={(e) => setPlan(e.target.value)} placeholder="Basic, Plus, Advanced" /></div>
-                    <div className="sm mute" style={{ marginBottom: 6 }}>Features switched on</div>
-                    <div className="pfrow"><Switch checked disabled onChange={() => {}}>Rooms, bills and keys <span className="sm mute">(always on)</span></Switch></div>
-                    {FEATURES.map((f) => (
-                      <div key={f.key} className="pfrow"><Switch checked={feats.includes(f.key)}
-                        onChange={(on) => setFeats((x) => (on ? [...x, f.key] : x.filter((k) => k !== f.key)))}>{f.label}</Switch></div>
-                    ))}
+                    <div className="sm mute" style={{ marginBottom: 6 }}>Modules switched on</div>
+                    <div className="pfrow"><Switch checked disabled onChange={() => {}}>HLS: key cards, rooms and service <span className="sm mute">(always on)</span></Switch></div>
+                    {(() => { const m = modulesOf(feats); const set = (patch: Partial<typeof m>) => setFeats(featuresOf({ ...m, ...patch }));
+                      return <>
+                        <div className="pfrow"><Switch checked={m.hms} onChange={(on) => set({ hms: on })}>HMS: reservations, billing, reports <span className="sm mute">(HLS stays on)</span></Switch></div>
+                        <div className="pfrow"><Switch checked={m.restaurant} disabled={!m.hms} onChange={(on) => set({ restaurant: on })}>Restaurant {!m.hms && <span className="sm mute">(needs HMS)</span>}</Switch></div>
+                        <div className="pfrow"><Switch checked={m.banquet} disabled={!m.hms} onChange={(on) => set({ banquet: on })}>Banquet {!m.hms && <span className="sm mute">(needs HMS)</span>}</Switch></div>
+                        <div className="pfrow"><Switch checked={m.phoneKeys} onChange={(on) => set({ phoneKeys: on })}>Phone keys (Bluetooth locks)</Switch></div>
+                        {m.phoneKeys && <p className="sm mute" style={{ margin: "4px 0 0" }}>With Phone keys on, guest key cards and the Card desk are switched off for this hotel. Staff cards stay.</p>}
+                      </>; })()}
                     <p className="sm mute" style={{ margin: "8px 0" }}>Switching a feature off keeps its old records readable; only new entries stop.</p>
                     <button className="btn sec" disabled={act.busy} onClick={() => saveFeatures(h)}>Save plan and features</button>
                   </div>

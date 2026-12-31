@@ -3,7 +3,7 @@ import React, { useCallback, useContext, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { Hotel, StaffMember, StaffRole } from "../domain/types.ts";
 import { FeaturesCtx, Modal, PasswordInput, useAction, useIsOffline, useToast } from "./kit.tsx";
-import { FEATURES } from "../domain/types.ts";
+import { moduleRows } from "../domain/hls.ts";
 import { HoldButton } from "./fx.tsx";
 
 export const ROLES: Array<{ value: StaffRole; label: string; what: string }> = [
@@ -74,11 +74,10 @@ export function HotelStaffPage({ api, canEdit, onHotelChanged, goHelp }: { api: 
       {feats && (
         <div className="card" style={{ marginBottom: 14 }}>
           <h3 style={{ marginTop: 0 }}>Your plan{feats.plan_code ? ": " + feats.plan_code : ""}</h3>
-          <div className="planrow"><span className="planon">✓</span> Rooms, bills and keys</div>
-          {FEATURES.map((f) => feats.features.includes(f.key)
-            ? <div key={f.key} className="planrow"><span className="planon">✓</span> {f.label}</div>
-            : <div key={f.key} className="planrow mute"><span className="planoff" aria-hidden="true">🔒</span> {f.label} <span className="sm">(not in your plan)</span></div>)}
-          {FEATURES.some((f) => !feats.features.includes(f.key)) && (
+          {moduleRows(feats.features).map((r) => r.on
+            ? <div key={r.key} className="planrow"><span className="planon">✓</span> {r.label}</div>
+            : <div key={r.key} className="planrow mute"><span className="planoff" aria-hidden="true">🔒</span> {r.label} <span className="sm">(not in your plan)</span></div>)}
+          {moduleRows(feats.features).some((r) => !r.on) && (
             <p className="sm mute" style={{ margin: "8px 0 0" }}>Ask OFORT to add these. {goHelp && <button className="linkbtn" onClick={goHelp}>Help and support</button>}</p>
           )}
         </div>

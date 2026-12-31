@@ -11,7 +11,7 @@ import { LockError } from "../../../lock/types.ts";
 import { FeaturesCtx, Modal, fmtDay, useAction, useIsOffline, useToast } from "./kit.tsx";
 import { CheckInSheet } from "./CheckIn.tsx";
 import { PhoneKeyBox, StayCardBox, removeKeysAtCheckout } from "./PhoneKeys.tsx";
-import { isHls } from "../domain/hls.ts";
+import { guestCardsOff, isHls } from "../domain/hls.ts";
 import type { IdDraft } from "./GuestIds.tsx";
 import { Loading } from "./fx.tsx";
 
@@ -116,6 +116,7 @@ export function KeysPanel({ api, lock, stayId, staff, onChanged }: { api: DataAp
   if (!stay) return <p className="mute">Loading…</p>;
   const active = stay.cards.filter((c) => c.status === "active");
   const canWrite = !!lock && !!stay.lock_no;
+  const cardsOff = guestCardsOff(feats?.features);
 
   const act = async (f: () => Promise<void>) => {
     const ok = await run(async () => { try { await f(); } catch (e) { throw new Error(lockMessage(e)); } return true; });
@@ -157,21 +158,22 @@ export function KeysPanel({ api, lock, stayId, staff, onChanged }: { api: DataAp
   return (
     <div>
       <p className="mute">Room {stay.room_number} · {stay.guest_name} · until {when(stay.expected_out_at)}</p>
-      {!stay.lock_no && <p className="banner" style={{ marginTop: 10 }}>Room {stay.room_number} has no lock number yet. Enter it in the room's details before making keys.</p>}
-      {!lock && <p className="banner" style={{ marginTop: 10 }}>The key-card helper is not set up on this computer. <HelperSetup /></p>}
+      {cardsOff && <p className="note" style={{ marginTop: 10 }}>This hotel uses phone keys, so guest key cards are switched off. Send the guest a phone key below.</p>}
+      {!cardsOff && !stay.lock_no && <p className="banner" style={{ marginTop: 10 }}>Room {stay.room_number} has no lock number yet. Enter it in the room's details before making keys.</p>}
+      {!cardsOff && !lock && <p className="banner" style={{ marginTop: 10 }}>The key-card helper is not set up on this computer. <HelperSetup /></p>}
       <div style={{ margin: "14px 0" }}>
-        {stay.cards.length === 0 && <p className="mute">No keys made yet.</p>}
+        {stay.cards.length === 0 && !cardsOff && <p className="mute">No keys made yet.</p>}
         {stay.cards.map((c) => <KeyRow key={c.id} c={c} picked={lostPick === c.id} onPick={c.status === "active" ? () => setLostPick(lostPick === c.id ? "" : c.id) : undefined}
           onReturned={c.status === "active" ? () => { act(async () => { await api.voidCard(c.id, "Key handed back"); setNote("Key marked as handed back in our records."); }); } : undefined} busy={busy} />)}
       </div>
       {note && <p className="note" style={{ marginBottom: 12 }} role="status">{note}</p>}
       <div className="err" role="alert">{error}</div>
-      <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", flexWrap: "wrap" }}>
+      {!cardsOff && <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", flexWrap: "wrap" }}>
         {lostIds && <button className="btn sec" disabled={busy || !lock} onClick={writeLostCard}>Write blocking card</button>}
         {lostPick && <button className="btn red" disabled={busy || !canWrite} onClick={replaceLost}>Key lost: make a new key</button>}
         <button className="btn" disabled={busy || !canWrite} onClick={issueOne}>{busy ? "Writing…" : stay.cards.length ? "Make another key" : "Make key card"}</button>
-      </div>
-      {active.length > 0 && !lostPick && <p className="sm mute" style={{ marginTop: 10 }}>Tap a key above if the guest lost it.</p>}
+      </div>}
+      {!cardsOff && active.length > 0 && !lostPick && <p className="sm mute" style={{ marginTop: 10 }}>Tap a key above if the guest lost it.</p>}
       {!!feats?.features.includes("phone_keys") && <PhoneKeyBox api={api} stayId={stayId} guestName={stay.guest_name} room={stay.room_number} />}
       {!!feats?.features.includes("phone_keys") && <StayCardBox api={api} stayId={stayId} room={stay.room_number} />}
     </div>
@@ -241,6 +243,7 @@ export function KeysPage({ api, lock, staff }: { api: DataApi; lock?: LockProvid
   const [keys, setKeys] = useState<BoardRoom | null>(null);
   const feats = useContext(FeaturesCtx);
   const hls = isHls(feats?.features);
+  const cardsOff = guestCardsOff(feats?.features);
   const [out, setOut] = useState<BoardRoom | null>(null);
 
   const load = useCallback(async () => {
@@ -255,7 +258,7 @@ export function KeysPage({ api, lock, staff }: { api: DataApi; lock?: LockProvid
   if (!loaded) return <Loading />;
   return (
     <>
-      <div className="top"><div><h1>Check-in and keys</h1><p className="mute">Check guests in and make their key cards.</p></div><div style={{ display: "flex", gap: 10, alignItems: "center" }}>{!lock && <HelperSetup />}<LockBadge lock={lock} />{!hls && <button className="btn" onClick={() => setCheckIn("walkin")}>+ Walk-in</button>}</div></div>
+      <div className="top"><div><h1>Check-in and keys</h1><p className="mute">{cardsOff ? "Check guests in and send their phone keys." : "Check guests in and make their key cards."}</p></div><div style={{ display: "flex", gap: 10, alignItems: "center" }}>{!cardsOff && !lock && <HelperSetup />}{!cardsOff && <LockBadge lock={lock} />}{!hls && <button className="btn" onClick={() => setCheckIn("walkin")}>+ Walk-in</button>}</div></div>
       <div className="two">
         <div className="card">
           <h2>Arriving today</h2>

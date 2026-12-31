@@ -1458,7 +1458,12 @@ export class MemoryDataApi implements DataApi, PublicApi {
   async getPushRules(): Promise<PushRules> { return { ...this.pushRules }; }
   async savePushRules(rules: Partial<PushRules>): Promise<PushRules> { this.pushRules = { ...this.pushRules, ...rules }; return { ...this.pushRules }; }
   async adminSetUiEffect(key: string, on: boolean): Promise<Record<string, boolean>> { this.fx = { ...this.fx, [key]: on }; return { ...this.fx }; }
-  async myFeatures(): Promise<HotelFeatures | null> { return this.hotel ? { plan_code: "Advanced", features: ["restaurant", "banquet"] } : null; }
+  /** Demo: the modules can be tried by adding ?modules=phone_keys,restaurant to the address (hls = HMS off). */
+  async myFeatures(): Promise<HotelFeatures | null> {
+    if (!this.hotel) return null;
+    try { const q = typeof location !== "undefined" ? new URLSearchParams(location.search).get("modules") : null; if (q !== null) { const known = ["hls", "restaurant", "banquet", "phone_keys"]; return { plan_code: "Demo", features: q.split(",").filter((x) => known.includes(x)) as Feature[] }; } } catch { /* not set */ }
+    return { plan_code: "Advanced", features: ["restaurant", "banquet"] };
+  }
   async adminGetAmc(_h: string): Promise<AmcAdmin> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async adminSetAmcCode(_h: string, _c: string): Promise<void> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async adminSetTeam(_h: string, _t: ServiceTeamForm): Promise<void> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }

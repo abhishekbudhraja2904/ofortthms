@@ -18,7 +18,7 @@ import { RoomsPage } from "./RoomsPage.tsx";
 import { PhoneKeysPage } from "./PhoneKeys.tsx";
 import { HmsLocked } from "./HmsLocked.tsx";
 import { GuidePage } from "./Guide.tsx";
-import { hlsLocked, isHls } from "../domain/hls.ts";
+import { guestCardsOff, hlsLocked, isHls } from "../domain/hls.ts";
 import { KeysPage } from "./Keys.tsx";
 import { Reservations } from "./Reservations.tsx";
 import { FeaturesCtx, HotelCtx, Modal, OfflineCtx, PasswordInput, ToastProvider, useAction, useToast } from "./kit.tsx";
@@ -222,7 +222,7 @@ function AppShell({ api, auth, lock: lockIn, offline, demo, showLockReport, show
   const [featsFresh, setFeatsFresh] = useState(false);
   const [feats, setFeats] = useState<HotelFeatures | null>(() => { try { return JSON.parse(localStorage.getItem("ofortt.features") || "null"); } catch { return null; } });
   const hls = isHls(feats?.features);
-  const tabOk = (t: { page: Page }) => canSee(role, t.page) && (t.page !== "lockreport" || !!showLockReport || !!feats?.features.includes("phone_keys"));
+  const tabOk = (t: { page: Page }) => canSee(role, t.page) && (t.page !== "lockreport" || !!showLockReport || !!feats?.features.includes("phone_keys")) && (t.page !== "carddesk" || !guestCardsOff(feats?.features));
   const navRef = useGlide<HTMLElement>("button.on");
   const tabsRef = useGlide<HTMLDivElement>("button.on");
   // A lock-software-only hotel lands on its own pages, not on a locked HMS page.

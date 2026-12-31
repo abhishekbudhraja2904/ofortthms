@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { HLS_PAGES, HMS_BLURB, hlsLocked, isHls } from "../src/domain/hls.ts";
+import { HLS_PAGES, HMS_BLURB, featuresOf, guestCardsOff, hlsLocked, isHls, modulesOf, moduleRows } from "../src/domain/hls.ts";
 
 assert.equal(isHls(["hls"]), true); assert.equal(isHls(["restaurant"]), false); assert.equal(isHls(null), false); assert.equal(isHls(undefined), false);
 // the lock-software pages work, every HMS page is locked
@@ -22,3 +22,14 @@ assert.match(checkHlsBooking({ ...bk, arrive: "2026-12-16" }), /before today/);
 assert.match(checkHlsBooking({ ...bk, leave: "2026-12-17" }), /after the arrival/);
 assert.equal(checkHlsBooking({ ...bk, arrive: "2026-12-20", leave: "2026-12-22" }), "", "a later arrival is a booking too");
 console.log("hls rooms: ok");
+
+// modules: HLS always on; HMS, restaurant, banquet and phone keys on top
+assert.deepEqual(modulesOf([]), { hms: true, restaurant: false, banquet: false, phoneKeys: false });
+assert.deepEqual(modulesOf(["hls"]), { hms: false, restaurant: false, banquet: false, phoneKeys: false });
+assert.deepEqual(modulesOf(["hls", "restaurant", "phone_keys"]), { hms: false, restaurant: false, banquet: false, phoneKeys: true }, "restaurant needs the HMS");
+assert.deepEqual(featuresOf({ hms: false, restaurant: true, banquet: true, phoneKeys: false }), ["hls"], "switching the HMS off drops restaurant and banquet");
+assert.deepEqual(featuresOf({ hms: true, restaurant: true, banquet: false, phoneKeys: true }), ["restaurant", "phone_keys"]);
+for (const f of [[], ["hls"], ["restaurant", "banquet"], ["hls", "phone_keys"], ["banquet", "phone_keys"]] as const) assert.deepEqual(featuresOf(modulesOf(f)).sort(), [...f].sort(), "round trip " + f.join());
+assert.equal(guestCardsOff(["phone_keys"]), true); assert.equal(guestCardsOff(["restaurant"]), false); assert.equal(guestCardsOff(null), false);
+assert.deepEqual(moduleRows(["hls", "phone_keys"]).map((r) => r.key + (r.on ? "+" : "-")), ["hls+", "hms-", "restaurant-", "banquet-", "phone_keys+"]);
+console.log("modules: ok");
