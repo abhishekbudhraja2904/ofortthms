@@ -1,0 +1,11 @@
+import { SECTIONS, findSections } from "../src/domain/searchIndex.ts";
+const ok = (c: boolean, m: string) => { if (!c) { console.error("FAIL " + m); process.exit(1); } };
+const all = new Set(SECTIONS.map((s) => s.page));
+ok(findSections("battery", all)[0]?.heading === "Change the lock batteries", "keyword battery");
+ok(findSections("pf", all).some((s) => s.heading === "Payroll rates"), "pf finds payroll rates");
+ok(findSections("lowest rate", all)[0]?.page === "revrules", "two words");
+ok(findSections("x", all).length === 0, "too short");
+ok(findSections("battery", new Set(["today"])).length === 0, "hidden screens not offered");
+ok(findSections("tables", all).some((s) => s.tab === "Setup>Tables"), "tab kept");
+ok(findSections("router", all)[0]?.page === "wifi", "router");
+console.log("searchIndex: ok");

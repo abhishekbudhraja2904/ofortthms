@@ -1,5 +1,6 @@
 // Search bar at the top of every page. Finds guests, bookings and rooms in one place and offers the next step
 // (check in, keys, bill) right in the result. It only tidies what each job sees; the database enforces the real rules.
+import { findSections } from "../domain/searchIndex.ts";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { BoardRoom, GuestSummary, ReservationRow, StaffRole } from "../domain/types.ts";
@@ -17,9 +18,11 @@ export interface SearchActions {
   desk: () => void;
   pages: { page: string; label: string }[];
   go: (page: string) => void;
+  /** Open a screen and scroll to (and flash) one heading on it, opening an inner tab first when needed. */
+  goTo?: (page: string, heading: string, tab?: string) => void;
 }
 
-interface Hit { key: string; group: "Pages" | "Guests" | "Bookings" | "Rooms"; title: string; sub: string; acts: { label: string; run: () => void }[] }
+interface Hit { key: string; group: "Pages" | "Sections" | "Guests" | "Bookings" | "Rooms"; title: string; sub: string; acts: { label: string; run: () => void }[] }
 
 const isTyping = (t: EventTarget | null) => {
   const el = t as HTMLElement | null;
@@ -133,7 +136,16 @@ export function SearchBar({ api, role, act }: { api: DataApi; role: StaffRole | 
       for (const pg of act.pages.filter((x) => x.label.toLowerCase().includes(lc)).slice(0, 5))
         out.push({ key: "p" + pg.page, group: "Pages", title: pg.label, sub: "Open this screen", acts: [{ label: "Go", run: close(() => act.go(pg.page)) }] });
     }
-    const order = roomOnly ? { Rooms: 0, Bookings: 1, Guests: 2, Pages: 3 } : { Pages: 0, Bookings: 1, Guests: 2, Rooms: 3 };
+    // Sections inside screens: "battery" opens Lock care and flashes the battery heading.
+    if (!roomOnly && text.length >= 2 && act.goTo) {
+      const allowed = new Set(act.pages.map((x) => x.page as string));
+      const have = new Set(out.filter((h) => h.group === "Pages").map((h) => h.title));
+      for (const sec of findSections(text, allowed)) {
+        if (have.has(sec.heading) && sec.heading === sec.where.split(" › ").pop()) continue;
+        out.push({ key: "s" + sec.page + sec.heading, group: "Sections", title: sec.heading, sub: sec.where, acts: [{ label: "Go", run: close(() => act.goTo!(sec.page, sec.heading, sec.tab)) }] });
+      }
+    }
+    const order = roomOnly ? { Rooms: 0, Bookings: 1, Guests: 2, Pages: 3, Sections: 4 } : { Pages: 0, Sections: 1, Bookings: 2, Guests: 3, Rooms: 4 };
     return out.sort((a, b) => order[a.group] - order[b.group]);
   }, [text, bookings, guests, board, act, desk, money, roomOnly]);
 

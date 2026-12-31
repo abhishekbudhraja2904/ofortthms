@@ -47,6 +47,7 @@ import { TapeChartPage } from "./TapeChart.tsx";
 import { TodayPage, ApprovalsPage, CashHandoverPage } from "./Owner.tsx";
 import { MAKER } from "../branding.ts";
 import { HomePage } from "./Home.tsx";
+import { jumpTo } from "./jump.ts";
 import { SearchBar, type SearchActions } from "./Search.tsx";
 import { KeysModal } from "./Keys.tsx";
 import { CheckInSheet } from "./CheckIn.tsx";
@@ -268,6 +269,7 @@ function AppShell({ api, auth, lock: lockIn, offline, demo, showLockReport, show
     pages: NAV.flatMap((g) => g.items.flatMap((it) => [{ page: it.page, label: it.label }, ...(TABS[it.page] ?? []).map((t) => ({ page: t.page, label: t.label }))]))
       .filter((x, i, a) => a.findIndex((y) => y.page === x.page) === i && canSee(role, x.page as Page) && (!(x.page === "restaurant" || x.page === "banquet") || !!feats?.features.includes(x.page))),
     go: (pg) => setPage(pg as Page),
+    goTo: (pg, heading, tab) => { setPage(pg as Page); jumpTo(heading, tab); },
   };
   const afterSearch = () => setRefresh((n) => n + 1);
 

@@ -911,3 +911,6 @@ html:not([data-theme=dark]) .nav.glide button.on{background:transparent;box-shad
 .mx.hr-tbl{border:0}.mx.hr-tbl th,.mx.hr-tbl td{text-align:left}
 .mx.hr-tbl th:first-child,.mx.hr-tbl td:first-child{position:static;background:transparent}
 .mx.hr-tbl th{background:#F1F5FB}[data-theme=dark] .mx.hr-tbl th{background:#1D325E}
+
+.srchflash{animation:srchflash 2.6s ease-out}
+@keyframes srchflash{0%,60%{box-shadow:0 0 0 3px #3B82F6;background:#EEF4FE}100%{box-shadow:0 0 0 3px transparent}}
