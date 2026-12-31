@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { BoardRoom, HkStaff, HkTask, StaffRole, TicketPriority } from "../domain/types.ts";
 import { todayIn } from "../domain/availability.ts";
-import { useAction, useToast } from "./kit.tsx";
+import { Empty, useAction, useToast } from "./kit.tsx";
 import { Sheet } from "./CheckIn.tsx";
 import { Loading } from "./fx.tsx";
 
@@ -72,12 +72,17 @@ export function HousekeepingPage({ api, role, onChanged }: { api: DataApi; role?
   if (!tasks) return <Loading />;
 
   const start = async (t: HkTask) => {
+    // Shows the change at once; if the server refuses, the list goes back to how it was.
+    const before = tasks;
+    setTasks(before.map((x) => (x.id === t.id ? { ...x, status: "in_progress" as const } : x)));
     const ok = await run(async () => { await api.hkStart(t.id); return true; });
-    if (ok) { toast(`Room ${t.room_number}: cleaning started`); await load(); onChanged?.(); }
+    if (ok) { toast(`Room ${t.room_number}: cleaning started`); await load(); onChanged?.(); } else setTasks(before);
   };
   const finish = async (t: HkTask) => {
+    const before = tasks;
+    setTasks(before.map((x) => (x.id === t.id ? { ...x, status: "done" as const, done_at: new Date().toISOString() } : x)));
     const ok = await run(async () => { await api.hkFinish(t.id); return true; });
-    if (ok) { toast(`Room ${t.room_number} is ready`); await load(); onChanged?.(); }
+    if (ok) { toast(`Room ${t.room_number} is ready`); await load(); onChanged?.(); } else setTasks(before);
   };
   const assign = async (t: HkTask, userId: string) => {
     const ok = await run(async () => { await api.hkAssign(t.id, userId || null); return true; });
@@ -92,7 +97,7 @@ export function HousekeepingPage({ api, role, onChanged }: { api: DataApi; role?
         <h1>{effView === "mine" ? "My rooms" : "Housekeeping"}</h1>
         {meName && isHk && <span className="mute">{meName}</span>}
       </div>
-      <p className="mute hksub">{list.length === 0 ? "Nothing to clean here." : `${list.length} to clean`}{doneToday ? ` · ${doneToday} done today` : ""}</p>
+      <p className="mute hksub">{list.length === 0 ? (open.length === 0 ? "All rooms are clean." : "Nothing to clean here.") : `${list.length} to clean`}{doneToday ? ` · ${doneToday} done today` : ""}</p>
       {error && <div className="banner" role="alert" onClick={() => setError("")}>{error}</div>}
 
       <div className="hkchips" role="group" aria-label="Which rooms">

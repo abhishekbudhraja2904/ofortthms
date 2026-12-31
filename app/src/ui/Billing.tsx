@@ -6,7 +6,7 @@ import { todayIn } from "../domain/availability.ts";
 import { readPricing } from "../domain/pricing.ts";
 import type { Item } from "../domain/pricing.ts";
 import { removeKeysAtCheckout } from "./PhoneKeys.tsx";
-import { FeaturesCtx, HotelCtx, Modal, fmtDay, useAction, useIsOffline, useToast } from "./kit.tsx";
+import { Empty, FeaturesCtx, HotelCtx, Modal, fmtDay, useAction, useIsOffline, useToast } from "./kit.tsx";
 import { CheckOutSheet } from "./CheckOut.tsx";
 import { Loading,  } from "./fx.tsx";
 
@@ -415,7 +415,7 @@ export function InvoicesPage({ api, onChanged }: { api: DataApi; onChanged?: () 
       <div className="top"><div><h1>Invoices and credit notes</h1><p className="mute">Find a GST invoice to look at it, print it, or issue a credit note against it. Only the owner or a manager can issue a credit note.</p></div></div>
       <input aria-label="Search invoices" placeholder="Search by invoice number, guest or room" style={{ maxWidth: 380, marginBottom: 12 }} value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="card">
-        {shown.length === 0 && <p className="mute">{rows.length === 0 ? "No GST invoice has been issued yet." : "Nothing matches."}</p>}
+        {shown.length === 0 && (rows.length === 0 ? <Empty title="No GST invoice yet" hint="An invoice is made when a guest checks out. It shows here." /> : <Empty title="Nothing matches" hint="Try the invoice number, the guest name or the room." />)}
         {shown.map((r) => (
           <div className="arr" key={r.folio_id}>
             <div><b>{r.invoice_no}</b> · {r.customer_name}{r.room ? ` · room ${r.room}` : ""}

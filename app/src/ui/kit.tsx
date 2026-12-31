@@ -100,3 +100,15 @@ export function PasswordInput({ id, value, onChange, autoComplete, placeholder }
 
 /** Plan name and extra features of this hotel (restaurant, banquet). Null until known. */
 export const FeaturesCtx = createContext<import("../domain/types.ts").HotelFeatures | null>(null);
+
+
+/** A screen with nothing to list yet: says what it is for and gives the next step, instead of a bare "none". */
+export function Empty({ title, hint, action }: { title: string; hint?: string; action?: { label: string; onClick: () => void } }) {
+  return (
+    <div className="empty" role="status">
+      <b>{title}</b>
+      {hint && <p className="mute sm">{hint}</p>}
+      {action && <button className="btn sm" onClick={action.onClick}>{action.label}</button>}
+    </div>
+  );
+}

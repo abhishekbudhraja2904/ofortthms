@@ -914,3 +914,9 @@ html:not([data-theme=dark]) .nav.glide button.on{background:transparent;box-shad
 
 .srchflash{animation:srchflash 2.6s ease-out}
 @keyframes srchflash{0%,60%{box-shadow:0 0 0 3px #3B82F6;background:#EEF4FE}100%{box-shadow:0 0 0 3px transparent}}
+
+/* Phone fit: button rows wrap instead of running off the screen, and small tap targets get bigger. */
+html{scrollbar-gutter:stable}
+.top>div:last-child,.arr>div[style*="display: flex"]{flex-wrap:wrap;max-width:100%}
+@media(max-width:600px){.linkbtn{padding:8px 0;display:inline-block}.btn.sm{min-height:36px}}
+.empty{text-align:center;padding:28px 16px}.empty b{display:block;font-size:16px}.empty p{margin:6px 0 14px}

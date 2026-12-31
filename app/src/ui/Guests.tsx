@@ -4,7 +4,7 @@ import type { GuestMark } from "../domain/guestProfile.ts";
 import React, { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import type { GuestSummary, GuestVisit } from "../domain/types.ts";
-import { Modal, fmtDay } from "./kit.tsx";
+import { Empty, Modal, fmtDay } from "./kit.tsx";
 import { money } from "./Billing.tsx";
 
 const STATUS_WORD: Record<string, string> = { booked: "Booked", checked_in: "In house", checked_out: "Stayed", cancelled: "Cancelled", no_show: "Did not arrive" };
@@ -63,7 +63,7 @@ export function GuestsPage({ api, canBlock, initial }: { api: DataApi; canBlock:
           <label className="f" htmlFor="gl-q">Search</label>
           <input id="gl-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or phone" autoComplete="off" />
         </div>
-        {rows && rows.length === 0 && <p className="mute">{q.trim() ? "No guest matches that." : "No guests yet."}</p>}
+        {rows && rows.length === 0 && (q.trim() ? <Empty title="No guest matches that" hint="Try part of the name or the phone number." /> : <Empty title="No guests yet" hint="Guests are added when you make the first booking or check someone in." />)}
         {(rows ?? []).map((g) => (
           <div key={g.id} style={{ borderTop: "1px solid var(--line)", padding: "10px 0" }}>
             <div className="arr">

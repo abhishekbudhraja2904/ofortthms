@@ -12,7 +12,7 @@ import { ImportBookings } from "./ImportBookings.tsx";
 import { ChangeDates, GroupSheet, NewGroupSheet } from "./Groups.tsx";
 import type { LockProvider } from "../../../lock/types.ts";
 import { AdvancePanel } from "./Advance.tsx";
-import { HotelCtx, Modal, fmtDay, useAction, useToast } from "./kit.tsx";
+import { Empty, HotelCtx, Modal, fmtDay, useAction, useToast } from "./kit.tsx";
 import { HoldButton } from "./fx.tsx";
 
 type Tab = "upcoming" | "today" | "cancelled";
@@ -76,7 +76,7 @@ export function Reservations({ api, initial, lock, staff = "" }: { api: DataApi;
           <input placeholder="Search name, phone or room" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search bookings" />
         </div>
         {loadError && <div className="banner" role="alert">{loadError}</div>}
-        {!rows ? <p className="mute">Loading…</p> : rows.length === 0 ? <p className="mute">No bookings here.</p> : (
+        {!rows ? <p className="mute">Loading…</p> : rows.length === 0 ? (q.trim() ? <Empty title="No booking matches that" hint="Check the spelling, or try a phone number or room." /> : tab === "cancelled" ? <Empty title="No cancelled bookings" hint="Bookings you cancel are kept here." /> : tab === "today" ? <Empty title="No one is arriving today" hint="Bookings with today as the arrival date show here." /> : <Empty title="No bookings yet" hint="Add the first one by phone or walk-in. Online bookings appear here too." action={{ label: "+ New booking", onClick: () => setCreating(true) }} />) : (
           <div style={{ overflowX: "auto" }}>
             <table className="mx tl" style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead><tr>{["Guest", "Stay", "Room", "Rate", "Advance", ""].map((h) => <th key={h} style={{ textAlign: "left", padding: 10 }}>{h}</th>)}</tr></thead>
