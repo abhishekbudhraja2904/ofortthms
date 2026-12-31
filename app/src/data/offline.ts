@@ -600,6 +600,12 @@ export class OfflineApi implements DataApi, OfflineControl {
   getMyPayslips(): Promise<MySlip[]> { return this.needsInternet("getMyPayslips", "Pay slips", []) as Promise<MySlip[]>; }
   getReviews(month: string): Promise<Review[]> { return this.needsInternet("getReviews", "Reviews", [month]) as Promise<Review[]>; }
   saveReview(employeeId: string, month: string, ratings: Review["ratings"], note?: string): Promise<void> { return this.needsInternet("saveReview", "Saving a review", [employeeId, month, ratings, note]) as Promise<void>; }
+  getWifi(): Promise<WifiData> { return this.needsInternet("getWifi", "Guest wifi", []) as Promise<WifiData>; }
+  saveWifiSettings(s: Parameters<DataApi["saveWifiSettings"]>[0]): Promise<void> { return this.needsInternet("saveWifiSettings", "Guest wifi settings", [s]) as Promise<void>; }
+  newWifiKey(): Promise<string> { return this.needsInternet("newWifiKey", "Making a wifi key", []) as Promise<string>; }
+  addWifiVoucher(v: Parameters<DataApi["addWifiVoucher"]>[0]): Promise<{ id: string; username: string; secret: string }> { return this.needsInternet("addWifiVoucher", "Making a wifi voucher", [v]) as Promise<{ id: string; username: string; secret: string }>; }
+  revokeWifiVoucher(id: string): Promise<void> { return this.needsInternet("revokeWifiVoucher", "Cancelling a wifi voucher", [id]) as Promise<void>; }
+  testWifiLogin(user: string, secret: string): Promise<{ ok: boolean; message: string }> { return this.needsInternet("testWifiLogin", "Testing the wifi login", [user, secret]) as Promise<{ ok: boolean; message: string }>; }
   getHiring(): Promise<Hiring> { return this.needsInternet("getHiring", "Hiring", []) as Promise<Hiring>; }
   saveOpening(o: Parameters<DataApi["saveOpening"]>[0]): Promise<string> { return this.needsInternet("saveOpening", "Saving a job opening", [o]) as Promise<string>; }
   deleteOpening(id: string): Promise<void> { return this.needsInternet("deleteOpening", "Deleting a job opening", [id]) as Promise<void>; }

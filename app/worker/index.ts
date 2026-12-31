@@ -4,6 +4,7 @@
 
 import { Limiter, VALUES_PER_REQUEST, changes, chunk, desired, waitSeconds, type JobHotel } from "./ari.ts";
 import { slimRevision } from "./bookings.ts";
+import { handleWifi } from "./wifi.ts";
 import { noticeJson, sendOne, type PushDevice, type PushKeys } from "./push.ts";
 import { seal, unseal } from "./secretbox.ts";
 import { STAFF_CHUNK, STAFF_CHUNK_ADMIN, ttAddCard, ttDeleteCard, cleanCardNumber, ttDeleteChunk, ttDeleteEkey, ttLockList, ttLockRecords, ttToken, ttSendEkey, ttSendKey, ttSendStaffChunk, type TtEnv } from "./ttlock.ts";
@@ -695,6 +696,11 @@ export default {
   async fetch(request: Request, env: Env, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
     const path = new URL(request.url).pathname;
     if (path === "/api/channex/webhook") return channexWebhook(request, env, ctx);
+    if (path.startsWith("/api/wifi/") || path.startsWith("/wifi/")) {
+      if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return json(503, { ok: false, message: "Not set up yet." });
+      const r = await handleWifi(request, (fn, args) => jobRpc(env, fn, args), request.headers.get("cf-connecting-ip"));
+      if (r) return r;
+    }
     if (path.startsWith("/api/")) return handleApi(request, env);
     return env.ASSETS.fetch(request);
   },

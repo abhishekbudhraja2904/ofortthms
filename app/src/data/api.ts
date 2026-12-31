@@ -2,6 +2,7 @@
 //   MemoryDataApi   (memory.ts)   in-browser, for development and demos, same rules as the database
 //   SupabaseDataApi (supabase.ts) the real thing, a thin layer over the functions in supabase/migrations
 import type { MySlip, PayData, PayProfile, PaySettings, Slip } from "../domain/payroll.ts";
+import type { WifiData, WifiSettings } from "../domain/wifi.ts";
 import type { Hiring, Review, Stage } from "../domain/hiring.ts";
 import type { PushRules, PushSubscriptionInput } from "../domain/types.ts";
 import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, StayCardRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
@@ -443,6 +444,15 @@ export interface DataApi {
   /** Owner or manager. The month and the five before it. */
   getReviews(month: string): Promise<Review[]>;
   saveReview(employeeId: string, month: string, ratings: Review["ratings"], note?: string): Promise<void>;
+  /** Guest wifi. Owner, manager and front desk read it; settings and the gateway key are owner and manager only. */
+  getWifi(): Promise<WifiData>;
+  saveWifiSettings(s: Pick<WifiSettings, "enabled" | "mode" | "max_devices" | "grace_hours" | "login_url" | "welcome">): Promise<void>;
+  /** Makes a new gateway key and returns it. It is shown once; the old key stops working. */
+  newWifiKey(): Promise<string>;
+  addWifiVoucher(v: { label: string; hours: number; username?: string; secret?: string }): Promise<{ id: string; username: string; secret: string }>;
+  revokeWifiVoucher(id: string): Promise<void>;
+  /** Tries a login the way a guest would, to check the setup. */
+  testWifiLogin(user: string, secret: string): Promise<{ ok: boolean; message: string }>;
   getHiring(): Promise<Hiring>;
   saveOpening(o: { id?: string; title: string; department: string; positions: number; status: "open" | "closed"; notes?: string | null }): Promise<string>;
   deleteOpening(id: string): Promise<void>;

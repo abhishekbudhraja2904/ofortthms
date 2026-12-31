@@ -5,6 +5,7 @@ import { emptyServiceState, type ServiceState } from "../domain/service.ts";
 import { readNotes, readProfile, type PrepTask } from "../domain/guestProfile.ts";
 import { readHr } from "../domain/hr.ts";
 import { readMySlips, readPay } from "../domain/payroll.ts";
+import { readWifi } from "../domain/wifi.ts";
 import { readHiring, readReviews } from "../domain/hiring.ts";
 import type { PushRules, PushSubscriptionInput } from "../domain/types.ts";
 import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, StayCardRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
@@ -729,6 +730,21 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
     async getMyPayslips() { return readMySlips(await run<any>(sb.rpc("my_payslips"))); },
     async getReviews(month) { return readReviews(await run<any>(sb.rpc("review_get", { p_month: month }))); },
     async saveReview(id, month, ratings, note) { await run(sb.rpc("review_save", { p_employee: id, p_month: month, p_ratings: ratings, p_note: note ?? null })); },
+    async getWifi() { return readWifi(await run<any>(sb.rpc("wifi_get"))); },
+    async saveWifiSettings(s) { await run(sb.rpc("wifi_settings_save", { p: s })); },
+    async newWifiKey() { return await run<string>(sb.rpc("wifi_new_key")); },
+    async addWifiVoucher(v) { const r = await run<any>(sb.rpc("wifi_voucher_add", { p_label: v.label, p_hours: v.hours, p_username: v.username || null, p_secret: v.secret || null })); return { id: String(r.id), username: String(r.username), secret: String(r.secret) }; },
+    async revokeWifiVoucher(id) { await run(sb.rpc("wifi_voucher_revoke", { p_id: id })); },
+    async testWifiLogin(user, secret) {
+      const d = readWifi(await run<any>(sb.rpc("wifi_get")));
+      if (!d.settings.enabled || !d.settings.portal_code) return { ok: false, message: "Switch guest wifi on and save first." };
+      let r: Response;
+      try { r = await fetch("/api/wifi/portal", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: d.settings.portal_code, user, password: secret }) }); }
+      catch { return { ok: false, message: "Could not reach the server. Try again." }; }
+      let j: any = {}; try { j = await r.json(); } catch { /* no body */ }
+      if (r.ok && j.ok) return { ok: true, message: `Works. ${j.kind === "voucher" ? "Voucher" : "Guest"} ${j.name ?? ""} would be let in.`.replace(/\s+/g, " ").trim() };
+      return { ok: false, message: String(j.message ?? (r.status === 401 ? "No match. The room has no guest staying now, or the secret is wrong." : "The login check is not available yet.")) };
+    },
     async getHiring() { return readHiring(await run<any>(sb.rpc("hiring_get"))); },
     async saveOpening(o) { return await run<string>(sb.rpc("hiring_opening_save", { p: o })); },
     async deleteOpening(id) { await run(sb.rpc("hiring_opening_delete", { p_id: id })); },

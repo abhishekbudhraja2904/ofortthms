@@ -26,6 +26,7 @@ import { HotelStaffPage } from "./HotelStaff.tsx";
 import { GuestsPage } from "./Guests.tsx";
 import { PlatformPage, LookAndFeel } from "./Platform.tsx";
 import { PayrollPage, PayDetailsPage, ReviewsPage, HiringPage, LettersPage } from "./Payroll.tsx";
+import { WifiPage } from "./Wifi.tsx";
 import { PeoplePage, RosterPage, AttendancePage, LeavePage, HrSettingsPage, MyWorkPage } from "./People.tsx";
 import { OfflineBar, useOfflineStatus } from "./OfflineBar.tsx";
 import type { OfflineControl } from "../data/offline.ts";
@@ -55,13 +56,13 @@ import type { BoardRoom, ReservationRow } from "../domain/types.ts";
 import { NotificationsModal } from "./Notifications.tsx";
 import { goPage } from "../domain/push.ts";
 
-type Page = "revreport" | "tally" | "revenue" | "revsuggest" | "revcal" | "revrules" | "lockreport" | "sites" | "home" | "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "rates" | "maintenance" | "lostfound" | "platform" | "restaurant" | "banquet" | "service" | "lockcare" | "svcguides" | "svcrooms" | "svcyearly" | "svcrefer" | "formc" | "bookreq" | "phonekeys" | "guide" | "lookfeel" | "people" | "hrroster" | "hrattend" | "hrleave" | "hrsettings" | "mywork" | "hrpay" | "hrpayset" | "hrreview" | "hrhire" | "hrletters";
+type Page = "revreport" | "tally" | "revenue" | "revsuggest" | "revcal" | "revrules" | "lockreport" | "sites" | "home" | "desk" | "reservations" | "keys" | "billing" | "invoices" | "housekeeping" | "rooms" | "reports" | "dayclose" | "staffcards" | "guestids" | "carddesk" | "guests" | "hotelstaff" | "help" | "today" | "tape" | "approvals" | "cashhand" | "rates" | "maintenance" | "lostfound" | "platform" | "restaurant" | "banquet" | "service" | "lockcare" | "svcguides" | "svcrooms" | "svcyearly" | "svcrefer" | "formc" | "bookreq" | "phonekeys" | "guide" | "lookfeel" | "people" | "hrroster" | "hrattend" | "hrleave" | "hrsettings" | "mywork" | "hrpay" | "hrpayset" | "hrreview" | "hrhire" | "hrletters" | "wifi";
 
 /** Menu entries that hold several pages show them as tabs at the top, so the menu stays short. The first page is where the entry opens. */
 const TABS: Partial<Record<Page, { page: Page; label: string }[]>> = {
   desk: [{ page: "home", label: "Home" }, { page: "desk", label: "Rooms" }, { page: "tape", label: "Tape chart" }, { page: "reservations", label: "Reservations" }, { page: "bookreq", label: "Booking requests" }],
   revenue: [{ page: "revenue", label: "Overview" }, { page: "revsuggest", label: "Rate suggestions" }, { page: "revcal", label: "Demand calendar" }, { page: "revrules", label: "Rules" }, { page: "revreport", label: "Revenue report" }],
-  keys: [{ page: "keys", label: "Check-in and keys" }, { page: "carddesk", label: "Card desk" }, { page: "staffcards", label: "Staff cards" }, { page: "lockreport", label: "Lock report" }],
+  keys: [{ page: "keys", label: "Check-in and keys" }, { page: "carddesk", label: "Card desk" }, { page: "staffcards", label: "Staff cards" }, { page: "lockreport", label: "Lock report" }, { page: "wifi", label: "Guest wifi" }],
   housekeeping: [{ page: "housekeeping", label: "Cleaning" }, { page: "maintenance", label: "Maintenance" }, { page: "lostfound", label: "Lost and found" }],
   guests: [{ page: "guests", label: "Guests" }, { page: "guestids", label: "Guest IDs" }, { page: "formc", label: "Form C" }],
   billing: [{ page: "billing", label: "Bills" }, { page: "invoices", label: "Invoices" }, { page: "tally", label: "Tally export" }],
@@ -105,8 +106,8 @@ const PLATFORM_NAV = { group: "Platform", items: [{ page: "platform" as Page, la
 /** Which menu pages each job sees. This only tidies the menu; the database enforces the real rules. */
 const ROLE_PAGES: Record<StaffRole, Page[] | "all"> = {
   owner: "all",
-  manager: ["people", "hrroster", "hrattend", "hrleave", "hrsettings", "hrreview", "hrhire", "hrletters", "tally", "home", "desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "reports", "rooms", "guestids", "staffcards", "hotelstaff", "sites", "restaurant", "banquet", "service", "lockcare", "svcguides", "svcrooms", "svcyearly", "svcrefer", "formc", "bookreq", "phonekeys", "lockreport"],
-  front_desk: ["home", "desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "guestids", "restaurant", "banquet", "service", "lockcare", "svcguides", "svcrooms", "svcyearly", "svcrefer", "formc", "bookreq", "lockreport"],
+  manager: ["people", "hrroster", "hrattend", "hrleave", "hrsettings", "hrreview", "hrhire", "hrletters", "tally", "home", "desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "reports", "rooms", "guestids", "staffcards", "hotelstaff", "sites", "restaurant", "banquet", "service", "lockcare", "svcguides", "svcrooms", "svcyearly", "svcrefer", "formc", "bookreq", "phonekeys", "lockreport", "wifi"],
+  front_desk: ["home", "desk", "tape", "reservations", "keys", "carddesk", "guests", "housekeeping", "maintenance", "lostfound", "billing", "invoices", "dayclose", "guestids", "restaurant", "banquet", "service", "lockcare", "svcguides", "svcrooms", "svcyearly", "svcrefer", "formc", "bookreq", "lockreport", "wifi"],
   housekeeping: ["housekeeping", "maintenance", "lostfound"],
   accountant: ["billing", "invoices", "tally", "dayclose", "reports"],
 };
@@ -395,6 +396,7 @@ function AppShell({ api, auth, lock: lockIn, offline, demo, showLockReport, show
           {page === "hrpayset" && <PayDetailsPage api={api} />}
           {page === "hrreview" && <ReviewsPage api={api} />}
           {page === "hrhire" && <HiringPage api={api} />}
+          {page === "wifi" && <WifiPage api={api} hotelName={hotel?.name ?? ""} canAdmin={role === null || role === "owner" || role === "manager"} />}
           {page === "hrletters" && <LettersPage api={api} hotelName={hotel?.name ?? ""} />}
           {page === "mywork" && <MyWorkPage api={api} hotelName={hotel?.name ?? ""} />}
           {page === "tally" && <TallyPage api={api} canEdit={role === "owner" || role === null} onChanged={loadHotel} />}

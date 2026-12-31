@@ -25,6 +25,7 @@ import type { BookingEngineSettings, PublicRoomOffer, PublicBookInput, PublicBoo
 import type { ReportData } from "../domain/report.ts";
 import type { Attendance, AttStatus, Employee, EmpStatus, HrData, HrSettings, Leave, LeaveKind, NewEmployee, RosterDay, Shift } from "../domain/hr.ts";
 import { eachDay, leaveDays, readHr } from "../domain/hr.ts";
+import { DEFAULT_WIFI, checkLogin, stayCode, surnameOf, wifiNorm, type WifiAttempt, type WifiData, type WifiSettings, type WifiVoucher } from "../domain/wifi.ts";
 import { DEFAULT_PAY_SETTINGS, blankProfile, readMySlips, type Advance, type MySlip, type PayData, type PayProfile, type PayRun, type PaySettings, type Slip } from "../domain/payroll.ts";
 import { STAGES, type Candidate, type Hiring, type Opening, type Review, type Stage } from "../domain/hiring.ts";
 import { DataError, checkHotelPatch } from "./api.ts";
@@ -174,7 +175,7 @@ export class MemoryDataApi implements DataApi, PublicApi {
       checkin_time: p.hotel.checkin ?? "14:00", checkout_time: p.hotel.checkout ?? "12:00",
     };
     this.staff = [{ id: this.id("staff"), name: String(p.owner_name || "Owner"), role: "owner" }];
-    if (this.seed) { this.seedDemo(); this.seedHr(); this.seedPay(); }
+    if (this.seed) { this.seedDemo(); this.seedHr(); this.seedPay(); this.seedWifi(); }
     return this.hotel.id;
   }
 
@@ -1836,6 +1837,52 @@ export class MemoryDataApi implements DataApi, PublicApi {
     const c = this.hireCands.find((x) => x.id === id); if (!c) throw new DataError("NOT_FOUND", "candidate not found"); c.stage = stage;
   }
   async deleteCandidate(id: string) { this.hireCands = this.hireCands.filter((c) => c.id !== id); }
+  // ---- guest wifi (demo)
+  private wifiSettings: WifiSettings = { ...DEFAULT_WIFI };
+  private wifiVouchers: WifiVoucher[] = [];
+  private wifiAttempts: WifiAttempt[] = [];
+  private seedWifi() {
+    this.wifiSettings = { ...DEFAULT_WIFI, enabled: true, welcome: "Welcome! Log in with your room number and surname.", portal_code: "demo1234ab", has_key: true };
+    this.wifiVouchers.push({ id: this.id("wv"), label: "Wedding hall", username: "wedding1", secret: "party2026", expires_at: new Date(Date.now() + 30 * 3600e3).toISOString(), revoked: false, created_at: new Date().toISOString() });
+  }
+  private wifiData(): WifiData {
+    const hh = this.hotel; const out = (hh?.checkout_time ?? "12:00").slice(0, 5);
+    const guests = this.res.filter((r) => r.status === "checked_in" && r.roomId).map((r) => {
+      const rm = this.rooms.find((x) => x.id === r.roomId)!; const g = this.guests.find((x) => x.id === r.guestId)!;
+      const until = new Date(new Date(`${r.checkOut}T${out}:00`).getTime() + this.wifiSettings.grace_hours * 3600e3).toISOString();
+      return { room: rm.number, guest: g.name, surname: surnameOf(g.name), code: stayCode(r.id), until, reservation_id: r.id };
+    }).sort((a, b) => a.room.localeCompare(b.room, undefined, { numeric: true }));
+    return JSON.parse(JSON.stringify({ settings: this.wifiSettings, guests, vouchers: this.wifiVouchers, attempts: this.wifiAttempts.slice().reverse().slice(0, 40) }));
+  }
+  async getWifi(): Promise<WifiData> { return this.wifiData(); }
+  async saveWifiSettings(s: Pick<WifiSettings, "enabled" | "mode" | "max_devices" | "grace_hours" | "login_url" | "welcome">): Promise<void> {
+    if (s.mode !== "surname" && s.mode !== "code") throw new DataError("INVALID", "invalid mode");
+    if (s.login_url && !/^https?:\/\//i.test(s.login_url)) throw new DataError("INVALID", "the gateway login address must start with http:// or https://");
+    this.wifiSettings = { ...this.wifiSettings, ...s, max_devices: Math.min(10, Math.max(1, Math.round(s.max_devices))), grace_hours: Math.min(24, Math.max(0, Math.round(s.grace_hours))), portal_code: this.wifiSettings.portal_code ?? "demo1234ab" };
+  }
+  async newWifiKey(): Promise<string> { this.wifiSettings = { ...this.wifiSettings, has_key: true }; return "wk_demo" + Math.random().toString(16).slice(2).padEnd(24, "0").slice(0, 24); }
+  async addWifiVoucher(v: { label: string; hours: number; username?: string; secret?: string }): Promise<{ id: string; username: string; secret: string }> {
+    if (!v.label.trim()) throw new DataError("INVALID", "give the voucher a name");
+    if (!(v.hours >= 1 && v.hours <= 24 * 31)) throw new DataError("INVALID", "the voucher must last between 1 hour and 31 days");
+    let u = wifiNorm(v.username ?? ""); if (!u) { do { u = "v" + String(10000 + Math.floor(Math.random() * 90000)); } while (this.wifiVouchers.some((x) => x.username === u)); }
+    if (u.length < 2 || u.length > 40) throw new DataError("INVALID", "the voucher user name must be 2 to 40 letters or digits");
+    if (this.wifiData().guests.some((g) => wifiNorm(g.room) === u)) throw new DataError("INVALID", "that name is a room number");
+    const secret = (v.secret ?? "").trim() || Math.random().toString(16).slice(2, 8);
+    if (wifiNorm(secret).length < 4) throw new DataError("INVALID", "the voucher secret needs at least 4 letters or digits");
+    const old = this.wifiVouchers.find((x) => x.username === u); const rec: WifiVoucher = { id: old?.id ?? this.id("wv"), label: v.label.trim().slice(0, 80), username: u, secret, expires_at: new Date(Date.now() + v.hours * 3600e3).toISOString(), revoked: false, created_at: new Date().toISOString() };
+    if (old) Object.assign(old, rec); else this.wifiVouchers.push(rec);
+    return { id: rec.id, username: u, secret };
+  }
+  async revokeWifiVoucher(id: string): Promise<void> { const v = this.wifiVouchers.find((x) => x.id === id); if (!v) throw new DataError("NOT_FOUND", "voucher not found"); v.revoked = true; }
+  async testWifiLogin(user: string, secret: string): Promise<{ ok: boolean; message: string }> {
+    const u = wifiNorm(user); const cut = Date.now() - 15 * 60e3;
+    const fails = this.wifiAttempts.filter((a) => !a.ok && a.who === u && new Date(a.at).getTime() > cut).length;
+    const r = checkLogin(this.wifiData(), user, secret, new Date(), fails);
+    if (u) this.wifiAttempts.push({ who: u, ok: r.ok, at: new Date().toISOString() });
+    if (r.ok) return { ok: true, message: `Works. ${r.kind === "voucher" ? "Voucher" : "Guest"} ${r.name} would be let in.` };
+    return { ok: false, message: r.reason === "locked" ? "Too many wrong tries. Locked for 15 minutes." : r.reason === "off" ? "Guest wifi login is not switched on." : "No match. The room has no guest staying now, or the secret is wrong." };
+  }
+
   private seedPay() {
     const pay: Record<string, [string, number, number, number, boolean, boolean, boolean, boolean]> = { // type, basic, hra, other, pf, esi, pt, ot
       E001: ["monthly", 40000, 12000, 8000, true, false, true, false], E002: ["monthly", 24000, 7000, 4000, true, false, true, false], E003: ["monthly", 15000, 4000, 2000, true, true, false, true],
