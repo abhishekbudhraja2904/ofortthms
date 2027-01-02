@@ -29,5 +29,7 @@ function Root() {
   if (busy) { s.floors = 5; s.perFloor = 14; }
   await server.createHotelFromSetup(buildSetupPayload(s));
   if (busy) server.seedBusy(800);
+  // the demo starts with velocity tilt off; it can still be switched on in Look and feel
+  await server.adminSetUiEffect("velocity_tilt", false);
   createRoot(document.getElementById("root")!).render(<Root />);
 })();
