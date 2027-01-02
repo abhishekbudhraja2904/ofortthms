@@ -8,7 +8,7 @@ import { readMySlips, readPay } from "../domain/payroll.ts";
 import { readWifi } from "../domain/wifi.ts";
 import { readHiring, readReviews } from "../domain/hiring.ts";
 import type { PushRules, PushSubscriptionInput } from "../domain/types.ts";
-import type { ChannexBookingsStatus, ChannexRunResult, BackupInfo, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, StayCardRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, BackupInfo, BackupPart, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, StayCardRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
 import type { AuthApi, DataApi } from "./api.ts";
 import { DataError, isNetworkError, checkHotelPatch } from "./api.ts";
 import { roomNumber } from "../domain/setup.ts";
@@ -224,10 +224,15 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
       const b = await workerRaw("/api/backup/status", {});
       const cur = b.current;
       return {
-        configured: !!b.configured, message: String(b.message ?? ""), encrypted: !!b.encrypted, running: !!b.running,
+        configured: !!b.configured, downloadReady: !!b.downloadReady, message: String(b.message ?? ""), encrypted: !!b.encrypted, running: !!b.running,
         progress: cur && !cur.finishedAt ? { run: String(cur.run), done: Number(cur.idx ?? 0), total: Array.isArray(cur.tables) ? cur.tables.length : 0, error: cur.error ?? null } : null,
         runs: (Array.isArray(b.runs) ? b.runs : []).map((r: any) => ({ run: String(r.run), finishedAt: r.finishedAt ?? null, files: Number(r.files ?? 0), bytes: Number(r.bytes ?? 0), encrypted: !!r.encrypted })),
       };
+    },
+    async backupPart(p: { list?: boolean; table?: string; after?: string | null }): Promise<BackupPart> {
+      const b = await workerRaw("/api/backup/part", p);
+      if (!b.ok) throw new DataError("UNKNOWN", String(b.message ?? "The backup step failed."));
+      return b as BackupPart;
     },
     async backupRunNow() { const b = await workerRaw("/api/backup/run", {}); return { ok: !!b.ok, message: String(b.message ?? "") }; },
     async channexRunNow(): Promise<ChannexRunResult> {

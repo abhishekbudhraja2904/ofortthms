@@ -730,6 +730,7 @@ export class OfflineApi implements DataApi, OfflineControl {
   channexSyncStatus(): Promise<ChannexSyncRow[]> { return this.needsInternet("channexSyncStatus", "The Channex status", []); }
   channexBookingsStatus(): Promise<ChannexBookingsStatus> { return this.needsInternet("channexBookingsStatus", "The booking status", { last_poll_at: null, last_error: null, last_error_at: null, received: 0, recent: [] }); }
   backupInfo(): Promise<import("../domain/types.ts").BackupInfo> { return this.needsInternet("backupInfo", "The backup status", []); }
+  backupPart(p: { list?: boolean; table?: string; after?: string | null }): Promise<import("../domain/types.ts").BackupPart> { return this.needsInternet("backupPart", "The backup", [p]); }
   backupRunNow(): Promise<{ ok: boolean; message: string }> { return this.slowServerCall("backupRunNow", "Starting the backup", []); }
   channexRunNow(): Promise<ChannexRunResult> { return this.slowServerCall("channexRunNow", "Sending to Channex", []); }
   channexTest(): Promise<ChannexTestResult> { return this.slowServerCall("channexTest", "The Channex test", []); }

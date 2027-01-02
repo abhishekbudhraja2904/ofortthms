@@ -149,3 +149,22 @@ export async function backupStatus(b: Bucket): Promise<BackupStatus> {
   }
   return { running: !!st && !st.finishedAt, current: st, runs };
 }
+
+/**
+ * One step of "download a full backup to my computer". { list: true } gives the table names; { table, after } gives one page of
+ * one table as a line of the file: plain JSON, or "enc:" + base64 of the scrambled JSON when BACKUP_KEY is set.
+ */
+export async function backupPart(env: { BACKUP_JOB_TOKEN?: string; BACKUP_KEY?: string; [k: string]: any }, body: { list?: boolean; table?: string; after?: string | null },
+  rpc: (fn: string, args: Record<string, unknown>) => Promise<any>): Promise<{ tables?: string[]; encrypted?: boolean; line?: string; next?: string | null; done?: boolean }> {
+  const token = env.BACKUP_JOB_TOKEN as string;
+  if (body?.list) {
+    const t = (await rpc("backup_tables", { p_token: token })) as Array<{ name: string }>;
+    return { tables: t.map((x) => x.name), encrypted: !!env.BACKUP_KEY };
+  }
+  if (!body?.table) throw new Error("no table named");
+  const c = await rpc("backup_chunk", { p_token: token, p_table: body.table, p_after: body.after ?? null, p_limit: 1000 });
+  const json = JSON.stringify({ t: body.table, rows: c.rows });
+  let line = json;
+  if (env.BACKUP_KEY) { const bytes = await seal(json, env.BACKUP_KEY); let bin = ""; for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192)); line = "enc:" + btoa(bin); }
+  return { line, next: c.next ?? null, done: !!c.done };
+}

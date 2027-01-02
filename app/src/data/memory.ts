@@ -5,7 +5,7 @@ import { addDays, isActive, nightsBetween, roomIsFree, todayIn } from "../domain
 type OrderTypeM = import("../domain/types.ts").OrderType;
 import { readProfile, type GuestMark, type GuestNote, type GuestProfile, type NoteKind, type PrepTask, type Team } from "../domain/guestProfile.ts";
 import type { PushRules, PushSubscriptionInput } from "../domain/types.ts";
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, StayCardRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceInfo, AdvanceRow, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, BackupPart, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, StayCardRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceInfo, AdvanceRow, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief } from "../domain/types.ts";
 import type { RestaurantTable, RestaurantTableInput, RestaurantOffer, RestaurantOfferInput, DiscountInput, KitchenLine, KotResult, StockItem, StockItemInput, DishStock, StockReason, RestaurantReport } from "../domain/types.ts";
 import type { Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetSlot, BanquetStatus } from "../domain/types.ts";
 import type {
@@ -1587,8 +1587,9 @@ export class MemoryDataApi implements DataApi, PublicApi {
   async channexSyncStatus(): Promise<ChannexSyncRow[]> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async channexBookingsStatus(): Promise<ChannexBookingsStatus> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async backupInfo() {
-    return { configured: false, message: "The weekly backup is part of the live system. The demo has no backups.", encrypted: false, running: false, progress: null, runs: [] };
+    return { configured: false, downloadReady: false, message: "The weekly backup is part of the live system. The demo has no backups.", encrypted: false, running: false, progress: null, runs: [] };
   }
+  async backupPart(_p: { list?: boolean; table?: string; after?: string | null }): Promise<BackupPart> { throw new DataError("NOT_ALLOWED", "The demo has no backups."); }
   async backupRunNow(): Promise<{ ok: boolean; message: string }> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async channexRunNow(): Promise<ChannexRunResult> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async channexTest(): Promise<ChannexTestResult> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }

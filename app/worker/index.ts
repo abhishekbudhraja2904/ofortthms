@@ -2,7 +2,7 @@
 // It exists so the Channex key never reaches the browser: the key is a Cloudflare secret (CHANNEX_API_KEY),
 // the browser asks this Worker, and the Worker asks Channex. Everything that is not /api/... goes to the app files as before.
 
-import { backupTick, backupStatus, type Bucket as BackupBucket } from "./backup.ts";
+import { backupTick, backupStatus, backupPart, type Bucket as BackupBucket } from "./backup.ts";
 import { Limiter, VALUES_PER_REQUEST, changes, chunk, desired, waitSeconds, type JobHotel } from "./ari.ts";
 import { slimRevision } from "./bookings.ts";
 import { handleWifi } from "./wifi.ts";
@@ -650,8 +650,18 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
   }
   if (path === "/api/backup/status") {
     if (!(await callerIsPlatformAdmin(request, env))) return json(403, { ok: false, message: "Only the platform owner can do this." });
-    if (!env.BACKUP_BUCKET) return json(200, { ok: false, configured: false, message: "The weekly backup is not connected yet. It needs a Cloudflare R2 storage bucket and the secret BACKUP_JOB_TOKEN." });
-    return json(200, { ok: true, configured: !!env.BACKUP_JOB_TOKEN, encrypted: !!env.BACKUP_KEY, ...(await backupStatus(env.BACKUP_BUCKET)) });
+    const downloadReady = !!env.BACKUP_JOB_TOKEN && !!env.SUPABASE_URL;
+    if (!env.BACKUP_BUCKET) return json(200, { ok: true, configured: false, downloadReady, encrypted: !!env.BACKUP_KEY, running: false, current: null, runs: [], message: "The automatic copy to Cloudflare storage is not connected. You can still download a full backup to your computer." });
+    return json(200, { ok: true, configured: !!env.BACKUP_JOB_TOKEN, downloadReady, encrypted: !!env.BACKUP_KEY, ...(await backupStatus(env.BACKUP_BUCKET)) });
+  }
+  if (path === "/api/backup/part") {
+    // One small step of the download to the owner's computer: the list of tables, or one page of one table. Nothing is stored on the server.
+    if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });
+    if (!(await callerIsPlatformAdmin(request, env))) return json(403, { ok: false, message: "Only the platform owner can do this." });
+    if (!env.BACKUP_JOB_TOKEN || !env.SUPABASE_URL) return json(200, { ok: false, message: "The backup is not set up yet. It needs the secret BACKUP_JOB_TOKEN in Cloudflare." });
+    let body: any = {}; try { body = await request.json(); } catch { /* empty */ }
+    try { return json(200, { ok: true, ...(await backupPart(env, body, (fn, args) => jobRpc(env, fn, args))) }); }
+    catch (e) { return json(200, { ok: false, message: `The database refused the backup request (${(e as Error).message}). Check BACKUP_JOB_TOKEN.` }); }
   }
   if (path === "/api/backup/run") {
     if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });

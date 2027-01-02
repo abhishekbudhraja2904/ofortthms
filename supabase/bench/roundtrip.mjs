@@ -2,7 +2,8 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync, readdirSync, statSync, rmSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
-import { backupTick } from "../../app/worker/backup.ts";
+import { backupTick, backupPart } from "../../app/worker/backup.ts";
+import { buildBackupFile } from "../../app/src/domain/backupDownload.ts";
 
 const SOCK = "/tmp/hms-bench-sock", PORT = "54330", ROOT = "/tmp/rt/bucket", KEY = process.env.KEY || undefined;
 const psql = (db, args) => execFileSync("psql", ["-h", SOCK, "-p", PORT, "-U", "postgres", "-d", db, "-At", "-q", "-v", "ON_ERROR_STOP=1", ...args], { encoding: "utf8", maxBuffer: 1 << 30 });
@@ -26,18 +27,26 @@ const bucket = {
   },
   async delete(keys) { for (const k of [].concat(keys)) rmSync(join(ROOT, k), { force: true }); },
 };
-let r; do { r = await backupTick({ bucket, rpc, token, key: KEY, now: () => Date.now(), budgetMs: 60000, pageRows: 500 }, true); if (r.status === "error") throw new Error(r.message); } while (r.status !== "finished");
-console.log(r.message);
-const run = r.state.run;
+const FILE = process.env.MODE === "file";
+let run = "";
+if (FILE) {
+  const f = await buildBackupFile({ backupPart: (p) => backupPart({ BACKUP_JOB_TOKEN: token, BACKUP_KEY: KEY }, p, rpc) });
+  writeFileSync("/tmp/rt/backup.file", f.text);
+  console.log(`downloaded file: ${f.tables} tables, ${(f.text.length / 1024 / 1024).toFixed(1)} MB${f.encrypted ? ", scrambled" : ""}`);
+} else {
+  let r; do { r = await backupTick({ bucket, rpc, token, key: KEY, now: () => Date.now(), budgetMs: 60000, pageRows: 500 }, true); if (r.status === "error") throw new Error(r.message); } while (r.status !== "finished");
+  console.log(r.message);
+  run = r.state.run;
+}
 // a fresh database with the same empty tables
 psql("postgres", ["-c", "drop database if exists hms_restore"]); psql("postgres", ["-c", "create database hms_restore"]);
 const stub = readFileSync(join(import.meta.dirname, "../tests/00_supabase_stub.sql"), "utf8").split("\n").filter((l) => !/^create role /.test(l)).join("\n");
 writeFileSync("/tmp/rt/stub.sql", stub);
 for (const f of ["/tmp/rt/stub.sql", ...readdirSync(join(import.meta.dirname, "../migrations")).sort().map((n) => join(import.meta.dirname, "../migrations", n))]) psql("hms_restore", ["-f", f, "-o", "/dev/null"]);
-execFileSync("node", [join(import.meta.dirname, "../../app/tools/backup-restore.mjs"), "--dir", join(ROOT, "backups"), "--run", run, ...(KEY ? ["--key", KEY] : []), "--out", "/tmp/rt/restore.sql"], { stdio: "inherit" });
+execFileSync("node", [join(import.meta.dirname, "../../app/tools/backup-restore.mjs"), ...(FILE ? ["--file", "/tmp/rt/backup.file"] : ["--dir", join(ROOT, "backups"), "--run", run]), ...(KEY ? ["--key", KEY] : []), "--out", "/tmp/rt/restore.sql"], { stdio: "inherit" });
 psql("hms_restore", ["-f", "/tmp/rt/restore.sql", "-o", "/dev/null"]);
 // compare every table
-const tables = JSON.parse(readFileSync(join(ROOT, "backups", run, "manifest.json"), "utf8")).tables.filter((t) => t !== "auth_users");
+const tables = (FILE ? JSON.parse(readFileSync("/tmp/rt/backup.file", "utf8").split("\n")[0]).tables : JSON.parse(readFileSync(join(ROOT, "backups", run, "manifest.json"), "utf8")).tables).filter((t) => t !== "auth_users");
 let bad = 0, total = 0;
 for (const t of tables) {
   const q = `select count(*) || ':' || coalesce(md5(string_agg(to_jsonb(x)::text, '' order by to_jsonb(x)::text)), '') from public."${t}" x`;

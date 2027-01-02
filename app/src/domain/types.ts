@@ -615,11 +615,12 @@ export interface ChannexBookingsStatus {
 /** What "Send to Channex now" answers. */
 /** The weekly backup, as the platform owner sees it. */
 export interface BackupInfo {
-  configured: boolean; message: string; encrypted: boolean; running: boolean;
+  configured: boolean; /** The token is set, so a full backup can be downloaded to the computer. */ downloadReady: boolean; message: string; encrypted: boolean; running: boolean;
   /** Progress of the run in progress: tables copied out of all tables, and the last error if it is stuck. */
   progress: { run: string; done: number; total: number; error: string | null } | null;
   runs: Array<{ run: string; finishedAt: string | null; files: number; bytes: number; encrypted: boolean }>;
 }
+export interface BackupPart { tables?: string[]; encrypted?: boolean; line?: string; next?: string | null; done?: boolean }
 export interface ChannexRunResult { ok: boolean; message: string; hotels: number; failed: number }
 
 // ───────── Form C, booking request link, guest self check-in ─────────

@@ -5,7 +5,7 @@ import type { MySlip, PayData, PayProfile, PaySettings, Slip } from "../domain/p
 import type { WifiData, WifiSettings } from "../domain/wifi.ts";
 import type { Hiring, Review, Stage } from "../domain/hiring.ts";
 import type { PushRules, PushSubscriptionInput } from "../domain/types.ts";
-import type { ChannexBookingsStatus, ChannexRunResult, BackupInfo, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, StayCardRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, BackupInfo, BackupPart, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, StayCardRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
 import type { Attendance, AttStatus, EmpStatus, HrData, HrSettings, LeaveKind, NewEmployee, Shift } from "../domain/hr.ts";
 import type { GuestMark, GuestNote, GuestProfile, NoteKind, PrepTask, Team } from "../domain/guestProfile.ts";
@@ -358,6 +358,8 @@ export interface DataApi {
   channexRunNow(): Promise<ChannexRunResult>;
   backupInfo(): Promise<BackupInfo>;
   backupRunNow(): Promise<{ ok: boolean; message: string }>;
+  /** One step of the download to this computer: { list: true } or { table, after }. */
+  backupPart(p: { list?: boolean; table?: string; after?: string | null }): Promise<BackupPart>;
   /** Platform owner only: every hotel with its subscription. */
   adminListHotels(): Promise<PlatformHotel[]>;
   /** Platform owner only. Makes a login for a new hotel's owner. The hotel itself appears once they finish setup. */
