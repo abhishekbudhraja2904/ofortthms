@@ -232,6 +232,72 @@ export class MemoryDataApi implements DataApi, PublicApi {
     });
   }
 
+  /** Demo only: gives the sample hotel a long history, so lists and reports can be tried with a lot of entries.
+   *  Past stays are finished and paid with an invoice; some future bookings and a few cancelled ones are added. Same result every time. */
+  seedBusy(total = 800) {
+    const today = this.today();
+    let seedN = 12345;
+    const rnd = (n: number) => { seedN = (seedN * 1103515245 + 12345) & 0x7fffffff; return seedN % n; };
+    const first = ["Rahul", "Priya", "Amit", "Neha", "Vikram", "Anjali", "Suresh", "Pooja", "Karan", "Meera", "Sanjay", "Divya", "Rohit", "Kavita", "Arjun", "Isha", "Manish", "Sunita", "Deepak", "Ritu"];
+    const last = ["Sharma", "Verma", "Gupta", "Singh", "Kumar", "Mehta", "Jain", "Agarwal", "Malhotra", "Kapoor", "Bansal", "Chopra", "Nair", "Rao", "Iyer"];
+    const pool: GuestRec[] = [];
+    for (let i = 0; i < Math.round(total * 0.6); i++) pool.push(this.newGuest(`${first[i % first.length]} ${last[(i * 7 + (i >> 3)) % last.length]}`, "98" + String(10000000 + ((i + 1) * 104729) % 89999999)));
+    const rooms = [...this.rooms].sort((a, b) => a.number.localeCompare(b.number));
+    const sources: ReservationSource[] = ["walk_in", "phone", "online", "website", "booking_com", "makemytrip"];
+    const modes = ["cash", "upi", "card"] as const;
+    const per = Math.floor(total / rooms.length), extra = total - per * rooms.length;
+    const gst = (rate: number) => (rate <= this.tax.thr ? this.tax.low : this.tax.high);
+    const fyOf = (d: Day) => { const y = Number(d.slice(0, 4)), m = Number(d.slice(5, 7)); return m >= 4 ? `${y}-${String((y + 1) % 100).padStart(2, "0")}` : `${y - 1}-${String(y % 100).padStart(2, "0")}`; };
+    const counters = new Map<string, number>();
+    const done: Array<{ res: ResRec; room: RoomRec }> = [];
+    rooms.forEach((room, ri) => {
+      const rate = this.types.find((t) => t.id === room.typeId)!.base_rate;
+      const count = per + (ri < extra ? 1 : 0);
+      const nFuture = Math.min(2, count), nCancel = count > 4 ? 1 : 0, nPast = count - nFuture - nCancel;
+      // finished stays, working backwards from two days ago
+      let end = addDays(today, -2 - (ri % 3));
+      for (let i = 0; i < nPast; i++) {
+        const nights = 1 + rnd(3), ci = addDays(end, -nights);
+        const g = pool[rnd(pool.length)];
+        const r = this.addRes({ guestId: g.id, typeId: room.typeId, roomId: room.id, status: "checked_out", source: sources[rnd(sources.length)], checkIn: ci, checkOut: end, rate, advance: 0, adults: 1 + rnd(2) });
+        done.push({ res: r, room });
+        end = addDays(ci, -(1 + rnd(4)));
+      }
+      // coming bookings, after the sample stays already in the hotel
+      let start = addDays(today, 3 + (ri % 4));
+      for (let i = 0; i < nFuture; i++) {
+        const nights = 1 + rnd(3), g = pool[rnd(pool.length)];
+        while (!roomIsFree(room.id, this.occupancy(), start, addDays(start, nights))) start = addDays(start, 1);
+        this.addRes({ guestId: g.id, typeId: room.typeId, roomId: room.id, status: "booked", source: sources[rnd(sources.length)], checkIn: start, checkOut: addDays(start, nights), rate, advance: rnd(2) ? 1000 : 0 });
+        start = addDays(start, nights + 1 + rnd(5));
+      }
+      for (let i = 0; i < nCancel; i++) {
+        const g = pool[rnd(pool.length)], ci = addDays(today, -10 + rnd(30));
+        this.addRes({ guestId: g.id, typeId: room.typeId, roomId: null, status: "cancelled", source: sources[rnd(sources.length)], checkIn: ci, checkOut: addDays(ci, 1 + rnd(2)), rate, advance: 0 });
+      }
+    });
+    // stays, bills, payments and invoices for the finished bookings, oldest first so invoice numbers run in order
+    done.sort((a, b) => a.res.checkOut.localeCompare(b.res.checkOut));
+    for (const { res, room } of done) {
+      const n = Math.max(1, nightsBetween(res.checkIn, res.checkOut));
+      const stay: StayRec = { id: this.id("stay"), resId: res.id, roomId: room.id, dai: 0, checkedInAt: `${res.checkIn}T14:00:00+05:30`, expectedOutAt: `${res.checkOut}T12:00:00+05:30`, clientRef: null, open: false };
+      this.stays.push(stay);
+      const mk = (category: ChargeRec["category"], description: string, amount: number, rate: number): ChargeRec => ({
+        id: this.id("chg"), category, description, amount, gst_rate: rate, tax: this.r2(amount * rate / 100), charge_date: res.checkIn, voided: false, void_reason: null, clientRef: null, billTo: null });
+      const charges = [mk("room", `Room ${room.number} tariff × ${n} night${n > 1 ? "s" : ""}`, res.rate * n, gst(res.rate))];
+      if (rnd(2)) charges.push(mk("food", "Dinner", 400 + rnd(7) * 150, this.tax.other));
+      if (rnd(5) === 0) charges.push(mk("laundry", "Laundry", 250, this.tax.low));
+      const taxable = charges.reduce((a, c) => a + c.amount, 0), tax = this.r2(charges.reduce((a, c) => a + c.amount * c.gst_rate / 100, 0));
+      const fy = fyOf(res.checkOut), num = (counters.get(fy) ?? 0) + 1; counters.set(fy, num);
+      const cg = this.r2(tax / 2);
+      const guest = this.guests.find((g) => g.id === res.guestId)!;
+      this.folios.push({ id: this.id("folio"), stayId: stay.id, status: "closed", charges,
+        payments: [{ id: this.id("pay"), kind: "payment", mode: modes[rnd(3)], amount: this.r2(taxable + tax), reference: null, received_at: `${res.checkOut}T11:00:00+05:30`, clientRef: null }],
+        invoice: { invoice_no: `${this.prefix}/${fy}/H${String(num).padStart(4, "0")}`, issued_at: `${res.checkOut}T11:00:00+05:30`, customer_name: guest.name, customer_gstin: null,
+          lines: charges.map((c) => ({ description: c.description, category: c.category, amount: c.amount, gst_rate: c.gst_rate, tax: c.tax })), taxable, cgst: cg, sgst: this.r2(tax - cg), total: this.r2(taxable + tax) } });
+    }
+  }
+
   private newGuest(name: string, phone: string | null): GuestRec {
     const g = { id: this.id("guest"), name, phone };
     this.guests.push(g);

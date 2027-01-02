@@ -24,6 +24,10 @@ function Root() {
   // the demo hotel is already set up, so a visitor starts inside the app and not in the setup wizard
   const s = defaultSetup();
   s.hotel.name = "Hotel Sunrise"; s.hotel.city = "New Delhi"; s.hotel.phone = "9811000000"; s.ownerName = "Rakesh Sharma";
+  // ?busy=1 gives a bigger hotel with a long history: 70 rooms and 800 bookings, so lists and reports can be tried with many entries
+  const busy = new URLSearchParams(location.search).has("busy");
+  if (busy) { s.floors = 5; s.perFloor = 14; }
   await server.createHotelFromSetup(buildSetupPayload(s));
+  if (busy) server.seedBusy(800);
   createRoot(document.getElementById("root")!).render(<Root />);
 })();

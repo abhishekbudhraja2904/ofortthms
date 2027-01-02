@@ -214,6 +214,7 @@ export function DemoKit() {
   const [mode, setMode] = useState<"welcome" | "tour" | "idle">("welcome");
   const [step, setStep] = useState(0);
   const [tryOpen, setTryOpen] = useState(false);
+  const busyMode = new URLSearchParams(location.search).has("busy");
   const start = () => { setStep(0); setTryOpen(false); setMode("tour"); };
   return (
     <>
@@ -226,6 +227,9 @@ export function DemoKit() {
             <div className="dm-row">
               <button className="dm-b" onClick={start}>Take the guided tour (about 3 minutes)</button>
               <button className="dm-b dm-s" onClick={() => setMode("idle")}>Explore on my own</button>
+              {busyMode
+                ? <button className="dm-b dm-s" onClick={() => { location.search = ""; }}>Back to the small hotel</button>
+                : <button className="dm-b dm-s" onClick={() => { location.search = "?busy=1"; }}>See a busy hotel (70 rooms, 800 bookings)</button>}
             </div>
           </div>
         </div>
