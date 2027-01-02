@@ -1,0 +1,21 @@
+Room board (all rooms)|select room_id,number,floor,type_name,base_rate,status,guest_name,stay_id,expected_out_at,lock_no from room_board order by number
+Reservations: first page (50)|select * from reservation_list where status in ('booked') order by check_in, guest_name, id limit 50
+Reservations: arriving today|select * from reservation_list where status in ('booked') and check_in = current_date order by check_in, guest_name, id
+Reports: one month of bookings|select * from reservation_list where status in ('booked','checked_in','checked_out','cancelled','no_show') and check_in >= current_date - 60 and check_in <= current_date - 30 order by check_in, guest_name, id
+Reservations: deep page (row 15000)|select * from reservation_list where status in ('checked_out') order by check_in, guest_name, id limit 50 offset 15000
+Search box: bookings by name|select * from reservation_list where status in ('booked','checked_in') and (guest_name ilike '%priya sharma%' or guest_phone ilike '%priya sharma%' or room_number ilike '%priya sharma%' or group_name ilike '%priya sharma%') order by check_in, guest_name, id limit 30
+Reservations page: search all history|select * from reservation_list where status in ('booked','checked_in','checked_out') and (guest_name ilike '%priya sharma%' or guest_phone ilike '%priya sharma%' or room_number ilike '%priya sharma%' or group_name ilike '%priya sharma%') order by check_in, guest_name, id limit 50
+Guests: first page (50)|select * from guests order by name, id limit 50
+Guests: search box (5)|select * from guests where name ilike '%rahul%' or phone ilike '%rahul%' order by name, id limit 5
+Guests: phone search|select * from guests where name ilike '%98765%' or phone ilike '%98765%' order by name, id limit 5
+Today: in-house balances (one call)|select * from stay_balances((select array_agg(id) from stays where status = 'in_house'))
+Today: owner numbers|select owner_today(null)
+Bill of one stay (summary)|select * from folio_summary where stay_id = (select id from stays where status='in_house' limit 1)
+Bill of one stay (lines)|select * from bill_charges((select id from folios where stay_id = (select id from stays where status='checked_out' order by checked_out_at desc limit 1)))
+Invoices list (latest 100)|select i.id,i.invoice_no,i.issued_at,i.customer_name,i.total,i.folio_id,f.stay_id,r.number from (select * from invoices order by issued_at desc limit 100) i join lateral (select * from folios where id=i.folio_id) f on true left join lateral (select room_id from stays where id=f.stay_id) s on true left join rooms r on r.id=s.room_id
+Reports: month sales by category|select category, sum(amount), sum(round(amount*gst_rate/100,2)) from folio_charges where voided_at is null and charge_date >= current_date - 30 group by 1
+Reports: month money by mode|select mode, kind, sum(amount) from money_events where received_at >= now() - interval '30 days' group by 1,2
+Reports: year sales by month|select date_trunc('month', charge_date), sum(amount) from folio_charges where voided_at is null and charge_date >= current_date - 365 group by 1 order by 1
+Reports: month occupancy|select d, count(*) from generate_series(current_date-30, current_date, '1 day') d join stays s on s.checked_in_at::date <= d and coalesce(s.checked_out_at, now())::date > d group by d order by d
+Free rooms for a date range|select * from available_rooms((select id from room_types limit 1), current_date + 5, current_date + 8)
+Housekeeping list|select id,room_id,status from housekeeping_tasks where status in ('todo','in_progress')
