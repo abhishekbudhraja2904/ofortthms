@@ -27,7 +27,7 @@ import type {
   ApprovalRow, CashExpected, CashHandover, OwnerToday, OwnerFlag,
 } from "../domain/types.ts";
 import { DataError, isNetworkError } from "./api.ts";
-import type { DataApi } from "./api.ts";
+import type { DataApi, ExportSet, ExportPage } from "./api.ts";
 import { MemoryDataApi } from "./memory.ts";
 import type { MemoryState } from "./memory.ts";
 
@@ -710,6 +710,9 @@ export class OfflineApi implements DataApi, OfflineControl {
   removeBanquetItem(chargeId: string, reason: string): Promise<void> { return this.needsInternet("removeBanquetItem", "Banquet bookings", [chargeId, reason]); }
   payBanquet(eventId: string, pay: { mode: PaymentMode; amount: number; reference?: string; client_ref?: string }): Promise<void> { return this.needsInternet("payBanquet", "Banquet bookings", [eventId, pay]); }
   finalBanquetBill(eventId: string, invoice?: { customerName?: string; customerGstin?: string }): Promise<string> { return this.needsInternet("finalBanquetBill", "Banquet bookings", [eventId, invoice]); }
+  exportRows(set: ExportSet, offset: number, limit: number): Promise<ExportPage> { return this.needsInternet("exportRows", "Downloading the hotel data", [set, offset, limit]); }
+  noteExport(): Promise<void> { return this.needsInternet("noteExport", "Downloading the hotel data", []); }
+  exportStatus(): Promise<string | null> { return this.needsInternet("exportStatus", "The backup reminder", []); }
   getUiEffects(): Promise<Record<string, boolean>> { return this.needsInternet("getUiEffects", "The look-and-feel setting", []); }
   pushDeviceSave(sub: PushSubscriptionInput): Promise<void> { return this.needsInternet("pushDeviceSave", "Turning notifications on", [sub]); }
   pushDeviceRemove(endpoint: string): Promise<void> { return this.needsInternet("pushDeviceRemove", "Turning notifications off", [endpoint]); }
@@ -726,6 +729,8 @@ export class OfflineApi implements DataApi, OfflineControl {
   channexConnectHotel(hotelId: string): Promise<ChannexConnectResult> { return this.slowServerCall("channexConnectHotel", "Connecting to Channex", [hotelId]); }
   channexSyncStatus(): Promise<ChannexSyncRow[]> { return this.needsInternet("channexSyncStatus", "The Channex status", []); }
   channexBookingsStatus(): Promise<ChannexBookingsStatus> { return this.needsInternet("channexBookingsStatus", "The booking status", { last_poll_at: null, last_error: null, last_error_at: null, received: 0, recent: [] }); }
+  backupInfo(): Promise<import("../domain/types.ts").BackupInfo> { return this.needsInternet("backupInfo", "The backup status", []); }
+  backupRunNow(): Promise<{ ok: boolean; message: string }> { return this.slowServerCall("backupRunNow", "Starting the backup", []); }
   channexRunNow(): Promise<ChannexRunResult> { return this.slowServerCall("channexRunNow", "Sending to Channex", []); }
   channexTest(): Promise<ChannexTestResult> { return this.slowServerCall("channexTest", "The Channex test", []); }
   ttlockTestCard(input: { action: "add" | "remove"; cardNumber?: string; hours?: number; lockId?: number; cardId?: number }): Promise<TtlockCardResult> { return this.slowServerCall("ttlockTestCard", "Adding the test card", [input]); }

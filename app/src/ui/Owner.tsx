@@ -5,6 +5,7 @@ import type { ApprovalRow, CashExpected, CashHandover, OwnerToday, StaffRole } f
 import { inr } from "../domain/availability.ts";
 import { ownerSummaryText, whatsappLink } from "../domain/ownerSummary.ts";
 import { HotelCtx, useAction, useToast } from "./kit.tsx";
+import { BackupNudge } from "./HotelData.tsx";
 import { ownerAlerts, type Alert, type AlertGo } from "../domain/ownerAlerts.ts";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
@@ -165,6 +166,7 @@ export function TodayPage({ api, hotelName, go }: { api: DataApi; hotelName: str
     <div className="owner">
       <div className="top"><div><h1>Today</h1><p className="mute">{hotelName}, {new Date(t.day + "T12:00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}</p></div>
         <button className="btn sec" aria-expanded={sharing} onClick={() => setSharing(!sharing)}>Share on WhatsApp</button></div>
+      <BackupNudge api={api} />
       {sharing && (
         <div className="oshare">
           <div className="sm mute" style={{ marginBottom: 6 }}>This message opens in WhatsApp. You choose who to send it to.</div>

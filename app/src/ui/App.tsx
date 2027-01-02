@@ -1,4 +1,5 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { HotelDataCard } from "./HotelData.tsx";
 import type { AuthApi, DataApi } from "../data/api.ts";
 import type { Hotel, StaffRole, SubscriptionInfo, HotelFeatures } from "../domain/types.ts";
 import { LockError, type LockProvider } from "../../../lock/types.ts";
@@ -379,7 +380,7 @@ function AppShell({ api, auth, lock: lockIn, offline, demo, showLockReport, show
           {page === "banquet" && <BanquetPage api={api} role={role} />}
           {page === "guide" && <GuidePage api={api} go={(p) => setPage(p as Page)} isOwner={role === null || role === "owner"} />}
           {page === "phonekeys" && <PhoneKeysPage api={api} isOwner={role === null || role === "owner"} />}
-          {page === "rooms" && <RoomsPage api={api} canSetLocks={canSetLocks} />}
+          {page === "rooms" && <><RoomsPage api={api} canSetLocks={canSetLocks} /><HotelDataCard api={api} /></>}
           {page === "reports" && <ReportsPage api={api} />}
           {page === "dayclose" && <DayClosePage api={api} />}
           {page === "guestids" && <GuestIdsPage api={api} />}

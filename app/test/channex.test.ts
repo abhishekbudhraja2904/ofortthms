@@ -432,9 +432,9 @@ await t("missing secrets are explained before anything is called", async () => {
 await t("the schedule fetches bookings only every 10 minutes, rooms and prices every time", async () => {
   for (const [minute, expectFeed] of [[0, true], [2, false], [10, true], [14, false]] as const) {
     const calls = fakeFeed({ pages: [] });
-    let waited: Promise<unknown> | null = null;
-    await (worker as any).scheduled({ scheduledTime: Date.UTC(2026, 11, 10, 9, minute) }, jobEnv(), { waitUntil: (p: Promise<unknown>) => { waited = p; } });
-    await waited;
+    const waited: Promise<unknown>[] = [];
+    await (worker as any).scheduled({ scheduledTime: Date.UTC(2026, 11, 10, 9, minute) }, jobEnv(), { waitUntil: (p: Promise<unknown>) => { waited.push(p); } });
+    await Promise.all(waited);
     assert.equal(calls.some((c) => c.path?.startsWith("/booking_revisions/feed")), expectFeed, `minute ${minute}`);
     assert.ok(calls.some((c) => c.kind === "channex_job_claim"), `rooms and prices at minute ${minute}`);
   }

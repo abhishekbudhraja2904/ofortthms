@@ -8,7 +8,7 @@ import { readMySlips, readPay } from "../domain/payroll.ts";
 import { readWifi } from "../domain/wifi.ts";
 import { readHiring, readReviews } from "../domain/hiring.ts";
 import type { PushRules, PushSubscriptionInput } from "../domain/types.ts";
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, StayCardRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, BackupInfo, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, StayCardRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceRow, GroupBilling } from "../domain/types.ts";
 import type { AuthApi, DataApi } from "./api.ts";
 import { DataError, isNetworkError, checkHotelPatch } from "./api.ts";
 import { roomNumber } from "../domain/setup.ts";
@@ -220,6 +220,16 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
         recent: (Array.isArray(r?.recent) ? r.recent : []).map((x: any) => ({ at: x.at, hotel: x.hotel ?? null, site: x.site ?? null, code: x.code ?? null, status: x.status ?? null, result: String(x.result ?? "") })),
       };
     },
+    async backupInfo(): Promise<BackupInfo> {
+      const b = await workerRaw("/api/backup/status", {});
+      const cur = b.current;
+      return {
+        configured: !!b.configured, message: String(b.message ?? ""), encrypted: !!b.encrypted, running: !!b.running,
+        progress: cur && !cur.finishedAt ? { run: String(cur.run), done: Number(cur.idx ?? 0), total: Array.isArray(cur.tables) ? cur.tables.length : 0, error: cur.error ?? null } : null,
+        runs: (Array.isArray(b.runs) ? b.runs : []).map((r: any) => ({ run: String(r.run), finishedAt: r.finishedAt ?? null, files: Number(r.files ?? 0), bytes: Number(r.bytes ?? 0), encrypted: !!r.encrypted })),
+      };
+    },
+    async backupRunNow() { const b = await workerRaw("/api/backup/run", {}); return { ok: !!b.ok, message: String(b.message ?? "") }; },
     async channexRunNow(): Promise<ChannexRunResult> {
       let token = "";
       try { token = (await sb.auth.getSession())?.data?.session?.access_token ?? ""; } catch { /* handled below */ }
@@ -947,6 +957,12 @@ export function createSupabaseApi(sb: any, makeLoginClient?: () => any): DataApi
       await run(sb.from("rooms").update({ lock_no: lockNo }).eq("id", roomId));
     },
 
+    async exportRows(set, offset, limit) {
+      const r = await run<any>(sb.rpc("hotel_export_rows", { p_set: set, p_offset: offset, p_limit: limit }));
+      return { columns: r.columns as string[], rows: r.rows as Array<Array<string | number | null>>, done: !!r.done };
+    },
+    async noteExport() { await run(sb.rpc("note_hotel_export")); },
+    async exportStatus() { const r = await run<any>(sb.rpc("hotel_export_status")); return (r as string | null) ?? null; },
     async stayBalances(stayIds: string[]): Promise<[string, number][]> {
       if (!stayIds.length) return [];
       const rows = await run<any[]>(sb.rpc("stay_balances", { p_stays: stayIds }));

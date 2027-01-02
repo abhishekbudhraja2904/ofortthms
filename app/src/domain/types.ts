@@ -613,6 +613,13 @@ export interface ChannexBookingsStatus {
   recent: Array<{ at: string; hotel: string | null; site: string | null; code: string | null; status: string | null; result: string }>;
 }
 /** What "Send to Channex now" answers. */
+/** The weekly backup, as the platform owner sees it. */
+export interface BackupInfo {
+  configured: boolean; message: string; encrypted: boolean; running: boolean;
+  /** Progress of the run in progress: tables copied out of all tables, and the last error if it is stuck. */
+  progress: { run: string; done: number; total: number; error: string | null } | null;
+  runs: Array<{ run: string; finishedAt: string | null; files: number; bytes: number; encrypted: boolean }>;
+}
 export interface ChannexRunResult { ok: boolean; message: string; hotels: number; failed: number }
 
 // ───────── Form C, booking request link, guest self check-in ─────────

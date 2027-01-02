@@ -2,6 +2,7 @@
 // It exists so the Channex key never reaches the browser: the key is a Cloudflare secret (CHANNEX_API_KEY),
 // the browser asks this Worker, and the Worker asks Channex. Everything that is not /api/... goes to the app files as before.
 
+import { backupTick, backupStatus, type Bucket as BackupBucket } from "./backup.ts";
 import { Limiter, VALUES_PER_REQUEST, changes, chunk, desired, waitSeconds, type JobHotel } from "./ari.ts";
 import { slimRevision } from "./bookings.ts";
 import { handleWifi } from "./wifi.ts";
@@ -30,6 +31,12 @@ export interface Env extends TtEnv {
   PUSH_JOB_TOKEN?: string;
   /** Secret. A long random text that Channex sends in the X-Channex-Webhook-Secret header, so only Channex can wake the booking pick-up. */
   CHANNEX_WEBHOOK_SECRET?: string;
+  /** The weekly copy is stored here (a Cloudflare R2 bucket). Until it is connected, the copy simply does not run. */
+  BACKUP_BUCKET?: BackupBucket;
+  /** Secret. Made once in the SQL editor with backup_new_job_token(). */
+  BACKUP_JOB_TOKEN?: string;
+  /** Secret. Long random text; the copy is scrambled with it. Without it the files are stored as plain text. Keep a copy of it somewhere safe: without it the files cannot be opened. */
+  BACKUP_KEY?: string;
 }
 
 /** No call to another service may wait longer than this; a stuck one fails and the person sees a clear message instead of a hang. */
@@ -641,6 +648,17 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     if (!(await callerIsPlatformAdmin(request, env))) return json(403, { ok: false, message: "Only the platform owner can do this." });
     return syncHotel(request, env);
   }
+  if (path === "/api/backup/status") {
+    if (!(await callerIsPlatformAdmin(request, env))) return json(403, { ok: false, message: "Only the platform owner can do this." });
+    if (!env.BACKUP_BUCKET) return json(200, { ok: false, configured: false, message: "The weekly backup is not connected yet. It needs a Cloudflare R2 storage bucket and the secret BACKUP_JOB_TOKEN." });
+    return json(200, { ok: true, configured: !!env.BACKUP_JOB_TOKEN, encrypted: !!env.BACKUP_KEY, ...(await backupStatus(env.BACKUP_BUCKET)) });
+  }
+  if (path === "/api/backup/run") {
+    if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });
+    if (!(await callerIsPlatformAdmin(request, env))) return json(403, { ok: false, message: "Only the platform owner can do this." });
+    const r = await runBackup(env, true);
+    return json(200, { ok: r.status !== "error" && r.status !== "not-configured", status: r.status, message: r.message });
+  }
   if (path === "/api/channex/run-now") {
     if (request.method !== "POST") return json(405, { ok: false, message: "Use POST." });
     if (!(await callerIsPlatformAdmin(request, env))) return json(403, { ok: false, message: "Only the platform owner can do this." });
@@ -678,6 +696,16 @@ export async function runPush(env: Env, fetcher: typeof fetch = fetch): Promise<
   return { ok: failed === 0, message: items.length === 0 ? "Nothing to send." : `Sent ${sent}${failed ? `, ${failed} could not be delivered and will be tried again` : ""}.`, sent, failed };
 }
 
+/** Does a little of the weekly copy. Quiet and harmless until the storage bucket and the token are set. */
+export async function runBackup(env: Env, force = false): Promise<{ status: string; message: string }> {
+  if (!env.BACKUP_BUCKET || !env.BACKUP_JOB_TOKEN || !env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
+    const missing = [!env.BACKUP_BUCKET && "the R2 bucket BACKUP_BUCKET", !env.BACKUP_JOB_TOKEN && "BACKUP_JOB_TOKEN"].filter(Boolean).join(" and ");
+    return { status: "not-configured", message: `The weekly backup is not set up yet. Missing in Cloudflare: ${missing || "SUPABASE_URL"}.` };
+  }
+  const r = await backupTick({ bucket: env.BACKUP_BUCKET, rpc: (fn, args) => jobRpc(env, fn, args), token: env.BACKUP_JOB_TOKEN, key: env.BACKUP_KEY || undefined, now: () => Date.now(), budgetMs: 20000 }, force);
+  return { status: r.status, message: r.message };
+}
+
 export default {
   /** Runs on the schedule in wrangler.jsonc. */
   async scheduled(event: { scheduledTime?: number } | undefined, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<void> {
@@ -695,8 +723,13 @@ export default {
       const p = await runPush(env);
       if (!p.ok && p.sent + p.failed > 0) console.log("push:", p.message);
     };
+    const copy = async () => {
+      const r = await runBackup(env);
+      if (r.status === "error") console.log("backup:", r.message);
+    };
     ctx.waitUntil(notices());
     ctx.waitUntil(work());
+    ctx.waitUntil(copy());
   },
   async fetch(request: Request, env: Env, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
     const started = Date.now();

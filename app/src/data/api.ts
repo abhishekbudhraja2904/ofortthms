@@ -5,7 +5,7 @@ import type { MySlip, PayData, PayProfile, PaySettings, Slip } from "../domain/p
 import type { WifiData, WifiSettings } from "../domain/wifi.ts";
 import type { Hiring, Review, Stage } from "../domain/hiring.ts";
 import type { PushRules, PushSubscriptionInput } from "../domain/types.ts";
-import type { ChannexBookingsStatus, ChannexRunResult, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, StayCardRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
+import type { ChannexBookingsStatus, ChannexRunResult, BackupInfo, ChannexSyncRow, ChannexConnectResult, ChannexTestResult, AmcAdmin, ServiceTeamForm, TtlockAccountStatus, TtlockTestResult, PhoneLockRow, HotelTtlock, HotelTtAccount, PhoneKeyRow, StayCardRow, PhoneKeyResult, StaffKeyBatch, StaffKeyInput, StaffKeyStep, TtlockSendResult, TtlockCardResult, AdvanceInfo, AdvanceTarget, GroupBilling, GroupInfo, GroupBrief, Hall, HallInput, BanquetEvent, BanquetEventDetail, BanquetEventInput, BanquetLine, BanquetStatus } from "../domain/types.ts";
 import type { Pricing } from "../domain/pricing.ts";
 import type { Attendance, AttStatus, EmpStatus, HrData, HrSettings, LeaveKind, NewEmployee, Shift } from "../domain/hr.ts";
 import type { GuestMark, GuestNote, GuestProfile, NoteKind, PrepTask, Team } from "../domain/guestProfile.ts";
@@ -47,6 +47,9 @@ export function checkHotelPatch(p: HotelPatch) {
   const nul = (v: string) => (v.trim() ? v.trim() : null);
   return { name, city: nul(p.city), address: nul(p.address), phone: nul(p.phone), gstin: gstin || null, checkin_time: p.checkin_time, checkout_time: p.checkout_time, ...(g !== undefined ? { overdue_grace_min: g } : {}) };
 }
+
+export type ExportSet = "guests" | "bookings" | "charges" | "payments" | "invoices" | "rooms";
+export interface ExportPage { columns: string[]; rows: Array<Array<string | number | null>>; done: boolean }
 
 export interface DataApi {
   /** The signed-in user's hotel, or null if setup has not been done yet. */
@@ -112,6 +115,11 @@ export interface DataApi {
   getFolio(stayId: string): Promise<FolioInfo>;
   /** What each of these guests owes, in one request. Posts any missing room tariff first, as opening a bill does. */
   stayBalances(stayIds: string[]): Promise<[string, number][]>;
+  /** One page of a set of the hotel's records for the "Download all my data" file. Sets: guests, bookings, charges, payments, invoices, rooms. */
+  exportRows(set: ExportSet, offset: number, limit: number): Promise<ExportPage>;
+  /** Remembers that a copy was just downloaded, and tells when the last one was (null = never). */
+  noteExport(): Promise<void>;
+  exportStatus(): Promise<string | null>;
   addCharge(input: NewCharge): Promise<string>;
   /** Bill one charge on another room's bill (toStayId), or back on its own room's bill (null). Both bills must be open. */
   moveCharge(chargeId: string, toStayId: string | null): Promise<void>;
@@ -348,6 +356,8 @@ export interface DataApi {
   channexBookingsStatus(): Promise<ChannexBookingsStatus>;
   /** Platform owner only. Runs the update to Channex now instead of waiting for the next scheduled run. */
   channexRunNow(): Promise<ChannexRunResult>;
+  backupInfo(): Promise<BackupInfo>;
+  backupRunNow(): Promise<{ ok: boolean; message: string }>;
   /** Platform owner only: every hotel with its subscription. */
   adminListHotels(): Promise<PlatformHotel[]>;
   /** Platform owner only. Makes a login for a new hotel's owner. The hotel itself appears once they finish setup. */

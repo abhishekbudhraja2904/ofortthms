@@ -29,7 +29,7 @@ import { DEFAULT_WIFI, checkLogin, stayCode, surnameOf, wifiNorm, type WifiAttem
 import { DEFAULT_PAY_SETTINGS, blankProfile, readMySlips, type Advance, type MySlip, type PayData, type PayProfile, type PayRun, type PaySettings, type Slip } from "../domain/payroll.ts";
 import { STAGES, type Candidate, type Hiring, type Opening, type Review, type Stage } from "../domain/hiring.ts";
 import { DataError, checkHotelPatch } from "./api.ts";
-import type { DataApi } from "./api.ts";
+import type { DataApi, ExportSet, ExportPage } from "./api.ts";
 
 export interface RoomRec { id: string; number: string; floor: number; typeId: string; outOfOrder: boolean; dirty: boolean; lockNo: string | null; lastDai: number | null }
 export interface StayRec { id: string; resId: string; roomId: string; dai: number; checkedInAt: string; expectedOutAt: string; clientRef: string | null; open: boolean }
@@ -647,6 +647,43 @@ export class MemoryDataApi implements DataApi, PublicApi {
       amount: res.rate * n, gst_rate: res.rate <= this.tax.thr ? this.tax.low : this.tax.high, tax: 0, charge_date: this.today(),
       voided: false, void_reason: null, clientRef: null,
       billTo: f.payTo && this.folios.find((x) => x.id === f.payTo)?.status === "open" ? f.payTo : null });
+  }
+
+  private lastExport: string | null = null;
+  async noteExport() { this.lastExport = new Date().toISOString(); }
+  async exportStatus() { return this.lastExport; }
+  /** Same sets and columns as the database function hotel_export_rows (migration 0067). */
+  async exportRows(set: ExportSet, offset: number, limit: number): Promise<ExportPage> {
+    this.needHotel();
+    const lim = Math.min(Math.max(limit || 5000, 1), 5000), off = Math.max(offset || 0, 0);
+    const guestOf = (resId: string) => this.guests.find((g) => g.id === this.res.find((r) => r.id === resId)?.guestId);
+    const folioCtx = (f: FolioRec) => { const st = this.stays.find((x) => x.id === f.stayId); const room = st ? this.rooms.find((r) => r.id === st.roomId)?.number ?? null : null; return { room, guest: st ? guestOf(st.resId)?.name ?? null : null }; };
+    const day = (iso: string) => iso.slice(0, 10);
+    let columns: string[]; let all: Array<Array<string | number | null>>;
+    if (set === "guests") {
+      columns = ["Name", "Phone", "Nationality", "ID on file", "Notes", "Do not book", "Added on"];
+      all = this.guests.map((g) => [g.name, g.phone, g.nationality ?? null, g.idType && g.idNumber ? "Yes" : "No", g.notes ?? null, g.blocked ? "Yes" : "", this.today()]);
+    } else if (set === "bookings") {
+      columns = ["Check-in", "Check-out", "Nights", "Guest", "Phone", "Room type", "Room", "Status", "Source", "Rate per night", "Advance expected", "Adults", "Notes", "Booked on"];
+      all = [...this.res].sort((a, b) => a.checkIn.localeCompare(b.checkIn) || a.seq - b.seq).map((r) => { const x = this.toRow(r); return [x.check_in, x.check_out, x.nights, x.guest_name, x.guest_phone, x.type_name, x.room_number, x.status, x.source, x.nightly_rate, x.advance_expected, x.adults, x.notes, this.today()]; });
+    } else if (set === "charges") {
+      columns = ["Date", "Room", "Guest", "Category", "Description", "Amount before tax", "GST %", "GST amount", "Voided", "Void reason"];
+      all = this.folios.flatMap((f) => { const c = folioCtx(f); return f.charges.map((ch) => [ch.charge_date, c.room, c.guest, ch.category, ch.description, ch.amount, ch.gst_rate, this.r2(ch.amount * ch.gst_rate / 100), ch.voided ? "Yes" : "", ch.void_reason]); })
+        .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+    } else if (set === "payments") {
+      columns = ["Date", "Time", "Room", "Guest", "Type", "Mode", "Amount", "Reference"];
+      all = this.folios.flatMap((f) => { const c = folioCtx(f); return f.payments.map((p) => [day(p.received_at), p.received_at.slice(11, 16), c.room, c.guest, p.kind === "refund" ? "Refund" : "Payment", p.mode, p.kind === "refund" ? -p.amount : p.amount, p.reference]); })
+        .sort((a, b) => String(a[0]).localeCompare(String(b[0])) || String(a[1]).localeCompare(String(b[1])));
+    } else if (set === "invoices") {
+      columns = ["Invoice no", "Date", "Customer", "Customer GSTIN", "Taxable value", "CGST", "SGST", "IGST", "Total"];
+      all = this.folios.filter((f) => f.invoice).map((f) => f.invoice!).sort((a, b) => a.issued_at.localeCompare(b.issued_at))
+        .map((i) => [i.invoice_no, day(i.issued_at), i.customer_name, i.customer_gstin, i.taxable, i.cgst, i.sgst, 0, i.total]);
+    } else if (set === "rooms") {
+      columns = ["Room", "Floor", "Type", "Listed rate", "Out of order"];
+      all = [...this.rooms].sort((a, b) => a.number.localeCompare(b.number)).map((r) => { const t = this.types.find((x) => x.id === r.typeId)!; return [r.number, r.floor, t.name, t.base_rate, r.outOfOrder ? "Yes" : ""]; });
+    } else throw new DataError("INVALID", "unknown data set: " + set);
+    const rows = all.slice(off, off + lim);
+    return { columns, rows, done: rows.length < lim };
   }
 
   async stayBalances(stayIds: string[]): Promise<[string, number][]> {
@@ -1549,6 +1586,10 @@ export class MemoryDataApi implements DataApi, PublicApi {
   async channexConnectHotel(_hotelId: string): Promise<ChannexConnectResult> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async channexSyncStatus(): Promise<ChannexSyncRow[]> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async channexBookingsStatus(): Promise<ChannexBookingsStatus> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
+  async backupInfo() {
+    return { configured: false, message: "The weekly backup is part of the live system. The demo has no backups.", encrypted: false, running: false, progress: null, runs: [] };
+  }
+  async backupRunNow(): Promise<{ ok: boolean; message: string }> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async channexRunNow(): Promise<ChannexRunResult> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async channexTest(): Promise<ChannexTestResult> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }
   async ttlockSendTestKey(_receiver: string, _hours: number, _lockId?: number): Promise<TtlockSendResult> { throw new DataError("NOT_ALLOWED", "Only the platform owner can do that."); }

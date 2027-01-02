@@ -1,5 +1,6 @@
 // The platform owner's page: every hotel, what it pays, when it is paid until, and the switch to stop it.
 // Only a login listed as a platform admin gets any data here; everyone else is refused by the database.
+import { BackupCard } from "./BackupCard.tsx";
 import React, { useCallback, useEffect, useState } from "react";
 import type { DataApi } from "../data/api.ts";
 import { PhoneLocksAdmin } from "./PhoneKeys.tsx";
@@ -326,6 +327,7 @@ export function PlatformPage({ api }: { api: DataApi }) {
           )}
         </div>
       </div>
+      <BackupCard api={api} />
       <LookAndFeel api={api} />
       <div className="card" style={{ marginBottom: 16 }}>
         {!adding && <div className="arr"><div><b>New hotel</b><div className="sm mute">Enter the hotel's name and details and the owner's login. The hotel shows in the list below straight away. The owner signs in, chooses their own password and only says how many rooms there are.</div></div><button className="btn" onClick={() => setAdding(true)}>Add hotel</button></div>}
